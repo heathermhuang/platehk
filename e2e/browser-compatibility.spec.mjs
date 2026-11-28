@@ -148,6 +148,7 @@ test('shortlist comparisons preserve readable row headers and source links', asy
   for (const plate of ['AA88','DB']) {
     await page.goto(`/plate.html?q=${plate}&lang=en`);
     await page.locator('#plateHistory button[data-save-plate]').first().click();
+    await expect(page.locator('#decisionNotice')).toContainText('Shortlist updated in this browser only.');
   }
   await page.goto('/shortlist.html?lang=en');
   for (const plate of ['AA88','DB']) await page.getByRole('checkbox',{name:`Compare ${plate}`,exact:true}).check();
