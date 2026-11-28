@@ -155,6 +155,15 @@
 
 ## Verification checkpoints
 
+- The first hosted architecture run exposed a missing import in the analytics
+  fixture and two shortlist journeys that navigated before save confirmation.
+  All ten affected browser cases passed after the test changes. A later
+  WebKit run traced a local server exit to Node 22's async-iterable response
+  conversion closing a cancelled file stream twice. The local asset binding
+  now returns a web stream directly. Six transport tests and nine repeated
+  WebKit navigation, archive and precache cases passed, with the listener
+  healthy after the final request.
+
 - After waiting for shortlist persistence at the public UI, all 14 selected
   auction result and outcome checks passed on Chromium desktop and mobile.
 
