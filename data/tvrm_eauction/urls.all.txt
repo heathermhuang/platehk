@@ -31,6 +31,7 @@ https://www.td.gov.hk/filemanager/en/content_4804/E-Auction%20Result%20Handout%2
 https://www.td.gov.hk/filemanager/tc/content_4804/E-Auction%20Result%20Handout%204-8%20December%202025.Chin.pdf
 https://www.td.gov.hk/filemanager/en/content_4804/E-Auction%20Result%20Handout%2018-22%20December%202025.Eng.pdf
 https://www.td.gov.hk/filemanager/tc/content_4804/E-Auction%20Result%20Handout%2018-22%20December%202025.Chin.pdf
+https://www.td.gov.hk/filemanager/tc/content_4804/E-Auction%20Result%20Handout%208-12%20January%202025.Chin.pdf
 https://www.td.gov.hk/filemanager/en/content_4804/E-Auction%20Result%20Handout%2022-26%20January%202026.Eng.pdf
 https://www.td.gov.hk/filemanager/tc/content_4804/E-Auction%20Result%20Handout%2022-26%20January%202026.Chin.pdf
 https://www.td.gov.hk/filemanager/en/content_4804/E-Auction%20Result%20Handout%205-9%20February%202026.Eng.pdf
@@ -75,4 +76,3 @@ https://e-auction.td.gov.hk/en/auctions/history?result=74&date=2026-10-08
 https://e-auction.td.gov.hk/en/auctions/history?result=76&date=2026-10-22
 https://e-auction.td.gov.hk/en/auctions/history?result=78&date=2026-11-05
 https://e-auction.td.gov.hk/en/auctions/history?result=80&date=2026-11-19
-https://www.td.gov.hk/filemanager/tc/content_4804/E-Auction%20Result%20Handout%208-12%20January%202025.Chin.pdf
