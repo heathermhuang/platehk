@@ -8,6 +8,7 @@ import subprocess
 import sys
 from dataclasses import asdict, dataclass
 from datetime import date, datetime, timedelta
+from itertools import chain
 from pathlib import Path
 from typing import Optional
 from urllib.parse import quote, unquote, urljoin, urlsplit, urlunsplit
@@ -526,18 +527,10 @@ def build_one(
     (base / "auctions.json").write_text(json.dumps(meta, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
     # Keep filename->url mapping for downstream re-parsers.
-    merged_sources: dict[str, str] = {}
-    source_by_url: dict[str, str] = {}
-    for fn, url in existing_sources.items():
-        current = source_by_url.get(url)
-        if current is None or source_filename_rank(fn) < source_filename_rank(current):
-            source_by_url[url] = fn
-    for fn, url in source_updates.items():
-        current = source_by_url.get(url)
-        if current is None or source_filename_rank(fn) < source_filename_rank(current):
-            source_by_url[url] = fn
-    for url, fn in source_by_url.items():
-        merged_sources[fn] = url
+    source_by_url = select_tvrm_source_files(
+        chain(existing_sources.items(), source_updates.items()), pdf_dir, include_missing=True,
+    )
+    merged_sources = {filename: url for url, filename in source_by_url.items()}
     sources_tsv.write_text(
         "\n".join(f"{fn}\t{url}" for fn, url in sorted(merged_sources.items())) + "\n",
         encoding="utf-8",
