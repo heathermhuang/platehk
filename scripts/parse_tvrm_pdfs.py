@@ -149,18 +149,20 @@ def parse_archive_pdf(path: Path, kind: str, pdf_url: str, pvrm_date: str | None
         "total_proceeds_hkd": None,
         "rows": [],
     }
-    if date_iso is None:
+    if date_iso is None and not (kind == "eauction" and eauction_pdf_url(pdf_url)):
         return result
 
     total = None
     reference = eauction_reference(pdf_url) if kind == "eauction" else None
     if kind == "physical":
         rows = parse_physical_rows(path, pdf_url, force_lny=pvrm_lny)
-    elif reference:
-        if reference["date"] != date_iso:
+    elif eauction_pdf_url(pdf_url):
+        if reference and reference["date"] != date_iso:
             raise ValueError("SOURCE_PARSE_UNVERIFIED: E-Auction inventory date differs from its official reference")
         parsed = parse_eauction_document(path, source_date=date_iso, fallback_label=date_label or "",
                                         source_url=pdf_url, text=eauction_text)
+        result["auction_date"] = parsed["auction_date"]
+        result["auction_date_label"] = parsed["auction_date_label"]
         rows = parsed["rows"]
         total = parsed["total_proceeds_hkd"]
     else:
@@ -334,7 +336,7 @@ def build_dataset(base_dir: Path, kind: str, *, on_parse: ParseObserver | None =
         for r in row_items:
             all_rows.append(
                 {
-                    **(r if eauction_reference(canonical_pdf) else {}),
+                    **(r if eauction_pdf_url(canonical_pdf) else {}),
                     "auction_date": date_iso,
                     "single_line": r["single_line"],
                     "double_line": None,

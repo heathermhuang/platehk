@@ -122,6 +122,18 @@ def build() -> int:
             "pdfs_listed": len(auctions),
         }
 
+    # Downloaded releases and static mirrors need readable JSON at the two
+    # original paths. Keep aliases out of manifests and result exports.
+    for old, new in (
+        ("tvrm_physical/issues/2026-01-08.json", "tvrm_eauction/issues/2026-01-08.json"),
+        ("all/issues/tvrm_physical--2026-01-08.json", "all/issues/tvrm_eauction--2026-01-08.json"),
+    ):
+        if (API / new).exists():
+            if (API / old).exists():
+                raise ValueError(f"Conflicting January issue classifications at {old} and {new}")
+            copy_file_bytes(API / new, API / old)
+            copy_file_bytes(DATA / new, DATA / old)
+
     _write_json(API / "index.json", index)
     return 0
 

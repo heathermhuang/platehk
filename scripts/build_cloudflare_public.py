@@ -153,7 +153,7 @@ def write_json(path: Path, value) -> None:
 
 
 def copy_eauction_source_pdfs(target: Path) -> None:
-    from trusted_sources import eauction_reference
+    from trusted_sources import JANUARY_HANDOUT_DATE, JANUARY_HANDOUT_URL, eauction_reference
     from tvrm_source_inventory import iter_tvrm_source_entries, select_tvrm_source_files
 
     inventory = ROOT / "data/tvrm_eauction/sources.tsv"
@@ -161,14 +161,14 @@ def copy_eauction_source_pdfs(target: Path) -> None:
         return
 
     entries = []
-    urls_by_round: dict[int, str] = {}
+    urls_by_round: dict[int | str, str] = {}
     for name, url in iter_tvrm_source_entries(inventory.read_text()):
         reference = eauction_reference(url)
-        if not reference:
+        if not reference and url != JANUARY_HANDOUT_URL:
             continue
         if Path(name).name != name:
             raise ValueError("Invalid E-Auction PDF inventory filename")
-        round_id = reference["id"]
+        round_id = reference["id"] if reference else JANUARY_HANDOUT_DATE
         if urls_by_round.setdefault(round_id, url) != url:
             raise ValueError(f"Conflicting E-Auction references for round {round_id}")
         entries.append((name, url))

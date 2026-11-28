@@ -273,6 +273,7 @@ def build() -> int:
                 "year_range": auction_meta.get("year_range"),
                 "is_lny": bool(auction_meta.get("is_lny")),
                 "pdf_url": auction_meta.get("pdf_url"),
+                **({"archived_pdf_url": auction_meta["archived_pdf_url"]} if auction_meta.get("archived_pdf_url") else {}),
                 "entry_count": len(visible_rows),
                 "total_sale_proceeds_hkd": auction_meta.get("total_sale_proceeds_hkd"),
                 "error": auction_meta.get("error"),

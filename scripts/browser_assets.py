@@ -33,6 +33,7 @@ STAMPED_ASSETS = (
 HOMEPAGE_SCRIPT_DEPENDENCIES = {
     "index.browser.js": ("index.config.js",),
     "index.config.js": ("auction-datasets.js",),
+    "index.state.js": ("auction-datasets.js",),
     "index.data.js": ("auction-datasets.js", "request-deadline.js", "auction-event-feed.js", "auction-result-page.js"),
     "index.home.js": ("auction-event-range.js",),
     "index.webmcp.js": ("auction-datasets.js", "auction-tools.js"),
@@ -56,7 +57,7 @@ HOMEPAGE_SCRIPT_DEPENDENCIES = {
 
 CLASSIC_MODULES = {
     "auction-datasets": (
-        "PlateAuctionDatasets", ("CHILD_DATASETS", "DATASET_KEYS", "composeAuctionKey", "issueLookupKey", "issueShardPath", "validIssueId"),
+        "PlateAuctionDatasets", ("CHILD_DATASETS", "DATASET_KEYS", "composeAuctionKey", "canonicalIssue", "issueLookupKey", "issueShardPath", "validIssueId"),
     ),
     "search-key": ("PlateSearchKey", ("normalize", "normalizeSearchInput", "validSearchKey", "describePlateMark")),
     "auction-tools": ("PlateAuctionTools", ("createAuctionTools", "readAuctionToolResponse")),

@@ -8,7 +8,7 @@ from contextlib import nullcontext
 from pathlib import Path
 
 from asset_copy import atomic_output_path
-from trusted_sources import eauction_reference, eauction_pdf_url
+from trusted_sources import eauction_pdf_url
 
 ROOT = Path(__file__).resolve().parents[1]
 RECEIPTS = ROOT / '.tmp/parse-receipts.jsonl'
@@ -44,11 +44,11 @@ def capture_result(context: dict, version: str, sha256: str, value: dict | None,
     filename = context.get('archive_filename')
     archive = (kind in ('physical', 'eauction') and isinstance(filename, str)
                and filename == Path(filename).name and filename.endswith('.pdf'))
-    platform = eauction_reference(url or '')
+    archived_pdf = eauction_pdf_url(url or '')
     schema_valid = kind in ('pvrm', 'physical', 'eauction') and valid_bundle(value, kind, archive=archive)
-    if schema_valid and (not archive or platform):
+    if schema_valid and (not archive or archived_pdf):
         schema_valid = all(row.get('pdf_url') == url or (
-            platform and row.get('source_url') == url and row.get('pdf_url') == eauction_pdf_url(url)
+            archived_pdf and row.get('source_url') == url and row.get('pdf_url') == archived_pdf
         ) for row in value['rows'])
     record = {'probe_id': probe_id, 'run_id': os.environ.get('GITHUB_RUN_ID', 'local'),
               'url': url, 'sha256': sha256,
@@ -71,7 +71,7 @@ def run_builder(name: str, *, reset: bool = False) -> int:
         if rows.exists():
             for row in json.loads(rows.read_text()):
                 if row.get('source_type') != 'xlsx_exact_dates':
-                    url = row.get('source_url') if row.get('source_type') == 'eauction_platform' else row.get('pdf_url')
+                    url = row.get('source_url') if row.get('source_type') in ('eauction_platform', 'td_handout') else row.get('pdf_url')
                     if url:
                         prior[(kind, url)] = True
     if reset:

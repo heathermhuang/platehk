@@ -359,6 +359,13 @@ test('bundled file search honors match mode, issue, and empty pagination', async
   await page.locator('#q').fill('Ｉ　Ｏ８８');
   await expect(page.locator('#q')).toHaveValue('1 088');
 
+  file.search = 'lang=en&d=tvrm_physical&issue=2026-01-08&q=ZZ9888&mode=exact';
+  await page.goto(file.href);
+  await expect(page.locator('#dataset')).toHaveValue('tvrm_eauction');
+  await expect(page.locator('#issue')).toHaveValue('2026-01-08');
+  await expect(results).toHaveCount(1);
+  await expect(results).toContainText('120,000');
+
   file.search = 'lang=en&q=AAAAAAAAAAAAAAAA';
   await page.goto(file.href);
   await expect(results).toHaveCount(0);

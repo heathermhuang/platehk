@@ -14,6 +14,7 @@ window.createPlateIndexSourceResolver = function createPlateIndexSourceResolver(
 
   function forRow(row) {
     if (!row) return describe("#");
+    if (row.source_type === "td_handout" && row.pdf_url) return describe(row.pdf_url);
     const lang = getCurrentLang();
     const localized = lang === "zh"
       ? row.pdf_url_zh || row.source_url
@@ -23,7 +24,7 @@ window.createPlateIndexSourceResolver = function createPlateIndexSourceResolver(
   }
 
   function forIssue(meta) {
-    return describe(normalizePdfHref(meta?.source_url || meta?.pdf_url));
+    return describe(normalizePdfHref(meta?.archived_pdf_url || meta?.source_url || meta?.pdf_url));
   }
 
   return { forRow, forIssue };

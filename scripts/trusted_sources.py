@@ -26,7 +26,18 @@ def eauction_reference(url: str) -> dict | None:
     return {'id':int(query['result'][0]),'date':day}
 
 
+# TD retired this handout at its original URL. The filename year disagrees
+# with the bilingual header and the exact-date workbook.
+JANUARY_HANDOUT_URL = (
+    'https://www.td.gov.hk/filemanager/tc/content_4804/'
+    'E-Auction%20Result%20Handout%208-12%20January%202025.Chin.pdf'
+)
+JANUARY_HANDOUT_DATE = '2026-01-08'
+
+
 def eauction_pdf_url(url: str) -> str | None:
+    if url == JANUARY_HANDOUT_URL:
+        return f"https://plate.hk/auction-sources/eauction/{JANUARY_HANDOUT_DATE}.pdf"
     reference=eauction_reference(url)
     return f"https://plate.hk/auction-sources/eauction/{reference['id']}.pdf" if reference else None
 
