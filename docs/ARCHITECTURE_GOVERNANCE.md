@@ -176,7 +176,9 @@ for August 22, September 5 and September 12 each report 220 rows.
   ranking helper. It now passes retained and newly observed filenames through
   the same selector used before parsing. A builder regression with a missing
   alias and a retained January handout exercises the complete write and
-  verifies the resulting 220-row issue.
+  verifies the resulting 220-row issue. The full replay retained all 218,432
+  record identities, amounts and outcomes. The archive summary now also
+  retains the TD handout source type and PDF format after a refresh.
 
 - The first hosted architecture run exposed a missing import in the analytics
   fixture and two shortlist journeys that navigated before save confirmation.
