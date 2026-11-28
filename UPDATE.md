@@ -111,6 +111,67 @@ PDF cache identity includes source bytes, parser/context inputs, helper code, Py
 
 An incomplete source check gets one fresh bounded retry before dependencies are installed. Persistent failures produce `SOURCE_OBSERVATION_UNAVAILABLE`; unqualified extraction produces `SOURCE_PARSE_UNVERIFIED`. Auto Heal routes both to its existing human-attention path, without reparsing history or starting LLM repair.
 
+### Receipt authority cutover and rollback
+
+Migration `0003_receipt_authority.sql` is additive. Until the first successful
+acknowledgement, the controller reads the legacy R2 receipt and D1 queue.
+The first guarded publication anchors the old body and stages the new body
+under `receipts/sha256/`. D1 selects the visible digest and correction queue.
+The legacy R2 object stays at the cutover baseline. Use authenticated
+`/v1/status` or the operator inspector for current publication evidence.
+Only the active and preceding generations have recoverable correction queues.
+Keep immutable objects, including orphaned stages, pending a retention decision.
+
+**Cutover.** With owner approval, verify a quiet publication window, record the
+serving observer version, and compare legacy D1 and R2 run IDs and publication
+times. Apply the reviewed migration before merging or deploying the observer.
+The normal release verifies schema readiness before replacing the serving
+Worker. Use a normal verified publication to activate the pointer. Check that
+the receipt digest resolves, the run and commit match the workflow, the lease
+is released, and the next observation reports the expected pending count.
+
+```sh
+npx wrangler d1 migrations list DB --remote --config refresh-worker/wrangler.jsonc
+npx wrangler d1 migrations apply DB --remote --config refresh-worker/wrangler.jsonc
+node scripts/refresh_receipt_admin.mjs inspect
+```
+
+**Receipt rollback.** Coordinate public site/data rollback separately when
+the public artifact also needs restoration. Inspect the current epoch and
+digests, stop publication dispatches for the recovery window, and use the
+reviewed identities below. The command verifies both R2 bodies before its D1
+compare-and-swap and rereads D1 after an ambiguous response. Reinspect before
+any retry. A later publication invalidates an earlier rollback instruction.
+Newer source observations, including reversions, remain represented in the
+restored queue. No public HTTP rollback endpoint is exposed.
+
+```sh
+node scripts/refresh_receipt_admin.mjs inspect
+node scripts/refresh_receipt_admin.mjs rollback EPOCH CURRENT_DIGEST PREVIOUS_DIGEST
+node scripts/refresh_receipt_admin.mjs inspect
+```
+
+**Return to the old Worker after first cutover.** Drain writers and run the
+receipt rollback first. When the active digest agrees with the frozen legacy
+body, handback switches reads to that body and suspends pointer-aware claims.
+D1's legacy queue already includes intervening observations. Verify the run,
+pending rows and idle lease, restore the recorded legacy Worker version, and
+align the desired deployment revision before resuming workflows. A digest
+mismatch holds handback. For later publications use the pointer-aware Worker
+for receipt rollback. Returning to an older binary with a different legacy
+body requires a separately coordinated offline export and cutover.
+
+```sh
+node scripts/refresh_receipt_admin.mjs handback EPOCH CURRENT_DIGEST
+```
+
+To re-enable pointer-aware claims after a deliberate handback, drain the old
+writer and verify the legacy D1/R2 run IDs, times and pending queue again.
+Clear `receipt_suspended` only for the inspected idle epoch with a null
+receipt slot. Repeat the normal cutover and readback. For a rehearsal, prefix
+the inspector's arguments with `--local PERSIST_DIRECTORY` to use isolated
+Wrangler storage.
+
 ### Marketplace failure and expiry
 
 Official-data releases restore the previous complete private R2 snapshot instead of crawling 28car. They may reuse an expired complete snapshot through `cf:deploy:official`, while the existing API freshness rules continue to hide expired offers. Future timestamps, partial coverage, non-allowlisted fields, and direct access to internal shards remain rejected. Daily market releases still require a fresh complete snapshot through `cf:deploy:ci`.

@@ -30,8 +30,9 @@ export function sourceRevision(root,files) {
   return revisionOf(readSource(root, files));
 }
 
-export async function deployObserver({root=ROOT,ensure=false,run,fetcher=fetch,pause=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}) {
-  run ||= (file,args,capture=false)=>execFileSync(file,args,{cwd:root,encoding:'utf8',stdio:capture ? 'pipe':'inherit',timeout:300000})?.trim() || '';
+export async function deployObserver({root=ROOT,ensure=false,run,fetcher=fetch,controlToken=process.env.REFRESH_CONTROL_TOKEN,pause=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}) {
+  const {REFRESH_CONTROL_TOKEN: _controlToken, ...childEnv} = process.env;
+  run ||= (file,args,capture=false)=>execFileSync(file,args,{cwd:root,env:childEnv,encoding:'utf8',stdio:capture ? 'pipe':'inherit',timeout:300000})?.trim() || '';
   const git=args=>run('git',args,true);
   const remote=git(['ls-remote',REPOSITORY,'refs/heads/main']).split(/\s/)[0];
   if (!/^[a-f0-9]{40}$/.test(remote)) throw new Error('Cannot verify canonical main; observer deployment blocked.');
@@ -57,6 +58,32 @@ export async function deployObserver({root=ROOT,ensure=false,run,fetcher=fetch,p
   if (ensure && await health()) return {deployed:false,source_revision:revision};
   const wrangler=resolve(root,'node_modules/wrangler/bin/wrangler.js');
   if (!existsSync(wrangler)) run('npm',['ci']);
+  // The old controller selects all control columns, so its authenticated status
+  // can verify the additive migration using the workflow's existing grant.
+  let schemaReady = false;
+  if (controlToken) {
+    let response;
+    try {
+      response = await fetcher(`${CONTROL_URL}/v1/status`, {headers:{Authorization:`Bearer ${controlToken}`},
+        redirect:'error',signal:AbortSignal.timeout(10000)});
+    } catch { /* A broken serving Worker can still be repaired via the D1 preflight below. */ }
+    if (response?.ok) {
+      const state = await response.json();
+      schemaReady = Number.isSafeInteger(state.receipt_epoch) && state.receipt_suspended===0 &&
+        Object.hasOwn(state,'receipt_slot') && (state.receipt_slot!==null || !state.pending_id);
+      if (!schemaReady) throw Error('Receipt schema missing, handback active or legacy lease in flight; observer deployment held.');
+    }
+  }
+  if (!schemaReady) {
+    const migration = '0003_receipt_authority.sql';
+    const sql = `SELECT name FROM d1_migrations WHERE name='${migration}' AND EXISTS
+      (SELECT 1 FROM refresh_control WHERE id=1 AND receipt_suspended=0 AND (receipt_slot IS NOT NULL OR pending_id IS NULL))
+      AND (SELECT COUNT(*) FROM sqlite_master WHERE type='trigger'
+        AND name IN ('refresh_receipt_activate','refresh_receipt_fence'))=2`;
+    const checked = JSON.parse(run(process.execPath,[wrangler,'d1','execute','DB','--remote','--config',OBSERVER_CONFIG,
+      '--json','--command',sql],true));
+    if (checked[0]?.results?.[0]?.name!==migration) throw Error('Receipt schema missing or handback active; observer deployment held.');
+  }
   const directory=mkdtempSync(join(tmpdir(),'platehk-observer-release-'));
   try {
     const bundle=join(directory,'index.js');

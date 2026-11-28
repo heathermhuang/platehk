@@ -127,10 +127,12 @@ test("refresh transport and market storage remain independent of observation and
     ["http.mjs", ["../../lib/bounded-body.mjs"]],
     ["eauction.mjs", ["http.mjs"]],
     ["market-store.mjs", ["http.mjs", "../../config/market-snapshot.mjs"]],
-    ["control-store.mjs", []],
+    ["control-store.mjs", ["receipt-store.mjs"]],
+    ["receipt-store.mjs", ["digest.mjs"]],
+    ["digest.mjs", []],
     ["observation.mjs", ["control-store.mjs", "eauction.mjs", "http.mjs", "probe.mjs"]],
     ["publication.mjs", ["control-store.mjs", "eauction.mjs", "http.mjs", "observation.mjs", "probe.mjs"]],
-    ["probe.mjs", ["eauction.mjs", "http.mjs"]],
+    ["probe.mjs", ["digest.mjs", "eauction.mjs", "http.mjs"]],
     ["source-error.mjs", ["probe.mjs"]],
   ]);
 });
@@ -150,7 +152,7 @@ test("refresh clients read controller identity independently of the deploy comma
 
 test("refresh lease rows and controller object keys have one storage owner", () => {
   const directory = resolve(root, "refresh-worker/src");
-  for (const name of readdirSync(directory).filter(name => name.endsWith(".mjs") && name !== "control-store.mjs")) {
+  for (const name of readdirSync(directory).filter(name => name.endsWith(".mjs") && !["control-store.mjs", "receipt-store.mjs"].includes(name))) {
     const source = readFileSync(resolve(directory, name), "utf8");
     assert.doesNotMatch(source, /refresh_control|refresh_pending_sources|published\.json|observed\.json|probes\/\$/);
   }

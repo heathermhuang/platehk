@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {join, parse} from 'node:path';
 import {isMarketSnapshot} from '../config/market-snapshot.mjs';
@@ -179,7 +180,15 @@ if (command === 'plan') {
     payload.sources = sources;
   }
   payload.commit_sha = execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
-  console.log(JSON.stringify(await request('/v1/ack','POST',payload)));
+  try {
+    console.log(JSON.stringify(await request('/v1/ack','POST',payload)));
+  } catch (error) {
+    if (error.status && error.status < 500 && error.status !== 409) throw error;
+    const state = await request('/v1/status').catch(() => null);
+    const ackHash = createHash('sha256').update(JSON.stringify(payload)).digest('hex');
+    if (state?.last_run_id !== runId || state.receipt_probe_id !== expectedId || state.receipt_ack_digest !== ackHash) throw error;
+    console.log(JSON.stringify({published: true, confirmed_by_readback: true}));
+  }
 } else if (command === 'release') {
   const probeId = process.env.REFRESH_PROBE_ID || '';
   if (probeId) {
