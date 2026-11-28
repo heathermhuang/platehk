@@ -6,22 +6,32 @@ byte hashes for provenance; compare extracted text to detect real corrections.
 from __future__ import annotations
 import hashlib
 import sys
+from contextlib import closing
 from pathlib import Path
 import pypdfium2 as pdfium
 
 
-def content_digest(path: Path) -> str:
-    with pdfium.PdfDocument(str(path)) as document:
+def read_eauction_pdf_text(source: Path | bytes) -> str:
+    with closing(pdfium.PdfDocument(str(source) if isinstance(source, Path) else source)) as document:
         pages = []
         for index in range(len(document)):
-            page=document[index]
-            text_page=page.get_textpage()
+            page = document[index]
             try:
-                pages.append(text_page.get_text_range())
+                text_page = page.get_textpage()
+                try:
+                    pages.append(text_page.get_text_range())
+                finally:
+                    text_page.close()
             finally:
-                text_page.close()
                 page.close()
-    text = "\n".join(pages)
+    return "\n".join(pages)
+
+
+def content_digest(source: Path | bytes) -> str:
+    try:
+        text = read_eauction_pdf_text(source)
+    except pdfium.PdfiumError as error:
+        raise ValueError("SOURCE_PARSE_UNVERIFIED: E-Auction PDF text could not be read") from error
     if not text.strip():
         raise ValueError("SOURCE_PARSE_UNVERIFIED: E-Auction PDF has no extractable text")
     return hashlib.sha256(text.encode()).hexdigest()

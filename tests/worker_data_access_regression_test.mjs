@@ -1,9 +1,118 @@
 import assert from "node:assert/strict";
 
 import worker from "../cloudflare-worker/src/index.mjs";
+import { loadDatasetAllRows, loadDatasetAuctionMap, loadDatasetSlimRows } from "../cloudflare-worker/src/auction-data.mjs";
+import { MAX_BROWSE_SHARD_ROWS, MAX_BROWSE_SHARDS } from "../cloudflare-worker/src/compact-search-contract.mjs";
+import { getStaticJson, getStaticText } from "../cloudflare-worker/src/static-assets.mjs";
+
+import { collectSearchMatches, sortSearchMatches } from "../cloudflare-worker/src/auction-search.mjs";
+
+{
+  const requests = [];
+  const rows = [{ auction_date: "2026-02-01", single_line: "AA 88" }];
+  const manifest = {
+    schema_version: 1, format: "json-array-chunks", dataset: "pvrm", total_rows: 1,
+    chunks: [{ file: "results.slim.json", start: 0, end: 0, count: 1 }],
+  };
+  const env = { ASSETS: { async fetch(request) {
+    const { pathname } = new URL(request.url);
+    requests.push(pathname);
+    return Response.json(pathname.endsWith("results.chunks.json") ? manifest : rows);
+  } } };
+  const first = "https://artifact-cache.test/api/results?page=1";
+  const second = "https://artifact-cache.test/api/results?page=2";
+  assert.strictEqual(await loadDatasetAuctionMap(env, first, "pvrm"), await loadDatasetAuctionMap(env, second, "pvrm"));
+  for (const load of [loadDatasetAllRows, loadDatasetSlimRows]) {
+    const firstRows = await load(env, first, "pvrm");
+    const secondRows = await load(env, second, "pvrm");
+    assert.deepEqual(firstRows, rows);
+    assert.deepEqual(secondRows, rows);
+    assert.notStrictEqual(firstRows, secondRows);
+  }
+  assert.deepEqual(requests, [
+    "/api/v1/pvrm/auctions.json",
+    "/api/v1/pvrm/results.chunks.json",
+    "/api/v1/pvrm/results.slim.json",
+    "/api/v1/pvrm/results.slim.json",
+    "/api/v1/pvrm/results.slim.json",
+    "/api/v1/pvrm/results.slim.json",
+  ]);
+}
+
+{
+  const rows = [
+    { single_line: "K 88", auction_date: "1990-01-01", date_precision: "year_range", amount_hkd: 70000 },
+    { single_line: "881", auction_date: "2026-01-01", amount_hkd: 40000 },
+    { single_line: "AB 88", auction_date: "2026-01-02", amount_hkd: 70000 },
+    { single_line: null, double_line: ["8", "8"], auction_date: "2025-01-01", amount_hkd: null },
+    { single_line: "88", auction_date: "2024-01-01", amount_hkd: 10000 },
+    { single_line: "77", auction_date: "2026-01-03", amount_hkd: 90000 },
+  ];
+  for (const [mode, expected] of [
+    ["exact", [rows[4], rows[3]]],
+    ["exact_prefix", [rows[4], rows[3], rows[1]]],
+    ["", [rows[4], rows[3], rows[1], rows[2], rows[0]]],
+  ]) {
+    const matched = collectSearchMatches(rows, "88", mode);
+    assert.deepEqual(sortSearchMatches(matched, "amount_desc", "88"), expected);
+  }
+  // The old curated caches sort non-prefix rows together without filtering.
+  assert.deepEqual(sortSearchMatches([rows[2], rows[5]], "amount_desc", "88"), [rows[5], rows[2]]);
+}
+
+
+{
+  const requests = [];
+  const env = { ASSETS: { async fetch(request) {
+    requests.push(request.url);
+    return Response.json({ read: requests.length });
+  } } };
+  const requestUrl = "https://static-assets.test/api/search?q=88";
+  const retained = { retain: true };
+  assert.deepEqual(await getStaticJson(env, requestUrl, "./data/probe.json"), { read: 1 });
+  assert.deepEqual(await getStaticJson(env, requestUrl, "./data/probe.json"), { read: 2 });
+  assert.deepEqual(await getStaticJson(env, requestUrl, "./data/probe.json", retained), { read: 3 });
+  assert.deepEqual(await getStaticJson(env, requestUrl, "/data/probe.json", retained), { read: 3 });
+  assert.equal(await getStaticText(env, requestUrl, "./data/probe.json", retained), '{"read":4}');
+  assert.equal(await getStaticText(env, requestUrl, "/data/probe.json", retained), '{"read":4}');
+  const other = { ASSETS: { fetch: async () => Response.json({ read: "another asset binding" }) } };
+  assert.deepEqual(await getStaticJson(other, requestUrl, "/data/probe.json", retained), { read: "another asset binding" });
+  assert.deepEqual(requests, Array(4).fill("https://static-assets.test/data/probe.json"));
+}
+
+{
+  const reads = new Map();
+  const mib = 1024 * 1024;
+  const env = { ASSETS: { async fetch(request) {
+    const asset = new URL(request.url).pathname;
+    reads.set(asset, (reads.get(asset) || 0) + 1);
+    if (asset === "/large") return new Response("x".repeat(9 * mib));
+    if (asset.startsWith("/medium/")) return new Response("x".repeat(3 * mib));
+    return new Response(asset);
+  } } };
+  const read = name => getStaticText(env, "https://assets-budget.test/", name, { retain: true });
+  for (let i = 0; i < 64; i++) await read(`/small/${i}`);
+  await read("/small/0");
+  await read("/small/64");
+  await read("/small/0");
+  await read("/small/1");
+  assert.equal(reads.get("/small/0"), 1);
+  assert.equal(reads.get("/small/1"), 2);
+
+  for (const name of ["/medium/first", "/medium/second", "/medium/third"]) await read(name);
+  await read("/medium/third");
+  await read("/medium/first");
+  assert.equal(reads.get("/medium/third"), 1);
+  assert.equal(reads.get("/medium/first"), 2);
+
+  assert.equal((await read("/large")).length, 9 * mib);
+  await read("/large");
+  assert.equal(reads.get("/large"), 2);
+}
 
 
 const assetRequests = [];
+let overlapSnapshotReads = 0;
 const searchRows = Array.from({ length: 125 }, (_, index) => [
   0,
   `A88${String(index).padStart(2, "0")}`,
@@ -45,8 +154,8 @@ const issueManifest = {
   ],
 };
 
-function chunkRows(prefix) {
-  return Array.from({ length: 200 }, (_, index) => ({
+function chunkRows(prefix, length = 200) {
+  return Array.from({ length }, (_, index) => ({
     dataset_key: "pvrm",
     auction_key: "pvrm::2026-01-02",
     auction_date: "2026-01-02",
@@ -88,8 +197,39 @@ const env = {
       if (url.hostname === "malformed-index.test" && path === "/api/v1/all/search-index/bigram/88.json") {
         return Response.json({ not_rows: [] });
       }
+      if (url.hostname === "short-index.test" && path === "/api/v1/all/search-index/bigram/88.json") {
+        return Response.json({ rows: searchRows.slice(1) });
+      }
+      if (url.hostname === "invalid-index-row.test" && path === "/api/v1/all/search-index/bigram/88.json") {
+        return Response.json({ rows: [...searchRows.slice(1), [999999, "CD88", null, 500, 0]] });
+      }
       if (url.hostname === "budget-missing-shard.test" && path.endsWith("browse/0001.json")) return new Response("Missing", {status:404});
-      if (url.hostname === "budget-oversized-shard.test" && path.endsWith("browse/0000.json")) return Response.json({rows:Array.from({length:12001},()=>searchRows[0])});
+      if (url.hostname === "budget-oversized-shard.test" && path.endsWith("browse/0000.json")) return Response.json({rows:Array.from({length: MAX_BROWSE_SHARD_ROWS + 1},()=>searchRows[0])});
+      if (url.hostname === "budget-invalid-row.test" && path.endsWith("browse/0001.json")) {
+        return Response.json({ rows: [[999999, "CD88", null, 500, 0]] });
+      }
+      if (path === "/api/v1/all/search-index/meta.json" && url.hostname === "budget-duplicate-shard.test") {
+        return Response.json({ ...searchMeta, browse_chunks: ["browse/0000.json", "browse/0000.json"] });
+      }
+      if (path === "/api/v1/all/search-index/meta.json" && url.hostname === "budget-shard-limit.test") {
+        const browse_chunks = Array.from({ length: MAX_BROWSE_SHARDS + 1 },
+          (_, index) => `browse/${String(index).padStart(4, "0")}.json`);
+        return Response.json({ ...searchMeta, browse_chunks });
+      }
+      if (url.hostname === "budget-overlap-snapshot.test") {
+        if (path === "/api/v1/all/search-index/meta.json") {
+          return Response.json({
+            ...searchMeta,
+            row_metadata: [["tvrm_legacy", "tvrm_legacy::1990-01-01", "1990-01-01", null, "year_range"]],
+          });
+        }
+        if (path === "/data/all.tvrm_legacy_overlap.json") {
+          if (++overlapSnapshotReads === 1) return new Response(null, { status: 404 });
+          return Response.json({ keys: [JSON.stringify(["AB88", 1000]), JSON.stringify(["CD88", 1000])] });
+        }
+        if (path.endsWith("browse/0000.json")) return Response.json({ rows: [[0, "AB88", null, 1000, 0]] });
+        if (path.endsWith("browse/0001.json")) return Response.json({ rows: [[0, "CD88", null, 1000, 0]] });
+      }
       if (path === "/api/v1/all/search-index/meta.json") return Response.json(searchMeta);
       if (path === "/api/v1/all/search-index/browse/0000.json") return Response.json({ rows: searchRows.slice(0,60) });
       if (path === "/api/v1/all/search-index/browse/0001.json") return Response.json({ rows: searchRows.slice(60) });
@@ -103,6 +243,12 @@ const env = {
         return Response.json({
           ...issueManifest,
           issues: issueManifest.issues.map((issue, index) => index === 0 ? { ...issue, count: null } : issue),
+        });
+      }
+      if (url.hostname === "date-derived-path.test" && path === "/api/v1/all/issues.manifest.json") {
+        return Response.json({
+          ...issueManifest,
+          issues: issueManifest.issues.map(({ file, ...issue }) => issue),
         });
       }
       if (path === "/api/v1/all/issues.manifest.json") return Response.json(issueManifest);
@@ -125,7 +271,13 @@ const env = {
       if (url.hostname === "missing-sort.test" && path === "/api/v1/all/results.chunks.json") {
         return Response.json({ ...sortedChunkManifest, sort_indexes: {} });
       }
-      if (url.hostname === "cross-chunk.test" && path === "/api/v1/all/results.chunks.json") {
+      if (url.hostname === "gap-sort.test" && path === "/api/v1/all/results.chunks.json") {
+        const manifest = structuredClone(sortedChunkManifest);
+        manifest.sort_indexes.plate_asc.chunks[1].start += 1;
+        return Response.json(manifest);
+      }
+      if (["cross-chunk.test", "missing-chunk.test", "short-chunk.test"].includes(url.hostname)
+          && path === "/api/v1/all/results.chunks.json") {
         return Response.json({
           ...sortedChunkManifest,
           total_rows: 300,
@@ -148,7 +300,10 @@ const env = {
           { dataset_key: "pvrm", auction_date: "2026-01-01", single_line: "B 2", amount_hkd: 200 },
         ]);
       }
-      if (path === "/api/v1/all/issues/pvrm--2026-01-03.json") return Response.json(chunkRows("DATE-FIRST"));
+      if (path === "/api/v1/all/issues/pvrm--2026-01-03.json") {
+        if (url.hostname === "date-missing-issue.test") return new Response("Not found", { status: 404 });
+        return Response.json(chunkRows("DATE-FIRST"));
+      }
       if (path === "/api/v1/all/issues/pvrm--2026-01-02.json") return Response.json(chunkRows("DATE-SECOND"));
       if (path === "/api/v1/tvrm_physical/issues.manifest.json") return Response.json({ ...issueManifest, generated_at: null });
       if (path === "/api/v1/tvrm_physical/auctions.json") return Response.json([]);
@@ -157,20 +312,21 @@ const env = {
       }
       const sortedMatch = /^\/api\/v1\/(all|tvrm_physical)\/results\.sorted\/([^/]+)\/(\d{4})\.json$/.exec(path);
       if (sortedMatch) {
-        const rows = chunkRows(`${sortedMatch[2]}-${sortedMatch[3]}-`);
-        return Response.json(url.hostname === "cross-chunk.test" ? rows.slice(0, 150) : rows);
+        const rows = chunkRows(`${sortedMatch[2]}-${sortedMatch[3]}-`, 1000);
+        if (url.hostname === "missing-chunk.test" && sortedMatch[3] === "0001") {
+          return new Response("Not found", { status: 404 });
+        }
+        if (url.hostname === "short-chunk.test" && sortedMatch[3] === "0001") {
+          return Response.json(rows.slice(0, 149));
+        }
+        return Response.json(["cross-chunk.test", "missing-chunk.test", "short-chunk.test"].includes(url.hostname)
+          ? rows.slice(0, 150) : rows);
       }
       return new Response("Not found", { status: 404 });
     },
   },
 };
 const ctx = { waitUntil() {} };
-globalThis.caches = {
-  default: {
-    async match() { return undefined; },
-    async put() {},
-  },
-};
 
 for (const page of [1, 2, 6]) {
   const response = await worker.fetch(
@@ -188,6 +344,22 @@ for (const page of [1, 2, 6]) {
 const searchRequests = assetRequests.filter(({ origin }) => origin === "https://canonical-search.test");
 assert.equal(searchRequests.some(({ path }) => path.includes("/data/hot_search/")), false);
 assert.equal(searchRequests.some(({ path }) => path.includes("results.chunks")), false);
+
+{
+  const url = "https://current-search.test/api/search?dataset=all&q=88&sort=amount_desc&page_size=1";
+  for (const amount of [110000, 120000]) {
+    const updatedEnv = { ASSETS: { async fetch(request) {
+      if (!new URL(request.url).pathname.endsWith("/bigram/88.json")) return env.ASSETS.fetch(request);
+      const first = searchRows[0].slice();
+      first[3] = amount;
+      return Response.json({ rows: [first, ...searchRows.slice(1)] });
+    } } };
+    const response = await worker.fetch(new Request(url), updatedEnv);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.equal((await response.json()).rows[0].amount_hkd, amount);
+  }
+}
 
 const missingIndexResponse = await worker.fetch(
   new Request("https://missing-index.test/api/search?dataset=all&q=88&sort=amount_desc&page=1&page_size=20", {
@@ -224,6 +396,8 @@ for (const [origin, query] of [
 
 for (const [origin, dataset] of [
   ["https://malformed-index.test", "all"],
+  ["https://short-index.test", "all"],
+  ["https://invalid-index-row.test", "all"],
   ["https://child-missing-index.test", "pvrm"],
 ]) {
   const response = await worker.fetch(
@@ -288,6 +462,7 @@ for (const [sort, page, expectedChunk] of [
     `/api/v1/all/results.sorted/${sort}/${expectedChunk}.json`,
   ]);
   assert.equal(requests.some(({ path }) => path.includes("/results.chunks/")), false);
+  assert.equal(requests.some(({ path }) => path.endsWith("/issues.manifest.json")), false);
   if (sort === "amount_desc") {
     assert.equal(requests.some(({ path }) => path.includes("preset.amount_desc")), false);
   }
@@ -320,19 +495,34 @@ const missingSortResponse = await worker.fetch(
 assert.equal(missingSortResponse.status, 503);
 assert.equal((await missingSortResponse.json()).error, "results_index_unavailable");
 
+for (const [suffix, host] of ["gap-sort.test", "missing-chunk.test", "short-chunk.test"].entries()) {
+  const response = await worker.fetch(
+    new Request(`https://${host}/api/results?dataset=all&sort=plate_asc&page=1&page_size=200`, {
+      headers: { "cf-connecting-ip": `198.51.100.${55 + suffix}` },
+    }), env, ctx,
+  );
+  assert.equal(response.status, 503, host);
+  assert.equal((await response.json()).error, "results_index_unavailable");
+}
+assert.equal(assetRequests.some(({ origin, path }) =>
+  origin === "https://gap-sort.test" && path.includes("/results.sorted/")), false);
+
 const crossChunkOrigin = "https://cross-chunk.test";
-const crossChunkResponse = await worker.fetch(
-  new Request(`${crossChunkOrigin}/api/results?dataset=all&sort=plate_asc&page=1&page_size=200`, {
-    headers: { "cf-connecting-ip": "198.51.100.52" },
-  }),
-  env,
-  ctx,
-);
-assert.equal(crossChunkResponse.status, 200);
-assert.equal((await crossChunkResponse.json()).rows.length, 200);
+for (let request = 0; request < 2; request++) {
+  const response = await worker.fetch(
+    new Request(`${crossChunkOrigin}/api/results?dataset=all&sort=plate_asc&page=1&page_size=200`, {
+      headers: { "cf-connecting-ip": "198.51.100.52" },
+    }),
+    env,
+    ctx,
+  );
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).rows.length, 200);
+}
 assert.deepEqual(
-  assetRequests.filter(({ origin, path }) => origin === crossChunkOrigin && path.includes("/results.sorted/")).map(({ path }) => path),
+  assetRequests.filter(({ origin }) => origin === crossChunkOrigin).map(({ path }) => path),
   [
+    "/api/v1/all/results.chunks.json",
     "/api/v1/all/results.sorted/plate_asc/0000.json",
     "/api/v1/all/results.sorted/plate_asc/0001.json",
   ],
@@ -366,21 +556,61 @@ assert.deepEqual(
   ["A 1", "B 2", "C 3"],
 );
 
+// Older local publications may have a capped hot bucket and a wider prefix bucket.
+{
+  const origin = "http://localhost:19551";
+  const requests = [];
+  const pathHot = "/data/hot_search/all_amount_desc/H.json";
+  const pathPrefix = "/data/all.prefix1.top200.json";
+  const stock = [
+    { dataset_key: "pvrm", single_line: "H", amount_hkd: 100 },
+    { dataset_key: "pvrm", single_line: "H 9", amount_hkd: 200 },
+    { dataset_key: "pvrm", single_line: "H 8", amount_hkd: 300 },
+  ];
+  const localEnv = { ASSETS: { async fetch(request) {
+    const path = new URL(request.url).pathname;
+    requests.push(path);
+    if (path === pathHot) return Response.json({ total: 3, cached_rows: 1, rows: [stock[2]] });
+    if (path === pathPrefix) return Response.json({ H: { total: 3, rows: stock } });
+    return new Response("Not found", { status: 404 });
+  } } };
+  const page = async (number) => {
+    const response = await worker.fetch(new Request(
+      `${origin}/api/search?dataset=all&q=H&mode=exact_prefix&sort=amount_desc&page_size=1&page=${number}`
+    ), localEnv, ctx);
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  const hot = await page(1);
+  assert.equal(hot.total, 3);
+  assert.equal(hot.rows[0].single_line, "H 8");
+  assert.equal(Object.hasOwn(hot, "mode"), false);
+  assert.ok(!requests.includes(pathPrefix));
+  const prefix = await page(2);
+  assert.equal(prefix.total, 3);
+  assert.equal(prefix.mode, "exact_prefix");
+  assert.equal(prefix.rows[0].single_line, "H 8");
+  assert.ok(requests.includes(pathPrefix));
+  assert.ok(!requests.some(path => path.includes("results.chunks")));
+}
+
 const dateOrigin = "https://date-page.test";
-const dateResponse = await worker.fetch(
-  new Request(`${dateOrigin}/api/results?dataset=all&sort=date_desc&page=3&page_size=100`, {
-    headers: { "cf-connecting-ip": "203.0.113.40" },
-  }),
-  env,
-  ctx,
-);
-assert.equal(dateResponse.status, 200);
-assert.equal((await dateResponse.json()).rows.length, 100);
-const dateRequests = assetRequests.filter(({ origin }) => origin === dateOrigin);
-assert.equal(dateRequests.some(({ path }) => path.endsWith("pvrm--2026-01-03.json")), false);
+for (let request = 0; request < 2; request++) {
+  const response = await worker.fetch(
+    new Request(`${dateOrigin}/api/results?dataset=all&sort=date_desc&page=3&page_size=100`, {
+      headers: { "cf-connecting-ip": "203.0.113.40" },
+    }),
+    env,
+    ctx,
+  );
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).rows.length, 100);
+}
 assert.deepEqual(
-  dateRequests.filter(({ path }) => path.includes("/issues/")).map(({ path }) => path),
-  ["/api/v1/all/issues/pvrm--2026-01-02.json"],
+  assetRequests.filter(({ origin }) => origin === dateOrigin).map(({ path }) => path),
+  ["/api/v1/all/issues.manifest.json",
+    "/api/v1/all/issues/pvrm--2026-01-02.json",
+    "/api/v1/all/issues/pvrm--2026-01-02.json"],
 );
 
 const noCountOrigin = "https://date-no-count.test";
@@ -400,6 +630,25 @@ assert.deepEqual(
     "/api/v1/all/issues/pvrm--2026-01-02.json",
   ],
 );
+
+const firstPageParams = "dataset=all&sort=date_desc&page=1&page_size=1";
+const derivedDateResponse = await worker.fetch(
+  new Request(`https://date-derived-path.test/api/results?${firstPageParams}`), env, ctx,
+);
+assert.equal(derivedDateResponse.status, 200);
+assert.match((await derivedDateResponse.json()).rows[0].single_line, /^DATE-FIRST/);
+const missingIssueResponse = await worker.fetch(
+  new Request(`https://date-missing-issue.test/api/results?${firstPageParams}`), env, ctx,
+);
+assert.equal(missingIssueResponse.status, 503);
+assert.equal((await missingIssueResponse.json()).error, "results_index_unavailable");
+assert.equal(assetRequests.some(({ origin, path }) =>
+  origin === "https://date-missing-issue.test" && path.endsWith("pvrm--2026-01-02.json")), false);
+const directIssueResponse = await worker.fetch(
+  new Request("https://date-missing-issue.test/api/issue?dataset=all&auction_date=pvrm%3A%3A2026-01-03"), env, ctx,
+);
+assert.equal(directIssueResponse.status, 503);
+assert.equal((await directIssueResponse.json()).error, "results_index_unavailable");
 
 const dateSpanOrigin = "https://date-span.test";
 const dateSpanResponse = await worker.fetch(
@@ -463,5 +712,39 @@ assert.equal(new Set([...budgetA.rows,...budgetB.rows].map(row=>row.single_line)
 const noConstraint=await worker.fetch(new Request('https://budget.test/api/search?dataset=all&sort=date_desc'),env,{waitUntil(){}});assert.equal(noConstraint.status,400);
 console.log('Budget-only complete-set paging passed.');
 
-for(const origin of ['budget-missing-shard.test','budget-oversized-shard.test']){const response=await worker.fetch(new Request(`https://${origin}/api/search?dataset=all&max_amount=100000&sort=date_desc&page_size=24`),env,{waitUntil(){}});assert.equal(response.status,503);assert.equal((await response.json()).rows,undefined);}
-console.log('Incomplete budget scans fail closed without partial rows.');
+for (const host of [
+  "budget-missing-shard.test",
+  "budget-oversized-shard.test",
+  "budget-invalid-row.test",
+  "budget-duplicate-shard.test",
+  "budget-shard-limit.test",
+]) {
+  const response = await worker.fetch(
+    new Request(`https://${host}/api/search?dataset=all&max_amount=100000&sort=date_desc&page_size=24`),
+    env, { waitUntil() {} },
+  );
+  assert.equal(response.status, 503);
+  const payload = await response.json();
+  assert.equal(payload.error, "search_index_unavailable");
+  assert.equal(payload.rows, undefined);
+  if (host === "budget-duplicate-shard.test" || host === "budget-shard-limit.test") {
+    assert.ok(!assetRequests.some(({ origin, path }) => origin === `https://${host}` && path.includes("/browse/")));
+  }
+}
+console.log("Incomplete budget scans fail closed without partial rows.");
+
+const overlapRequest = page => worker.fetch(
+  new Request(`https://budget-overlap-snapshot.test/api/search?dataset=all&max_amount=100000&sort=date_desc&page_size=2&page=${page}`),
+  env, { waitUntil() {} },
+);
+const firstOverlap = await overlapRequest(1);
+assert.equal(firstOverlap.status, 200);
+const firstOverlapPayload = await firstOverlap.json();
+assert.equal(firstOverlapPayload.total, 2);
+assert.deepEqual(firstOverlapPayload.rows.map(row => row.single_line), ["AB88", "CD88"]);
+assert.equal(overlapSnapshotReads, 1);
+const recoveredOverlap = await overlapRequest(2);
+assert.equal(recoveredOverlap.status, 200);
+assert.equal((await recoveredOverlap.json()).total, 0);
+assert.equal(overlapSnapshotReads, 2);
+console.log("A budget scan uses one overlap snapshot across all shards.");

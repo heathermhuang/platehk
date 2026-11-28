@@ -1,19 +1,33 @@
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
-import {existsSync,readFileSync,mkdtempSync,rmSync} from 'node:fs';
+import {existsSync,readFileSync,mkdtempSync,rmSync,writeFileSync} from 'node:fs';
 import {resolve,join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {fileURLToPath,pathToFileURL} from 'node:url';
+import {CONTROL_REPOSITORY,CONTROL_URL} from './refresh_controller_config.mjs';
 
 const ROOT=fileURLToPath(new URL('../',import.meta.url));
-export const SOURCE_PATHS=['refresh-worker/migrations','refresh-worker/src','refresh-worker/wrangler.jsonc','scripts/deploy_refresh_worker.mjs','package.json','package-lock.json'];
-export const CONTROL_URL='https://platehk-refresh.measurable.workers.dev';
-const REPOSITORY='https://github.com/heathermhuang/platehk.git';
+const OBSERVER_CONFIG = 'refresh-worker/wrangler.jsonc';
+const SHARED_SOURCE_PATHS = [
+  'config/market-snapshot.json', 'config/market-snapshot.mjs',
+  'config/refresh-controller.json', 'scripts/refresh_controller_config.mjs',
+  'lib/bounded-body.mjs',
+];
+export const SOURCE_PATHS=['refresh-worker/migrations','refresh-worker/src',OBSERVER_CONFIG,'scripts/deploy_refresh_worker.mjs','package.json','package-lock.json',...SHARED_SOURCE_PATHS];
+const REPOSITORY=`https://github.com/${CONTROL_REPOSITORY}.git`;
+
+function readSource(root, files) {
+  return new Map([...files].sort().map(file => [file, readFileSync(resolve(root, file))]));
+}
+
+function revisionOf(source) {
+  const hash=createHash('sha256');
+  for (const [file, bytes] of source) hash.update(file+'\0').update(bytes).update('\0');
+  return hash.digest('hex');
+}
 
 export function sourceRevision(root,files) {
-  const hash=createHash('sha256');
-  for (const file of [...files].sort()) hash.update(file+'\0').update(readFileSync(resolve(root,file))).update('\0');
-  return hash.digest('hex');
+  return revisionOf(readSource(root, files));
 }
 
 export async function deployObserver({root=ROOT,ensure=false,run,fetcher=fetch,pause=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}) {
@@ -26,8 +40,9 @@ export async function deployObserver({root=ROOT,ensure=false,run,fetcher=fetch,p
     throw new Error('Stale or modified observer source: use the clean current-main files before deployment.');
   }
   const files=git(['ls-files','--',...SOURCE_PATHS]).split('\n').filter(Boolean);
-  if (!files.includes('refresh-worker/src/index.mjs') || !files.includes('refresh-worker/src/probe.mjs')) throw new Error('Incomplete observer source checkout.');
-  const revision=sourceRevision(root,files);
+  if (![OBSERVER_CONFIG, 'refresh-worker/src/index.mjs', 'refresh-worker/src/probe.mjs', ...SHARED_SOURCE_PATHS].every(file => files.includes(file))) throw new Error('Incomplete observer source checkout.');
+  const source = readSource(root, files);
+  const revision = revisionOf(source);
   let lastHealth={state:'not_checked'};
   const health=async()=>{
     try {
@@ -45,8 +60,10 @@ export async function deployObserver({root=ROOT,ensure=false,run,fetcher=fetch,p
   const directory=mkdtempSync(join(tmpdir(),'platehk-observer-release-'));
   try {
     const bundle=join(directory,'index.js');
-    run(process.execPath,[wrangler,'deploy','--dry-run','--outdir',directory,'--config','refresh-worker/wrangler.jsonc','--define',`__REFRESH_SOURCE_REVISION__:${JSON.stringify(revision)}`]);
-    // Publish the frozen bundle, not a working tree another process can edit.
+    const uploadConfig = join(directory, 'upload.wrangler.jsonc');
+    writeFileSync(uploadConfig, source.get(OBSERVER_CONFIG), {flag:'wx'});
+    run(process.execPath,[wrangler,'deploy','--dry-run','--outdir',directory,'--config',OBSERVER_CONFIG,'--define',`__REFRESH_SOURCE_REVISION__:${JSON.stringify(revision)}`]);
+    // Publish the bundle and configuration captured by the same source revision.
     if (git(['status','--porcelain','--',...SOURCE_PATHS]) || sourceRevision(root,files)!==revision) throw new Error('Observer source changed during bundling; deployment blocked.');
     const latest=git(['ls-remote',REPOSITORY,'refs/heads/main']).split(/\s/)[0];
     if (!/^[a-f0-9]{40}$/.test(latest)) throw new Error('Cannot verify canonical main before publication.');
@@ -55,7 +72,7 @@ export async function deployObserver({root=ROOT,ensure=false,run,fetcher=fetch,p
       if (git(['diff','--name-only',latest,'--',...SOURCE_PATHS])) throw new Error('Observer source on main advanced during preparation; retry from current main.');
     }
     let failure;
-    try {run(process.execPath,[wrangler,'deploy',bundle,'--no-bundle','--config','refresh-worker/wrangler.jsonc','--keep-vars','--message',`Verified observer source ${revision}`]);}
+    try {run(process.execPath,[wrangler,'deploy',bundle,'--no-bundle','--config',uploadConfig,'--keep-vars','--message',`Verified observer source ${revision}`]);}
     catch (error) {failure=error;}
     for (let attempt=0;attempt<6;attempt++) {
       if (await health()) return {deployed:true,source_revision:revision};

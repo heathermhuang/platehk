@@ -439,11 +439,16 @@ test.describe("Plate.hk browser journeys", () => {
   test("does not create a desktop slider for exactly four auction events", async ({ page }, testInfo) => {
     test.skip(!testInfo.project.name.includes("desktop"), "Desktop-only calendar behavior");
     const errors = collectBrowserErrors(page);
-    await page.route("**/data/events.json", (route) => route.fulfill({ json: { events: futureAuctionEvents(4) } }));
+    const events = futureAuctionEvents(4);
+    events[0].source_url_en = "https://untrusted.example/events";
+    const { start_at, end_at } = events[0];
+    events.push({ ...events[0], id: "reversed-window", start_at: end_at, end_at: start_at });
+    await page.route("**/data/events.json", (route) => route.fulfill({ json: { events } }));
 
     await page.goto("/?lang=en");
     await page.locator('.ux-secondary > summary').click();
     const agenda = page.locator(".auction-agenda");
+    await expect(agenda.locator('a[href*="untrusted.example"]')).toHaveCount(0);
     await expect(agenda.locator(".agenda-item")).toHaveCount(4);
     await expect(agenda.locator("[data-agenda-slider]")).toHaveCount(0);
     await expect(agenda.locator(".agenda-slider-controls")).toHaveCount(0);
@@ -504,6 +509,7 @@ test.describe("Plate.hk browser journeys", () => {
             asking_prices_hkd: [888000],
             has_contact_price: false,
             observed_at: new Date().toISOString(),
+            fresh_until: new Date(Date.now() + 60_000).toISOString(),
             listing_id: "n100001",
             source_url: "https://m.28car.com/num_dsp.php?h_vid=50000001&h_f_do=1",
             inquiry_enabled: true,
@@ -550,6 +556,8 @@ test.describe("Plate.hk browser journeys", () => {
   });
 
   test("uses the canonical yellow plate on generated market landing pages", async ({ page }) => {
+    const now = new Date();
+    await page.clock.install({ time: now });
     expect(generatedMarketPage).toBeTruthy();
     expect(generatedMarketPlate).toBeTruthy();
     await page.route((url) => url.pathname === `/plates/${generatedMarketPage.filename}`, (route) => route.fulfill({
@@ -567,6 +575,7 @@ test.describe("Plate.hk browser journeys", () => {
           contact_unlock_available: true,
           has_contact_price: false,
           observed_at: new Date().toISOString(),
+          fresh_until: new Date(now.getTime() + 60_000).toISOString(),
           listing_id: "n100001",
           source_url: "https://m.28car.com/num_dsp.php?h_vid=50000001&h_f_do=1",
           inquiry_enabled: true,
@@ -598,6 +607,9 @@ test.describe("Plate.hk browser journeys", () => {
     await expect(page.locator("[data-market-card]")).not.toContainText("External sale signal");
     await expect(page.locator('[data-market-card] a[href*="28car.com"]')).toHaveCount(0);
     await expect(page.getByRole('link', { name: '解鎖賣方手機 — HK$99' })).toBeVisible();
+    await page.clock.fastForward(61_000);
+    await expect(page.locator("[data-market-card]")).toBeHidden();
+    await expect(page.getByRole('link', { name: '解鎖賣方手機 — HK$99' })).toHaveCount(0);
   });
 
   test("shows one external signal while keeping paid actions on eligible matching rows", async ({ page }) => {
@@ -625,6 +637,7 @@ test.describe("Plate.hk browser journeys", () => {
             source: "28car",
             offer_count: 1,
             observed_at: new Date().toISOString(),
+            fresh_until: new Date(Date.now() + 60_000).toISOString(),
             inquiry_enabled: true,
             contact_unlock_available: true,
             ...signals[plate],
@@ -689,11 +702,16 @@ test.describe("Plate.hk browser journeys", () => {
     await expectNoBrowserErrors(errors);
   });
 
-  test("loads audit, API docs, changelog, MCP docs and camera manual search surfaces", async ({ page }, testInfo) => {
+  test("loads audit, API docs, changelog, MCP docs and camera manual search surfaces", async ({ page, request }, testInfo) => {
     const errors = collectBrowserErrors(page);
+    const catalog = await request.get("/api/v1/index.json");
+    await expect(catalog).toBeOK();
+    const datasetKeys = Object.keys((await catalog.json()).datasets);
 
     await page.goto("/audit.html");
     await expect(page.locator("#tbody tr").first()).toBeVisible();
+    const auditKeys = await page.locator("#datasetSel option").evaluateAll((options) => options.map((option) => option.value));
+    expect(auditKeys).toEqual(["", ...datasetKeys.slice(1)]);
     await page.locator("#issueQuery").fill("2026");
     await expect(page.locator("#tbody tr").first()).toContainText("2026");
     await page.locator("#problemsOnly").check();
@@ -703,6 +721,8 @@ test.describe("Plate.hk browser journeys", () => {
     await page.goto("/api.html?lang=en");
     await expect(page.locator("#title")).toHaveText("API Docs");
     await expect(page.locator("#content")).toContainText("/api/v1/index.json");
+    const keyElements = page.locator("#content p").filter({ hasText: "dataset accepts" }).locator("code");
+    await expect(keyElements).toHaveText(["dataset", ...datasetKeys, "q", "total"]);
 
     await page.goto("/changelog.html?lang=en");
     await expect(page.locator("#title")).toContainText(/Change|Update/i);

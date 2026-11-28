@@ -1,28 +1,117 @@
+window.createPlateIndexSourceResolver = function createPlateIndexSourceResolver(getCurrentLang) {
+  function describe(href) {
+    const url = String(href || "");
+    const filename = url.split(/[?#]/, 1)[0];
+    return { href: url, kind: /\.xlsx?$/i.test(filename) ? "workbook" : "pdf" };
+  }
+
+  function normalizePdfHref(href) {
+    if (typeof href === "string" && (href.startsWith("./data/tvrm_physical/pdfs/") || href.startsWith("data/tvrm_physical/pdfs/"))) {
+      return `https://www.td.gov.hk/filemanager/common/${href.split("/").pop()}`;
+    }
+    return href;
+  }
+
+  function forRow(row) {
+    if (!row) return describe("#");
+    const lang = getCurrentLang();
+    const localized = lang === "zh"
+      ? row.pdf_url_zh || row.source_url
+      : lang === "en" ? row.pdf_url_en || row.source_url_en : "";
+    const href = localized || normalizePdfHref(row.pdf_url) || row.source_url_en || row.source_url || "#";
+    return describe(href);
+  }
+
+  function forIssue(meta) {
+    return describe(normalizePdfHref(meta?.source_url || meta?.pdf_url));
+  }
+
+  return { forRow, forIssue };
+};
+
 window.createPlateIndexPresenters = function createPlateIndexPresenters({
   t,
   escapeHtml,
+  describePlateMark,
   auctionMetaKeyForRow,
   isLnyMeta,
   resolveDisplayDateLabel,
   datasetLabelForKey,
   issueLabelForDate,
   issueHrefForRow,
-  normalizePdfUrl,
-  computeIssueTotal,
-  loadIssue,
-  renderIssuePanel,
+  sourceLinks,
   renderSearchHistory,
   searchNoteEl,
   searchAssistEl,
-  issueTotalEl,
+  resultsTableEl,
+  bottomPrevEl,
+  bottomNextEl,
+  bottomInfoEl,
+  pageSize,
+  sortEl,
+  resultSort,
   getCurrentLang,
   getCurrentDataset,
-  getAuctionsByDate,
-  getLoadedIssues,
-  getRenderedTotalCount,
-  getIssueTotalToken,
-  bumpIssueTotalToken,
+  getAuctionMeta,
 }) {
+  const headers = ["thSingle", "thDouble", "thPrice", "thDate", "thCategory", "thPdf"].map(key => {
+    const cell = resultsTableEl.querySelector(`#${key}`);
+    const option = resultSort.options.find(({ heading }) => heading === key);
+    if (!option || location.protocol === "file:") return { key, cell };
+
+    const { value, alternate } = option;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "record-sort";
+    const label = document.createTextNode("");
+    const direction = document.createElement("span");
+    direction.setAttribute("aria-hidden", "true");
+    button.append(label, direction);
+    button.addEventListener("click", () => {
+      sortEl.value = sortEl.value === value ? (alternate ?? value) : value;
+      sortEl.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    cell.replaceChildren(button);
+    return { key, cell, label, direction, group: value.split("_")[0] };
+  });
+
+  function syncResultHeadings() {
+    const [sortGroup, order] = sortEl.value.split("_");
+    for (const { key, cell, label, direction, group } of headers) {
+      if (!label) {
+        cell.textContent = t(key);
+        continue;
+      }
+      const selected = group === sortGroup;
+      const ascending = order === "asc";
+      label.data = t(key);
+      cell.setAttribute("aria-sort", selected ? (ascending ? "ascending" : "descending") : "none");
+      direction.hidden = !selected;
+      direction.textContent = selected ? (ascending ? "↑" : "↓") : "";
+    }
+  }
+
+  const paginationButtons = [
+    { button: bottomPrevEl, arrow: "←", label: "prevPage", direction: "canGoPrevious" },
+    { button: bottomNextEl, arrow: "→", label: "nextPage", direction: "canGoNext" },
+  ];
+
+  function renderPagination(pagination) {
+    for (const { button, arrow, label, direction } of paginationButtons) {
+      const text = t(label);
+      button.disabled = !pagination[direction];
+      if (location.protocol === "file:") {
+        button.textContent = text;
+      } else {
+        button.textContent = arrow;
+        button.title = text;
+        button.setAttribute("aria-label", text);
+      }
+    }
+    const { page, totalPages } = pagination;
+    bottomInfoEl.textContent = totalPages === null ? "" : t("bottomAll")(page, totalPages, pageSize);
+  }
+
   function formatLastUpdated(dateObj) {
     if (!dateObj || Number.isNaN(dateObj.getTime())) return "";
     if (getCurrentLang() === "zh") {
@@ -41,80 +130,7 @@ window.createPlateIndexPresenters = function createPlateIndexPresenters({
     return window.PlateAuctionOutcomes.format(row, getCurrentLang());
   }
 
-  function updateIssueTotal(selectedIssue) {
-    if (!selectedIssue) {
-      issueTotalEl.textContent = "";
-      renderIssuePanel({ selectedIssue: "", totalCount: getRenderedTotalCount() });
-      return;
-    }
-    const meta = getAuctionsByDate()[selectedIssue];
-    if (!meta) {
-      issueTotalEl.textContent = "";
-      renderIssuePanel({ selectedIssue, totalCount: getRenderedTotalCount() });
-      return;
-    }
-    let label = t("totalProceedsLabel");
-    if (getCurrentDataset() === "tvrm_physical") label = t("totalProceedsLabelPhysical");
-    if (getCurrentDataset() === "tvrm_eauction") label = t("totalProceedsLabelEauction");
-    if (getCurrentDataset() === "tvrm_legacy") label = t("totalProceedsLabelLegacy");
-    const linkHref = normalizePdfUrl(meta.source_url || meta.pdf_url || "");
-    const linkText = /\.xls[x]?$/i.test(String(meta.source_url || meta.pdf_url || ""))
-      ? t("fromSourceFile")
-      : t("fromPdf");
-    if (meta.total_sale_proceeds_hkd == null) {
-      const token = bumpIssueTotalToken();
-      const cachedRows = getLoadedIssues().get(selectedIssue);
-      if (cachedRows) {
-        const computed = computeIssueTotal(cachedRows);
-        if (computed != null) {
-          const amount = `HK$${Number(computed).toLocaleString("en-HK")}`;
-          const suffix = t("totalProceedsComputed");
-          const link = linkHref
-            ? ` <a href="${linkHref}" target="_blank" rel="noopener">${escapeHtml(linkText)}</a>`
-            : "";
-          issueTotalEl.innerHTML = `${escapeHtml(label)}：<strong>${amount}</strong> ${escapeHtml(suffix)}${link}`;
-          renderIssuePanel({ selectedIssue, totalCount: getRenderedTotalCount() });
-          return;
-        }
-      }
-      issueTotalEl.textContent = `${label}：${t("totalProceedsCalculating")}`;
-      loadIssue(selectedIssue)
-        .then((rows) => {
-          if (token !== getIssueTotalToken()) return;
-          const computed = computeIssueTotal(rows);
-          if (computed == null) {
-            issueTotalEl.textContent = `${label}：${t("totalProceedsUnavailable")}`;
-            return;
-          }
-          const amount = `HK$${Number(computed).toLocaleString("en-HK")}`;
-          const suffix = t("totalProceedsComputed");
-          const link = linkHref
-            ? ` <a href="${linkHref}" target="_blank" rel="noopener">${escapeHtml(linkText)}</a>`
-            : "";
-          issueTotalEl.innerHTML = `${escapeHtml(label)}：<strong>${amount}</strong> ${escapeHtml(suffix)}${link}`;
-          renderIssuePanel({ selectedIssue, totalCount: getRenderedTotalCount() });
-        })
-        .catch(() => {
-          if (token !== getIssueTotalToken()) return;
-          issueTotalEl.textContent = `${label}：${t("totalProceedsUnavailable")}`;
-          renderIssuePanel({ selectedIssue, totalCount: getRenderedTotalCount() });
-        });
-      return;
-    }
-    const amount = `HK$${Number(meta.total_sale_proceeds_hkd).toLocaleString("en-HK")}`;
-    const link = linkHref
-      ? ` <a href="${linkHref}" target="_blank" rel="noopener">${escapeHtml(linkText)}</a>`
-      : "";
-    issueTotalEl.innerHTML = `${escapeHtml(label)}：<strong>${amount}</strong>${link}`;
-    renderIssuePanel({ selectedIssue, totalCount: getRenderedTotalCount() });
-  }
-
-  function formatDoubleLine(v) {
-    if (!v) return `<span class="plate-na">(n/a)</span>`;
-    let lines = [];
-    if (Array.isArray(v)) lines = v;
-    else lines = String(v).split(/\n+/);
-    lines = lines.map((x) => String(x || "").trim()).filter(Boolean);
+  function formatDoubleLine(lines) {
     if (!lines.length) return `<span class="plate-na">(n/a)</span>`;
     return `<div class="plate double"><div class="double-plate">${lines.map((x) => `<span>${escapeHtml(x)}</span>`).join("")}</div></div>`;
   }
@@ -125,7 +141,7 @@ window.createPlateIndexPresenters = function createPlateIndexPresenters({
   }
 
   function formatAuctionDate(row) {
-    const meta = getAuctionsByDate()[auctionMetaKeyForRow(row)];
+    const meta = getAuctionMeta(auctionMetaKeyForRow(row));
     const base = resolveDisplayDateLabel({
       label: (meta && meta.auction_date_label) || (row && row.auction_date_label) || "",
       auctionDate: row && row.auction_date,
@@ -141,11 +157,11 @@ window.createPlateIndexPresenters = function createPlateIndexPresenters({
     return datasetLabelForKey(key);
   }
 
-  function renderDateCell(row, idx) {
+  function renderDateCell(row) {
     const issueHref = issueHrefForRow(row);
     return `
       <div class="cell-stack">
-        <a class="issue-jump-link cell-main" href="${issueHref}" data-row-index="${idx}">${escapeHtml(formatAuctionDate(row))}</a>
+        <a class="issue-jump-link cell-main" href="${issueHref}">${escapeHtml(formatAuctionDate(row))}</a>
       </div>
     `;
   }
@@ -158,28 +174,37 @@ window.createPlateIndexPresenters = function createPlateIndexPresenters({
     `;
   }
 
-  function rowLink(row) {
-    if (!row) return "#";
-    if (getCurrentLang() === "zh" && row.pdf_url_zh) return row.pdf_url_zh;
-    if (getCurrentLang() === "en" && row.pdf_url_en) return row.pdf_url_en;
-    if (getCurrentLang() === "zh" && row.source_url) return row.source_url;
-    if (getCurrentLang() === "en" && row.source_url_en) return row.source_url_en;
-    if (row.pdf_url) return normalizePdfUrl(row.pdf_url);
-    if (row.source_url_en) return row.source_url_en;
-    if (row.source_url) return row.source_url;
-    return "#";
-  }
-
-  function linkTextForRow(row) {
-    const href = String(row?.source_url || row?.pdf_url || "");
-    return /\.xls[x]?$/i.test(href) ? t("viewSource") : t("viewPdf");
-  }
-
-  function plateDisplayText(row) {
-    const single = String(row?.single_line || "").trim();
-    if (single) return single;
-    const dbl = Array.isArray(row?.double_line) ? row.double_line : String(row?.double_line || "").split(/\n+/);
-    return dbl.map((x) => String(x || "").trim()).filter(Boolean).join(" ");
+  function renderResultRow(row, index) {
+    const { singleLine, doubleLines, key, label } = describePlateMark(row);
+    const doublePlate = formatDoubleLine(doubleLines);
+    const plateLayout = doubleLines.length > 1 ? doublePlate : formatSingleLine(singleLine || doubleLines[0]);
+    const lang = getCurrentLang();
+    const detailPath = /^\/plates\/[A-Z0-9]+\.html$/.test(row.detail_path || "")
+      ? row.detail_path
+      : `/plate.html?q=${encodeURIComponent(key)}`;
+    const detailHref = `${detailPath}${detailPath.includes("?") ? "&" : "?"}lang=${lang}`;
+    const source = sourceLinks.forRow(row);
+    const linkText = t(source.kind === "workbook" ? "viewSource" : "viewPdf");
+    const sourceLabel = lang === "zh" ? "來源" : "Source";
+    const plateLabel = escapeHtml(label);
+    const shareLabel = `${escapeHtml(t("share"))} ${plateLabel}`;
+    return `
+      <tr data-plate="${escapeHtml(key)}" data-row-index="${index}">
+        <td class="col-single" data-label="${escapeHtml(t("thSingle"))}">
+          <a href="${escapeHtml(detailHref)}" aria-label="${escapeHtml(t("plateDetails"))}: ${plateLabel}">${plateLayout}</a>
+        </td>
+        <td class="col-double" data-label="${escapeHtml(t("thDouble"))}">${doublePlate}</td>
+        <td class="col-price" data-label="${escapeHtml(t("thPrice"))}">${formatPrice(row)}</td>
+        <td class="col-date" data-label="${escapeHtml(t("thDate"))}">${renderDateCell(row)}</td>
+        <td class="col-category" data-label="${escapeHtml(t("thCategory"))}">${renderCategoryCell(row)}</td>
+        <td class="col-source" data-label="${escapeHtml(t("thPdf"))}">
+          <div class="row-actions">
+            <a class="icon-btn" href="${escapeHtml(source.href)}" target="_blank" rel="noopener" title="${escapeHtml(linkText)}" aria-label="${sourceLabel} · ${plateLabel} · ${escapeHtml(linkText)}"><img class="action-icon-img" src="./assets/action-icon.svg" alt="" aria-hidden="true" /><span class="source-label">${sourceLabel}</span></a>
+            <button class="icon-btn row-share-btn" type="button" title="${shareLabel}" aria-label="${shareLabel}"><img class="action-icon-img" src="./assets/action-share-icon.svg" alt="" aria-hidden="true" /></button>
+          </div>
+        </td>
+      </tr>
+    `;
   }
 
   function renderSearchAssist({ totalCount = 0, selectedIssue = "", q = "" } = {}) {
@@ -202,18 +227,11 @@ window.createPlateIndexPresenters = function createPlateIndexPresenters({
 
   return {
     formatLastUpdated,
-    formatPrice,
     formatPriceText,
-    updateIssueTotal,
-    formatDoubleLine,
-    formatSingleLine,
     formatAuctionDate,
-    formatRowCategory,
-    renderDateCell,
-    renderCategoryCell,
-    rowLink,
-    linkTextForRow,
-    plateDisplayText,
+    renderResultRow,
     renderSearchAssist,
+    renderPagination,
+    syncResultHeadings,
   };
 };

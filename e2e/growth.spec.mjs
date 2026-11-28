@@ -120,8 +120,6 @@ test('community badge placement preserves its dependency-free published document
   await page.route(image,route=>route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="214" height="40"><rect width="214" height="40" fill="black"/></svg>'}));
   const response=await page.goto('/community.html');
   expect(response.ok()).toBe(true);
-  // The local Worker rewrites canonical site links; compare the publish artifact itself.
-  expect(readFileSync(new URL('../.tmp/cloudflare-public/community.html',import.meta.url),'utf8')).toBe(readFileSync(new URL('../community.html',import.meta.url),'utf8'));
   await expect(page.locator('script,link[rel="stylesheet"]')).toHaveCount(0);
   const badge=page.getByRole('link',{name:'View Plate.hk on hk.app',exact:true});
   await expect(badge).toBeVisible();

@@ -1,76 +1,97 @@
-      const { I18N, DATASETS } = window.PLATE_INDEX_CONFIG;
+(() => {
+      const { I18N, DATASETS, datasetKeys, childDatasetKeys, resultSort } = window.PLATE_INDEX_CONFIG;
+      const rowsEl = document.getElementById("rows");
+      const statusEl = document.getElementById("status");
+      const updatedAtEl = document.getElementById("updatedAt");
+      const issueTotalEl = document.getElementById("issueTotal");
+      const disclaimerEl = document.getElementById("disclaimer");
+      const termsLinkEl = document.getElementById("termsLink");
+      const cameraTopLinkEl = document.getElementById("cameraTopLink");
+      const popularLinkEl = document.getElementById("popularLink");
+      const aboutLinkEl = document.getElementById("aboutLink");
+      const privacyLinkEl = document.getElementById("privacyLink");
+      const changelogLinkEl = document.getElementById("changelogLink");
+      const auditLinkEl = document.getElementById("auditLink");
+      const apiLinkEl = document.getElementById("apiLink");
+      const githubLinkEl = document.getElementById("githubLink");
+      const feedbackLinkEl = document.getElementById("feedbackLink");
+      const titleMainEl = document.getElementById("titleMain");
+      const titleDatasetEl = document.getElementById("titleDataset");
+      const brandLogoEl = document.getElementById("brandLogo");
+      const searchPanelTitleEl = document.getElementById("searchPanelTitle");
+      const searchPanelNoteEl = document.getElementById("searchPanelNote");
+      const queryLabelEl = document.getElementById("queryLabel");
+      const datasetLabelEl = document.getElementById("datasetLabel");
+      const issueLabelEl = document.getElementById("issueLabel");
+      const sortLabelEl = document.getElementById("sortLabel");
+      const resultsContextEl = document.getElementById("resultsContext");
+      const resultsTableWrapEl = document.getElementById("resultsTableWrap");
+      const resultsTableEl = document.getElementById("resultsTable");
+      const homeShelfEl = document.getElementById("homeShelf");
+      const datasetGuideEl = document.getElementById("datasetGuide");
+      const issueGuideEl = document.getElementById("issueGuide");
+      const introEl = document.getElementById("intro");
+      const qEl = document.getElementById("q");
+      const matchModeEl = document.getElementById("matchMode");
+      const datasetEl = document.getElementById("dataset");
+      const issueEl = document.getElementById("issue");
+      const sortEl = document.getElementById("sort");
+      const searchAssistEl = document.getElementById("searchAssist");
+      const searchNoteEl = document.getElementById("searchNote");
+      const searchHistoryEl = document.getElementById("searchHistory");
+      const issuePanelEl = document.getElementById("issuePanel");
+      const marketSignalEl = document.getElementById("marketSignal");
+      const langZhEl = document.getElementById("langZh");
+      const langEnEl = document.getElementById("langEn");
+      const resetEl = document.getElementById("reset");
+      const bottomPrevEl = document.getElementById("bottomPrev");
+      const bottomNextEl = document.getElementById("bottomNext");
+      const bottomInfoEl = document.getElementById("bottomInfo");
+      const shareModalEl = document.getElementById("shareModal");
+      const shareCloseEl = document.getElementById("shareClose");
+      const shareTitleEl = document.getElementById("shareTitle");
+      const sharePreviewEl = document.getElementById("sharePreview");
+      const shareDownloadEl = document.getElementById("shareDownload");
+      const brokerModalEl = document.getElementById("brokerModal");
+      const brokerCloseEl = document.getElementById("brokerClose");
+      const brokerFormEl = document.getElementById("brokerForm");
+      const brokerPlateEl = document.getElementById("brokerPlate");
+      const brokerBudgetEl = document.getElementById("brokerBudget");
+      const brokerNoteEl = document.getElementById("brokerNote");
+      const brokerSubmitEl = document.getElementById("brokerSubmit");
 
-function composeAuctionKey(datasetKey, auctionDate) {
-        return `${datasetKey}::${auctionDate}`;
-      }
+      let currentLang = "zh";
+      const pageSize = 200;
+      let renderedRows = [];
+      let renderedTotalCount = 0;
+      const { issueLookupKey } = window.PlateAuctionDatasets;
 
       function auctionMetaKeyForRow(row) {
-        if (!row) return "";
-        if (row.auction_key) return String(row.auction_key);
-        if (currentDataset === "all" && row.dataset_key && row.auction_date) {
-          return composeAuctionKey(row.dataset_key, row.auction_date);
-        }
-        return String(row.auction_date || "");
+        return issueLookupKey(getCurrentDataset(), row);
       }
 
       function t(key) {
         return I18N[currentLang][key];
       }
 
-      function normalizePlate(v) {
-        const raw = Array.isArray(v) ? v.join("") : v == null ? "" : String(v);
-        return raw
-          .normalize("NFKC")
-          .toUpperCase()
-          .replace(/\s+/g, "")
-          .replace(/I/g, "1")
-          .replace(/O/g, "0")
-          .trim();
+      const { describePlateMark, normalize, normalizeSearchInput: normalizePlateInput, validSearchKey } = window.PlateSearchKey;
+
+      const sourceLinks = window.createPlateIndexSourceResolver(() => currentLang);
+
+      function normalizePlate(value) {
+        return normalize(Array.isArray(value) ? value.join("") : value);
       }
 
-      function loadSearchHistory() {
-        try {
-          const raw = localStorage.getItem(SEARCH_HISTORY_STORAGE_KEY);
-          const decoded = JSON.parse(raw || "[]");
-          if (!Array.isArray(decoded)) return [];
-          const out = [];
-          const seen = new Set();
-          for (const item of decoded) {
-            const q = normalizePlate(item);
-            if (!q || q.length < 2 || seen.has(q)) continue;
-            seen.add(q);
-            out.push(q);
-            if (out.length >= SEARCH_HISTORY_MAX) break;
-          }
-          return out;
-        } catch {
-          return [];
-        }
-      }
-
-      function saveSearchHistory() {
-        try {
-          localStorage.setItem(SEARCH_HISTORY_STORAGE_KEY, JSON.stringify(searchHistory.slice(0, SEARCH_HISTORY_MAX)));
-        } catch {}
-      }
-
-      function rememberSearchQuery(q) {
-        const norm = normalizePlate(q);
-        if (!norm || norm.length < 2) return;
-        searchHistory = [norm, ...searchHistory.filter((item) => item !== norm)].slice(0, SEARCH_HISTORY_MAX);
-        saveSearchHistory();
-        renderSearchHistory();
-      }
-
-      function clearSearchHistory() {
-        searchHistory = [];
-        try {
-          localStorage.removeItem(SEARCH_HISTORY_STORAGE_KEY);
-        } catch {}
-        renderSearchHistory();
-      }
+      const preferences = window.createPlateIndexPreferences({
+        normalizePlate,
+        validSearchKey,
+        onHistoryChange() {
+          if (!resultsContextEl.hidden) renderSearchHistory();
+        },
+      });
 
       function renderSearchHistory() {
+        const searchHistory = preferences.getSearchHistory();
         if (!searchHistory.length) {
           searchHistoryEl.hidden = true;
           searchHistoryEl.innerHTML = "";
@@ -93,77 +114,27 @@ function composeAuctionKey(datasetKey, auctionDate) {
         return true;
       }
 
-      async function loadChar1Rows(char) {
-        const key = String(char || "");
-        if (!key) return [];
-        if (char1Cache.has(key)) return char1Cache.get(key);
-        if (loadingChar1.has(key)) return loadingChar1.get(key);
-        const pending = fetchJsonStrict(`./data/all.char1/${encodeURIComponent(key)}.json`, { cache: "force-cache" })
-          .then((rows) => {
-            const out = Array.isArray(rows) ? rows : [];
-            char1Cache.set(key, out);
-            loadingChar1.delete(key);
-            return out;
-          })
-          .catch((err) => {
-            loadingChar1.delete(key);
-            const msg = String(err && err.message ? err.message : err || "");
-            if (msg.includes("HTTP 404")) {
-              char1Cache.set(key, []);
-              return [];
-            }
-            throw err;
-          });
-        loadingChar1.set(key, pending);
-        return pending;
-      }
-
-      async function loadBigramRows(prefix) {
-        const key = String(prefix || "");
-        if (!key) return [];
-        if (bigramCache.has(key)) return bigramCache.get(key);
-        if (loadingBigram.has(key)) return loadingBigram.get(key);
-        const pending = fetchJsonStrict(`./data/all.bigram/${encodeURIComponent(key)}.json`, { cache: "force-cache" })
-          .then((rows) => {
-            const out = Array.isArray(rows) ? rows : [];
-            bigramCache.set(key, out);
-            loadingBigram.delete(key);
-            return out;
-          })
-          .catch((err) => {
-            loadingBigram.delete(key);
-            const msg = String(err && err.message ? err.message : err || "");
-            if (msg.includes("HTTP 404")) {
-              bigramCache.set(key, []);
-              return [];
-            }
-            throw err;
-          });
-        loadingBigram.set(key, pending);
-        return pending;
-      }
-
       function placeholderForDataset() {
-        if (currentDataset === "all") return t("queryPlaceholderAll");
-        if (currentDataset === "tvrm_physical") return t("queryPlaceholderTvrmPhysical");
-        if (currentDataset === "tvrm_eauction") return t("queryPlaceholderTvrmEauction");
-        if (currentDataset === "tvrm_legacy") return t("queryPlaceholderTvrmLegacy");
+        if (getCurrentDataset() === "all") return t("queryPlaceholderAll");
+        if (getCurrentDataset() === "tvrm_physical") return t("queryPlaceholderTvrmPhysical");
+        if (getCurrentDataset() === "tvrm_eauction") return t("queryPlaceholderTvrmEauction");
+        if (getCurrentDataset() === "tvrm_legacy") return t("queryPlaceholderTvrmLegacy");
         return t("queryPlaceholderPvrm");
       }
 
       function headerSubtitleForDataset() {
-        if (currentDataset === "all") return t("headerAll");
-        if (currentDataset === "tvrm_physical") return t("headerTvrmPhysical");
-        if (currentDataset === "tvrm_eauction") return t("headerTvrmEauction");
-        if (currentDataset === "tvrm_legacy") return t("headerTvrmLegacy");
+        if (getCurrentDataset() === "all") return t("headerAll");
+        if (getCurrentDataset() === "tvrm_physical") return t("headerTvrmPhysical");
+        if (getCurrentDataset() === "tvrm_eauction") return t("headerTvrmEauction");
+        if (getCurrentDataset() === "tvrm_legacy") return t("headerTvrmLegacy");
         return t("headerPvrm");
       }
 
       function introTextForDataset() {
-        if (currentDataset === "all") return t("introAll");
-        if (currentDataset === "tvrm_physical") return t("introTvrmPhysical");
-        if (currentDataset === "tvrm_eauction") return t("introTvrmEauction");
-        if (currentDataset === "tvrm_legacy") return t("introTvrmLegacy");
+        if (getCurrentDataset() === "all") return t("introAll");
+        if (getCurrentDataset() === "tvrm_physical") return t("introTvrmPhysical");
+        if (getCurrentDataset() === "tvrm_eauction") return t("introTvrmEauction");
+        if (getCurrentDataset() === "tvrm_legacy") return t("introTvrmLegacy");
         return t("introPvrm");
       }
 
@@ -183,17 +154,49 @@ function composeAuctionKey(datasetKey, auctionDate) {
         }
       }
 
-      function introStorageKey() {
-        return `intro_open::${currentDataset}`;
+      function loadIntroOpenState() {
+        // Default: collapsed on narrow/mobile, open on desktop.
+        return preferences.getIntroOpen(getCurrentDataset()) ?? !isNarrowViewport();
       }
 
-      function loadIntroOpenState() {
-        const v = localStorage.getItem(introStorageKey());
-        if (v === "1") return true;
-        if (v === "0") return false;
-        // Default: collapsed on narrow/mobile, open on desktop.
-        return !isNarrowViewport();
-      }
+      const {
+        cancelActiveFilterRequest,
+        getIssueResult,
+        getPagination,
+        resetResultsPage,
+        previousPage,
+        nextPage,
+        loadIssue,
+        applyFilters,
+        loadDataset,
+        loadEventFeed,
+        getEventFeed,
+        getCurrentDataset,
+        getManifest,
+        getLastUpdatedDate,
+        getAuctionMeta,
+        getIssueDatesDesc,
+        getIssueRows,
+        getIssueMeta,
+      } = window.createPlateIndexDataFlow({
+        normalizePlate,
+        validSearchKey,
+        t,
+        isLnyMeta,
+        render,
+        renderPagination: (pagination) => renderPagination(pagination),
+        updateIssueView: forwardUpdateIssueView,
+        refreshIssuePanel: () => renderIssuePanel({ selectedIssue: issueEl.value }),
+        rememberSearchQuery: preferences.rememberSearchQuery,
+        onResultsInvalidated: () => marketFlow.clear(),
+        datasetKeys,
+        qEl,
+        issueEl,
+        sortEl,
+        matchModeEl,
+        statusEl,
+        pageSize,
+      });
 
       const {
         renderHomeCards,
@@ -209,7 +212,9 @@ function composeAuctionKey(datasetKey, auctionDate) {
         datasetLabelForKey,
         issueLabelForDate,
         normalizePlate,
-        DATASETS,
+        getMatchMode: () => matchModeEl.value,
+        datasetKeys,
+        datasetCount: childDatasetKeys.length,
         datasetGuideEl,
         issueGuideEl,
         homeShelfEl,
@@ -219,16 +224,16 @@ function composeAuctionKey(datasetKey, auctionDate) {
         resultsTableEl,
         qEl,
         issueEl,
-        getCurrentDataset: () => currentDataset,
+        getCurrentDataset,
         getCurrentLang: () => currentLang,
-        getManifest: () => manifest,
-        getIssueDatesDesc: () => issueDatesDesc,
+        getManifest,
+        getIssueDatesDesc,
         getRenderedTotalCount: () => renderedTotalCount,
-        getEventFeed: () => eventFeed,
+        getEventFeed,
       });
 
-      function forwardUpdateIssueTotal(...args) {
-        return updateIssueTotal(...args);
+      function forwardUpdateIssueView(...args) {
+        return updateIssueView(...args);
       }
 
       function forwardFormatAuctionDate(...args) {
@@ -238,23 +243,6 @@ function composeAuctionKey(datasetKey, auctionDate) {
       function forwardFormatPriceText(...args) {
         return formatPriceText(...args);
       }
-
-      const {
-        cancelActiveFilterRequest,
-        loadIssue,
-        applyFilters,
-        loadDataset,
-      } = window.createPlateIndexDataFlow({
-        normalizePlate,
-        t,
-        withTimeout,
-        composeAuctionKey,
-        buildAuctionsByDateMap,
-        render,
-        updateIssueTotal: forwardUpdateIssueTotal,
-        applyLanguage,
-        buildIssueOptions,
-      });
 
       function renderIntroCard() {
         const summaryTitle = currentLang === "zh" ? "拍賣規則與資訊" : "Auction Guide";
@@ -291,7 +279,7 @@ function composeAuctionKey(datasetKey, auctionDate) {
         let sections = [];
         let links = [];
 
-        if (currentDataset === "all") {
+        if (getCurrentDataset() === "all") {
           sections = [
             {
               k: currentLang === "zh" ? "資料來源如何分工" : "How the datasets differ",
@@ -338,7 +326,7 @@ function composeAuctionKey(datasetKey, auctionDate) {
               ],
             },
           ];
-        } else if (currentDataset === "pvrm") {
+        } else if (getCurrentDataset() === "pvrm") {
           sections = [
             {
               k: currentLang === "zh" ? "命名規則" : "Format",
@@ -381,7 +369,7 @@ function composeAuctionKey(datasetKey, auctionDate) {
               ],
             },
           ];
-        } else if (currentDataset === "tvrm_physical") {
+        } else if (getCurrentDataset() === "tvrm_physical") {
           sections = [
             {
               k: currentLang === "zh" ? "命名規則" : "Format",
@@ -421,7 +409,7 @@ function composeAuctionKey(datasetKey, auctionDate) {
               ],
             },
           ];
-        } else if (currentDataset === "tvrm_eauction") {
+        } else if (getCurrentDataset() === "tvrm_eauction") {
           sections = [
             {
               k: currentLang === "zh" ? "適用範圍 / 命名規則" : "Scope / Format",
@@ -588,7 +576,7 @@ function composeAuctionKey(datasetKey, auctionDate) {
         return `${m[1]}-${String(Number(m[2])).padStart(2, "0")}-${String(Number(m[3])).padStart(2, "0")}`;
       }
 
-      function resolveDisplayDateLabel({ label = "", auctionDate = "", datePrecision = "", datasetKey = currentDataset } = {}) {
+      function resolveDisplayDateLabel({ label = "", auctionDate = "", datePrecision = "", datasetKey = getCurrentDataset() } = {}) {
         const rawLabel = String(label || "").trim();
         const isoLabel = /^\d{4}-\d{2}-\d{2}$/.test(rawLabel) ? rawLabel : "";
         const rawAuctionDate = String(auctionDate || "").trim();
@@ -618,45 +606,12 @@ function composeAuctionKey(datasetKey, auctionDate) {
         return rawLabel;
       }
 
-      function normalizePdfUrl(url) {
-        if (!url) return url;
-        if (typeof url !== "string") return url;
-        if (url.startsWith("http://") || url.startsWith("https://")) return url;
-        if (url.startsWith("./data/tvrm_physical/pdfs/")) {
-          const name = url.split("/").pop();
-          return `https://www.td.gov.hk/filemanager/common/${name}`;
-        }
-        if (url.startsWith("data/tvrm_physical/pdfs/")) {
-          const name = url.split("/").pop();
-          return `https://www.td.gov.hk/filemanager/common/${name}`;
-        }
-        return url;
-      }
-
-      function computeIssueTotal(rows) {
-        if (!rows || !rows.length) return null;
-        let sum = 0;
-        let has = false;
-        for (const r of rows) {
-          if (r.amount_hkd == null) continue;
-          sum += Number(r.amount_hkd);
-          has = true;
-        }
-        return has ? sum : null;
-      }
-
-      function pdfIconSvg() {
-        return `<img class="action-icon-img" src="./assets/action-icon.svg" alt="" aria-hidden="true" />`;
-      }
-
-      function shareIconSvg() {
-        return `<img class="action-icon-img" src="./assets/action-share-icon.svg" alt="" aria-hidden="true" />`;
-      }
-
       const stateFlow = window.createPlateIndexStateFlow({
+        resultSort,
         normalizePlate,
-        t,
+        normalizePlateInput,
         qEl,
+        matchModeEl,
         datasetEl,
         issueEl,
         sortEl,
@@ -668,14 +623,8 @@ function composeAuctionKey(datasetKey, auctionDate) {
         setCurrentLang: (value) => {
           currentLang = value;
         },
-        getCurrentDataset: () => currentDataset,
+        getCurrentDataset,
         cancelActiveFilterRequest,
-        resetSearchSession: () => {
-          searchState = null;
-        },
-        setCurrentPage: (value) => {
-          currentPage = value;
-        },
         onError: (err) => {
           statusEl.textContent = t("loadFailed")(err && err.message ? err.message : String(err));
         },
@@ -683,21 +632,22 @@ function composeAuctionKey(datasetKey, auctionDate) {
 
       const sharePosterModal = window.createPlateIndexShareModal({
         t,
-        normalizePlate,
+        describePlateMark,
         formatAuctionDate: forwardFormatAuctionDate,
         formatPriceText: forwardFormatPriceText,
         getCurrentLang: () => currentLang,
-        getCurrentDataset: () => currentDataset,
+        getCurrentDataset,
         shareModalEl,
         shareCloseEl,
         shareTitleEl,
         sharePreviewEl,
         shareDownloadEl,
-        shareSiteUrl: SHARE_SITE_URL,
       });
 
       const marketFlow = window.createPlateMarketFlow({
+        describePlateMark,
         normalizePlate,
+        validSearchKey,
         getCurrentLang: () => currentLang,
         rowsEl,
         marketSignalEl,
@@ -712,7 +662,7 @@ function composeAuctionKey(datasetKey, auctionDate) {
 
       const {
         renderIssuePanel,
-        updateUrlState,
+        updateIssueView,
         issueHrefForRow,
         openIssueByKey,
         openIssueFromRow,
@@ -722,11 +672,10 @@ function composeAuctionKey(datasetKey, auctionDate) {
         t,
         escapeHtml,
         normalizePlate,
-        normalizePdfUrl,
-        computeIssueTotal,
+        sourceLinks,
         datasetLabelForKey,
         issueLabelForDate,
-        updateIssueTotal: forwardUpdateIssueTotal,
+        loadIssue,
         loadDataset,
         applyLanguage,
         applyFilters,
@@ -735,65 +684,52 @@ function composeAuctionKey(datasetKey, auctionDate) {
         buildStateSearch: stateFlow.buildStateSearch,
         updateUrlState: stateFlow.updateUrlState,
         clearSearchDebounce: stateFlow.clearSearchDebounce,
-        resetSearchSession: () => {
-          searchState = null;
-        },
         qEl,
         datasetEl,
         issueEl,
-        sortEl,
         statusEl,
         issuePanelEl,
-        getCurrentDataset: () => currentDataset,
-        getIssueDatesDesc: () => issueDatesDesc,
-        getAuctionsByDate: () => auctionsByDate,
-        getLoadedIssues: () => loadedIssues,
-        getCurrentPage: () => currentPage,
-        setCurrentPage: (value) => {
-          currentPage = value;
-        },
-        getPageSize: () => pageSize,
+        issueTotalEl,
+        getCurrentDataset,
+        getIssueDatesDesc,
+        getAuctionMeta,
+        getIssueRows,
+        getIssueResult,
+        resetResultsPage,
       });
 
       const {
         formatLastUpdated,
-        formatPrice,
         formatPriceText,
-        updateIssueTotal,
-        formatDoubleLine,
-        formatSingleLine,
         formatAuctionDate,
-        formatRowCategory,
-        renderDateCell,
-        renderCategoryCell,
-        rowLink,
-        linkTextForRow,
-        plateDisplayText,
+        renderResultRow,
         renderSearchAssist,
+        renderPagination,
+        syncResultHeadings,
       } = window.createPlateIndexPresenters({
         t,
         escapeHtml,
+        describePlateMark,
         auctionMetaKeyForRow,
         isLnyMeta,
         resolveDisplayDateLabel,
         datasetLabelForKey,
         issueLabelForDate,
         issueHrefForRow,
-        normalizePdfUrl,
-        computeIssueTotal,
-        loadIssue,
-        renderIssuePanel,
+        sourceLinks,
         renderSearchHistory,
         searchNoteEl,
         searchAssistEl,
-        issueTotalEl,
+        resultsTableEl,
+        bottomPrevEl,
+        bottomNextEl,
+        bottomInfoEl,
+        pageSize,
+        sortEl,
+        resultSort,
         getCurrentLang: () => currentLang,
-        getCurrentDataset: () => currentDataset,
-        getAuctionsByDate: () => auctionsByDate,
-        getLoadedIssues: () => loadedIssues,
-        getRenderedTotalCount: () => renderedTotalCount,
-        getIssueTotalToken: () => issueTotalToken,
-        bumpIssueTotalToken: () => ++issueTotalToken,
+        getCurrentDataset,
+        getAuctionMeta,
       });
 
       function parseZhRange(label) {
@@ -838,9 +774,9 @@ function composeAuctionKey(datasetKey, auctionDate) {
         return `${p.d1} ${monthNames[p.m1 - 1]} ${p.y1} - ${p.d2} ${monthNames[p.m2 - 1]} ${p.y2}`;
       }
 
-      function issueLabelForDate(issueKey, datasetKey = currentDataset) {
+      function issueLabelForDate(issueKey, datasetKey = getCurrentDataset()) {
         if (!issueKey) return "";
-        const directMeta = auctionsByDate[issueKey] || null;
+        const directMeta = getAuctionMeta(issueKey) || null;
         const issueMeta = getIssueMeta(issueKey);
         const meta = directMeta || issueMeta;
         const resolvedDatasetKey = datasetKey === "all"
@@ -865,7 +801,7 @@ function composeAuctionKey(datasetKey, auctionDate) {
           rowsEl.innerHTML = `<tr class="empty-row"><td colspan="${visibleResultsColumnCount()}"><p role="alert">${escapeHtml(options.message)}</p>${options.state === "error" ? `<button type="button" data-search-retry>${escapeHtml(t("retrySearch"))}</button>` : ""}</td></tr>`;
           statusEl.textContent = options.message;
           searchHistoryEl.hidden = true;
-          marketFlow.update({ query: "", rows: [] });
+          marketFlow.clear();
           return;
         }
         resultsContextEl.hidden = false;
@@ -884,81 +820,40 @@ function composeAuctionKey(datasetKey, auctionDate) {
             </tr>
           `;
         } else {
-          rowsEl.innerHTML = list
-            .map((r, idx) => {
-              const doublePlate = formatDoubleLine(r.double_line);
-              const doubleLines = (Array.isArray(r.double_line) ? r.double_line : String(r.double_line || "").split(/\n+/))
-                .map(line => String(line || "").trim()).filter(Boolean);
-              const plateLayouts = doubleLines.length > 1
-                ? doublePlate
-                : formatSingleLine(r.single_line || doubleLines[0] || null);
-              const href = rowLink(r);
-              const detailPath = /^\/plates\/[A-Z0-9]+\.html$/.test(r.detail_path || "") ? r.detail_path : `/plate.html?q=${encodeURIComponent(normalizePlate(r.single_line || r.double_line))}`;
-              const detailHref = `${detailPath}${detailPath.includes("?") ? "&" : "?"}lang=${currentLang}`;
-              const linkText = linkTextForRow(r);
-              return `
-                <tr data-plate="${escapeHtml(normalizePlate(r.single_line || r.double_line))}">
-                  <td class="col-single" data-label="${escapeHtml(t("thSingle"))}"><a href="${detailHref}" aria-label="${escapeHtml(t("plateDetails"))}: ${escapeHtml(plateDisplayText(r))}">${plateLayouts}</a></td>
-                  <td class="col-double" data-label="${escapeHtml(t("thDouble"))}">${doublePlate}</td>
-                  <td class="col-price" data-label="${escapeHtml(t("thPrice"))}">${formatPrice(r)}</td>
-                  <td class="col-date" data-label="${escapeHtml(t("thDate"))}">${renderDateCell(r, idx)}</td>
-                  <td class="col-category" data-label="${escapeHtml(t("thCategory"))}">${renderCategoryCell(r)}</td>
-                  <td class="col-source" data-label="${escapeHtml(t("thPdf"))}">
-                    <div class="row-actions">
-                      <a class="icon-btn" href="${href}" target="_blank" rel="noopener" title="${escapeHtml(linkText)}" aria-label="${currentLang === "zh" ? "來源" : "Source"} · ${escapeHtml(plateDisplayText(r))} · ${escapeHtml(linkText)}">${pdfIconSvg()}<span class="source-label">${currentLang === "zh" ? "來源" : "Source"}</span></a>
-                      <button class="icon-btn row-share-btn" type="button" data-row-index="${idx}" title="${escapeHtml(t("share"))} ${escapeHtml(plateDisplayText(r))}" aria-label="${escapeHtml(t("share"))} ${escapeHtml(plateDisplayText(r))}">${shareIconSvg()}</button>
-                    </div>
-                  </td>
-                </tr>
-              `;
-            })
-            .join("");
+          rowsEl.innerHTML = list.map(renderResultRow).join("");
         }
         renderResultsContext(totalCount);
-        statusEl.textContent = t("statusFmt")(Number(manifest.total_rows || 0).toLocaleString(), totalCount.toLocaleString(), modeText);
+        statusEl.textContent = t("statusFmt")(Number(getManifest().total_rows || 0).toLocaleString(), totalCount.toLocaleString(), modeText);
         renderHomeCards();
         renderSearchAssist({ totalCount, selectedIssue: issueEl.value || "", q: normalizePlate(qEl.value) });
-        renderIssuePanel({ selectedIssue: issueEl.value || "", totalCount });
         marketFlow.update({ query: qEl.value, rows: list });
         syncFocusModeChrome();
       }
 
-      function buildSortOptions() {
-        const selected = sortEl.value || "amount_desc";
-        sortEl.innerHTML = `
-          <option value="date_desc">${escapeHtml(t("sortDateDesc"))}</option>
-          <option value="amount_desc">${escapeHtml(t("sortAmountDesc"))}</option>
-          <option value="amount_asc">${escapeHtml(t("sortAmountAsc"))}</option>
-          <option value="plate_asc">${escapeHtml(t("sortPlateAsc"))}</option>
-        `;
+      function buildSortOptions(selected = sortEl.value || resultSort.defaultValue) {
+        sortEl.innerHTML = resultSort.options.map(({ value, label }) =>
+          `<option value="${value}">${escapeHtml(t(label))}</option>`
+        ).join("");
         sortEl.value = selected;
       }
 
       function buildDatasetOptions() {
-        const selected = datasetEl.value || currentDataset || "all";
-        datasetEl.innerHTML = `
-          <option value="all">${escapeHtml(t("datasetAll"))}</option>
-          <option value="pvrm">${escapeHtml(t("datasetPvrm"))}</option>
-          <option value="tvrm_physical">${escapeHtml(t("datasetTvrmPhysical"))}</option>
-          <option value="tvrm_eauction">${escapeHtml(t("datasetTvrmEauction"))}</option>
-          <option value="tvrm_legacy">${escapeHtml(t("datasetTvrmLegacy"))}</option>
-        `;
+        const selected = datasetEl.value || getCurrentDataset() || "all";
+        datasetEl.innerHTML = datasetKeys.map((key) =>
+          `<option value="${escapeHtml(key)}">${escapeHtml(datasetLabelForKey(key))}</option>`
+        ).join("");
         datasetEl.value = selected;
       }
 
       function buildIssueOptions() {
-        issueDatesDesc = (manifest.issues || []).map((x) => {
-          if (currentDataset === "all") {
-            return String(x?.auction_key || composeAuctionKey(x?.dataset_key, x?.auction_date));
-          }
-          return String(x?.auction_date || "");
-        }).filter(Boolean);
+        const issueDatesDesc = getIssueDatesDesc();
+        const currentDataset = getCurrentDataset();
         issueEl.disabled = false;
         const selected = issueEl.value || "";
         issueEl.innerHTML = [
           `<option value="">${escapeHtml(t("issueAll"))}</option>`,
           ...issueDatesDesc.map((issueKey) => {
-            const meta = auctionsByDate[issueKey];
+            const meta = getAuctionMeta(issueKey);
             const issueMeta = getIssueMeta(issueKey);
             let text = resolveDisplayDateLabel({
               label: (meta && meta.auction_date_label) || (issueMeta && issueMeta.auction_date_label) || "",
@@ -979,15 +874,6 @@ function composeAuctionKey(datasetKey, auctionDate) {
         issueEl.value = issueDatesDesc.includes(selected) ? selected : "";
       }
 
-      function getIssueMeta(issueKey) {
-        return (manifest.issues || []).find((x) => {
-          const key = currentDataset === "all"
-            ? String(x?.auction_key || composeAuctionKey(x?.dataset_key, x?.auction_date))
-            : String(x?.auction_date || "");
-          return key === issueKey;
-        }) || null;
-      }
-
       function isLnyMeta(meta) {
         if (!meta) return false;
         if (meta.is_lny) return true;
@@ -1001,58 +887,6 @@ function composeAuctionKey(datasetKey, auctionDate) {
         );
       }
 
-      function buildAuctionsByDateMap(list) {
-        const out = {};
-        for (const row of list || []) {
-          const key = String(row?.auction_key || row?.auction_date || "");
-          if (!key) continue;
-          const prev = out[key];
-          if (!prev) {
-            out[key] = { ...row, is_lny: isLnyMeta(row) };
-            continue;
-          }
-          out[key] = {
-            ...prev,
-            ...row,
-            // Keep the strongest signal for LNY, even when one duplicate row lacks the flag.
-            is_lny: isLnyMeta(prev) || isLnyMeta(row),
-          };
-        }
-        return out;
-      }
-
-      async function fetchJsonStrict(url, options = {}) {
-        const timeoutMs = 15000;
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), timeoutMs);
-        let res;
-        try {
-          res = await fetch(url, { ...options, signal: controller.signal });
-        } finally {
-          clearTimeout(timer);
-        }
-        const text = await res.text();
-        try {
-          return JSON.parse(text);
-        } catch {
-          const snippet = text.slice(0, 32).replace(/\s+/g, " ");
-          throw new Error(`Invalid JSON from ${url}: ${snippet}`);
-        }
-      }
-
-      async function loadEventFeed() {
-        try {
-          const payload = await fetchJsonStrict("./data/events.json", { cache: "no-store" });
-          eventFeed = payload && Array.isArray(payload.events) ? payload : { events: [] };
-        } catch {
-          eventFeed = { events: [] };
-        }
-        if (currentDataset === "all") {
-          renderHomeCards();
-          syncFocusModeChrome();
-        }
-      }
-
       function datasetLabelForKey(key) {
         if (key === "all") return t("datasetAll");
         if (key === "tvrm_physical") return t("datasetTvrmPhysical");
@@ -1061,78 +895,8 @@ function composeAuctionKey(datasetKey, auctionDate) {
         return t("datasetPvrm");
       }
 
-      function withTimeout(promise, ms, message = "timeout") {
-        let timer = null;
-        const timeoutPromise = new Promise((_, reject) => {
-          timer = setTimeout(() => reject(new Error(message)), ms);
-        });
-        return Promise.race([promise, timeoutPromise]).finally(() => {
-          if (timer) clearTimeout(timer);
-        });
-      }
-
-      function cancelActiveSearchWorker() {
-        if (activeSearchWorker) {
-          try {
-            activeSearchWorker.terminate();
-          } catch {}
-          activeSearchWorker = null;
-        }
-      }
-
-      function runSearchInWorker({ q, sortMode, version }) {
-        cancelActiveSearchWorker();
-        activeSearchSeq += 1;
-        const seq = activeSearchSeq;
-        const worker = new Worker(`./assets/search.worker.js?v=20260228-01`);
-        activeSearchWorker = worker;
-
-        return new Promise((resolve, reject) => {
-          worker.onmessage = (ev) => {
-            if (version !== renderVersion || seq !== activeSearchSeq) {
-              cancelActiveSearchWorker();
-              return reject(new Error("stale search"));
-            }
-            const m = ev.data || {};
-            if (m.type === "progress") {
-              const scanned = Number(m.scanned || 0);
-              const total = Number(m.total || issueDatesDesc.length || 0);
-              const matched = Number(m.matched || 0);
-              setSearchProgress(scanned, total);
-              statusEl.textContent = t("statusFmt")(
-                Number(manifest.total_rows || 0).toLocaleString(),
-                matched.toLocaleString(),
-                t("modeSearching")(scanned, total)
-              );
-              return;
-            }
-            if (m.type === "done") {
-              const rows = Array.isArray(m.matches) ? m.matches : [];
-              cancelActiveSearchWorker();
-              return resolve(rows);
-            }
-            if (m.type === "error") {
-              cancelActiveSearchWorker();
-              return reject(new Error(String(m.message || "worker error")));
-            }
-          };
-          worker.onerror = (e) => {
-            cancelActiveSearchWorker();
-            reject(new Error(String(e && e.message ? e.message : "worker crash")));
-          };
-          worker.postMessage({
-            type: "search",
-            base: new URL(`${(DATASETS[currentDataset] || DATASETS.pvrm).base}/`, location.href).href,
-            issues: manifest.issues || [],
-            q,
-            sortMode,
-            timeoutMs: 12000,
-          });
-        });
-      }
-
-      function applyLanguage() {
-        const ds = DATASETS[currentDataset] || DATASETS.pvrm;
+      function applyLanguage({ initialSort } = {}) {
+        const ds = DATASETS[getCurrentDataset()] || DATASETS.pvrm;
         document.documentElement.lang = currentLang === "zh" ? "zh-HK" : "en";
         langZhEl.classList.toggle("active", currentLang === "zh");
         langEnEl.classList.toggle("active", currentLang === "en");
@@ -1155,12 +919,6 @@ function composeAuctionKey(datasetKey, auctionDate) {
         brandLogoEl.alt = currentLang === "zh" ? logo.altZh : logo.altEn;
         qEl.placeholder = placeholderForDataset();
         resetEl.textContent = t("reset");
-        thDateEl.textContent = t("thDate");
-        thCategoryEl.textContent = t("thCategory");
-        thSingleEl.textContent = t("thSingle");
-        thDoubleEl.textContent = t("thDouble");
-        thPriceEl.textContent = t("thPrice");
-        thPdfEl.textContent = t("thPdf");
         disclaimerEl.textContent = t("disclaimer");
         popularLinkEl.textContent = t("popularLink");
         aboutLinkEl.textContent = t("aboutLink");
@@ -1184,78 +942,66 @@ function composeAuctionKey(datasetKey, auctionDate) {
         apiLinkEl.href = t("apiUrl");
         githubLinkEl.href = t("githubUrl");
         feedbackLinkEl.href = t("feedbackUrl");
-        const lastUpdatedLabel = formatLastUpdated(lastUpdatedDate);
+        const lastUpdatedLabel = formatLastUpdated(getLastUpdatedDate());
         updatedAtEl.textContent = lastUpdatedLabel
           ? `${t("updatePrefix")}${lastUpdatedLabel}`
           : t("updateUnavailable");
-        const latestAuction = manifest.issues?.map(issue => String(issue.auction_date || "")).filter(value => /^20\d{2}-\d{2}-\d{2}$/.test(value)).sort().at(-1);
-        if (latestAuction && currentDataset !== "tvrm_legacy") {
+        const latestAuction = getManifest().issues?.map(issue => String(issue.auction_date || "")).filter(value => /^20\d{2}-\d{2}-\d{2}$/.test(value)).sort().at(-1);
+        if (latestAuction && getCurrentDataset() !== "tvrm_legacy") {
           updatedAtEl.textContent = `${t("latestIndexedAuction")}${latestAuction} · ${updatedAtEl.textContent}`;
         }
         renderSearchHistory();
         buildDatasetOptions();
-        buildSortOptions();
+        buildSortOptions(initialSort);
+        syncResultHeadings();
+        renderPagination(getPagination());
         buildIssueOptions();
         renderHomeCards();
         marketFlow.applyLanguage();
         syncFocusModeChrome();
-        updateIssueTotal(issueEl.value || "");
+        updateIssueView(issueEl.value || "");
       }
 
       async function init() {
         const initialState = stateFlow.parseInitialState();
         if (initialState.lang) currentLang = initialState.lang;
-        searchHistory = loadSearchHistory();
-        currentDataset = initialState.dataset || "all";
-        const eventFeedPromise = loadEventFeed();
+        const initialDataset = initialState.dataset || "all";
+        const eventFeedPromise = loadEventFeed().then(() => {
+          if (getCurrentDataset() === "all") {
+            renderHomeCards();
+            syncFocusModeChrome();
+          }
+        });
 
         buildDatasetOptions();
-        datasetEl.value = currentDataset;
-        applyLanguage();
+        datasetEl.value = initialDataset;
         qEl.value = initialState.q;
-        sortEl.value = initialState.sort;
+        matchModeEl.value = initialState.mode;
         statusEl.textContent = t("loading");
-        await loadDataset(currentDataset);
-        await eventFeedPromise;
+        const datasetReady = loadDataset(initialDataset);
+        applyLanguage({ initialSort: initialState.sort });
+        if (!(await datasetReady)) return;
         applyLanguage();
-        if (initialState.issue && issueDatesDesc.includes(initialState.issue)) {
+        if (initialState.issue && getIssueDatesDesc().includes(initialState.issue)) {
           issueEl.value = initialState.issue;
         }
-        await applyFilters();
-      }
-
-      function handleBottomPrev() {
-        if (currentPage > 1) {
-          currentPage -= 1;
-          cancelActiveFilterRequest();
-          applyFilters({ resetPage: false });
-        }
-      }
-
-      function handleBottomNext() {
-        currentPage += 1;
-        cancelActiveFilterRequest();
-        applyFilters({ resetPage: false });
+        await Promise.all([applyFilters(), eventFeedPromise]);
       }
 
       rowsEl.addEventListener("click", (ev) => {
-        if (ev.target.closest("[data-search-retry]")) { applyFilters(); return; }
-        const issueLink = ev.target.closest(".issue-jump-link");
-        if (issueLink) {
+        if (ev.target.closest("[data-search-retry]")) { applyFilters({ retryFailedIssue: true }); return; }
+        const action = ev.target.closest(".issue-jump-link, .row-share-btn");
+        if (!action) return;
+        const index = Number(action.closest("tr[data-row-index]")?.dataset.rowIndex);
+        const row = renderedRows[index];
+        if (!row) return;
+        if (action.classList.contains("issue-jump-link")) {
           ev.preventDefault();
-          const idx = Number(issueLink.getAttribute("data-row-index"));
-          const row = renderedRows[idx];
-          if (!row) return;
           openIssueFromRow(row).catch((err) => {
             statusEl.textContent = t("loadFailed")(err.message || String(err));
           });
           return;
         }
-        const btn = ev.target.closest(".row-share-btn");
-        if (!btn) return;
-        const idx = Number(btn.getAttribute("data-row-index"));
-        const row = renderedRows[idx];
-        if (!row) return;
         sharePosterModal.openShareModal(row).catch(() => {
           sharePosterModal.closeShareModal();
           statusEl.textContent = t("loadFailed")("Poster generation failed");
@@ -1266,7 +1012,7 @@ function composeAuctionKey(datasetKey, auctionDate) {
         if (!nav) return;
         ev.preventDefault();
         const issueKey = nav.getAttribute("data-issue-nav") || "";
-        openIssueByKey(currentDataset, issueKey).catch((err) => {
+        openIssueByKey(getCurrentDataset(), issueKey).catch((err) => {
           statusEl.textContent = t("loadFailed")(err.message || String(err));
         });
       });
@@ -1284,7 +1030,7 @@ function composeAuctionKey(datasetKey, auctionDate) {
         if (openBtn) {
           ev.preventDefault();
           const issueKey = openBtn.getAttribute("data-open-issue") || "";
-          openIssueByKey(currentDataset, issueKey).catch((err) => {
+          openIssueByKey(getCurrentDataset(), issueKey).catch((err) => {
             statusEl.textContent = t("loadFailed")(err.message || String(err));
           });
           return;
@@ -1301,18 +1047,17 @@ function composeAuctionKey(datasetKey, auctionDate) {
         applyFilters,
         switchDataset,
         applyLanguage,
-        clearSearchHistory,
+        syncResultHeadings,
+        clearSearchHistory: preferences.clearSearchHistory,
         renderSearchAssist,
         getRenderedTotalCount: () => renderedTotalCount,
       });
-      bottomPrevEl.addEventListener("click", handleBottomPrev);
-      bottomNextEl.addEventListener("click", handleBottomNext);
+      bottomPrevEl.addEventListener("click", previousPage);
+      bottomNextEl.addEventListener("click", nextPage);
 
       // Persist intro panel open/close per dataset.
       introEl.addEventListener("toggle", () => {
-        try {
-          localStorage.setItem(introStorageKey(), introEl.open ? "1" : "0");
-        } catch {}
+        preferences.setIntroOpen(getCurrentDataset(), introEl.open);
       });
 
       init().catch((err) => {
@@ -1329,4 +1074,4 @@ function composeAuctionKey(datasetKey, auctionDate) {
             .catch(() => {});
         });
       }
-    
+})();

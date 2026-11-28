@@ -51,6 +51,8 @@ class CloudEscalationTests(unittest.TestCase):
         self.assertIn("Build Telegram update report", updater)
         self.assertIn("Send Telegram update report", updater)
         self.assertIn("build_update_telegram_report.py report", updater)
+        self.assertIn("if: steps.verify_publication.outcome == 'success' &&", updater)
+        self.assertIn("steps.deploy_market.outcome == 'success' || steps.deploy_official.outcome == 'success'", updater)
         self.assertIn("notify_telegram.py send", updater)
         self.assertIn("--text-file", updater)
         self.assertNotIn("OPENAI_API_KEY", updater)
@@ -64,6 +66,9 @@ class CloudEscalationTests(unittest.TestCase):
         self.assertIn("Send latest update summary", issue_workflow)
         self.assertIn("check_production_freshness.py", issue_workflow)
         self.assertIn("build_update_telegram_report.py report", issue_workflow)
+        self.assertIn('--revision "$before_commit"', issue_workflow)
+        self.assertIn('--revision "$update_commit"', issue_workflow)
+        self.assertIn("--verification checkout", issue_workflow)
         self.assertIn("PlateHK auto-heal needs repair:", issue_workflow)
         self.assertIn("notify_telegram.py issue-event --optional", issue_workflow)
 

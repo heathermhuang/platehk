@@ -41,11 +41,114 @@ test('overflowing API examples can be reached and scrolled using the keyboard', 
   await expect.poll(() => example.evaluate(el => el.scrollLeft)).toBeGreaterThan(0);
 });
 
+test('discovery repairs an old bookmark using the submitted filters', async ({page}) => {
+  const requests = [];
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  await page.route('**/api/search?*', async route => {
+    const params = new URL(route.request().url()).searchParams;
+    const number = params.get('page');
+    requests.push([number, params.get('q'), params.get('max_amount')]);
+    if (number === '9') await held;
+    await route.fulfill({json: {total: 25, rows: number === '2' ? [{single_line: 'AA88'}] : []}});
+  });
+  await page.goto('/discover.html?lang=en&q=88&max_amount=20000&page=9');
+  const fragment = page.locator('#decisionQuery');
+  try {
+    await expect.poll(() => requests.length).toBe(1);
+    await fragment.fill('99');
+  } finally {
+    release();
+  }
+  const results = page.locator('#decisionResults');
+  await expect(results.getByRole('heading', {level: 2})).toHaveText('25 historical records · page 2');
+  await expect(results.getByRole('link', {name: 'AA88'})).toBeVisible();
+  await expect(fragment).toHaveValue('99');
+  expect(new URL(page.url()).searchParams.get('page')).toBe('2');
+  expect(requests).toEqual([['9', '88', '20000'], ['2', '88', '20000']]);
+  await expect(page.locator('#decisionPrev')).toBeVisible();
+  await expect(page.locator('#decisionNext')).toBeHidden();
+});
+
+test('discovery stops correcting when its results shrink again and allows a retry', async ({page}) => {
+  const requests = [];
+  await page.route('**/api/search?*', route => {
+    const number = new URL(route.request().url()).searchParams.get('page');
+    requests.push(number);
+    return route.fulfill({json: {
+      total: number === '9' ? 25 : 1,
+      rows: number === '1' ? [{single_line: 'AA88'}] : [],
+    }});
+  });
+  await page.goto('/discover.html?lang=en&q=88&page=9');
+  const results = page.locator('#decisionResults');
+  const retry = results.getByRole('button', {name: 'Retry'});
+  await expect(retry).toBeVisible();
+  await expect(results).not.toContainText('No historical records match');
+  expect(requests).toEqual(['9', '2']);
+  await retry.click();
+  await expect(results.getByRole('heading', {level: 2})).toHaveText('1 historical record · page 1');
+  await expect(results.getByRole('link', {name: 'AA88'})).toBeVisible();
+  expect(requests).toEqual(['9', '2', '2', '1']);
+  expect(new URL(page.url()).searchParams.get('page')).toBe('1');
+});
+
+test('exact history recovers when the displayed next page has disappeared', async ({page}) => {
+  const requests = [];
+  await page.route('**/api/search?*', route => {
+    const params = new URL(route.request().url()).searchParams;
+    const number = params.get('page');
+    requests.push([number, params.get('mode'), params.get('q')]);
+    return route.fulfill({json: {
+      total: requests.length === 1 ? 25 : 1,
+      rows: number === '1' ? [{single_line: 'AA88'}] : [],
+    }});
+  });
+  await page.route('**/api/comparables?*', route => route.fulfill({json: {rows: []}}));
+  await page.goto('/plate.html?lang=en&q=AA88');
+  const history = page.locator('#plateHistory');
+  const next = history.getByRole('button', {name: 'Next'});
+  await next.click();
+  await expect(history.getByRole('heading', {level: 2})).toHaveText('AA88 · 1 historical record');
+  await expect(history.getByRole('link', {name: 'AA88'})).toBeVisible();
+  await expect(next).toHaveCount(0);
+  expect(requests).toEqual([['1', 'exact', 'AA88'], ['2', 'exact', 'AA88'], ['1', 'exact', 'AA88']]);
+});
+
+test('a shortlist edit preserves another tab’s change before the storage event is handled', async ({page, context}) => {
+  const key = 'platehk.shortlist.v1';
+  await page.addInitScript(key => {
+    addEventListener('storage', event => {
+      if (event.key === key) event.stopImmediatePropagation();
+    }, true);
+  }, key);
+  const other = await context.newPage();
+  try {
+    await other.goto('/prices.html?lang=en');
+    await other.evaluate(key => localStorage.setItem(key, JSON.stringify(['AA88'])), key);
+    await page.goto('/shortlist.html?lang=en');
+    const remove = page.locator('button[data-save-plate="AA88"]');
+    await expect(remove).toHaveText('Remove saved');
+    await other.evaluate(key => localStorage.setItem(key, JSON.stringify(['AA88', 'DB'])), key);
+    await expect(page.locator('button[data-save-plate="DB"]')).toHaveCount(0);
+    await remove.click();
+    await expect(page.getByRole('checkbox', {name: 'Compare DB', exact: true})).toBeVisible();
+    await expect(page.getByRole('checkbox', {name: 'Compare AA88', exact: true})).toHaveCount(0);
+    expect(await other.evaluate(key => JSON.parse(localStorage.getItem(key)), key)).toEqual(['DB']);
+    await page.getByRole('button', {name: 'Undo removal'}).click();
+    await expect(page.getByRole('checkbox', {name: 'Compare AA88', exact: true})).toBeVisible();
+    expect(await other.evaluate(key => JSON.parse(localStorage.getItem(key)), key)).toEqual(['DB', 'AA88']);
+  } finally {
+    await other.close();
+  }
+});
+
 test('shortlist comparisons preserve readable row headers and source links', async ({page}) => {
   await page.setViewportSize({width:375,height:812});
   for (const plate of ['AA88','DB']) {
     await page.goto(`/plate.html?q=${plate}&lang=en`);
     await page.locator('#plateHistory button[data-save-plate]').first().click();
+    await expect(page.locator('#decisionNotice')).toContainText('Shortlist updated in this browser only.');
   }
   await page.goto('/shortlist.html?lang=en');
   for (const plate of ['AA88','DB']) await page.getByRole('checkbox',{name:`Compare ${plate}`,exact:true}).check();

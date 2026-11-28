@@ -14,7 +14,7 @@ from datetime import date
 from pathlib import Path
 
 import pdfplumber
-from build_auction_result_pages import load_rounds
+from verified_auction_rounds import load_verified_rounds
 
 TRADITIONAL_ROW = re.compile(
     r'(?P<special>\*)?\s*(?P<mark>(?:[A-Z]{1,2}\s+)?\d{1,4}|[A-Z]{1,2})\s+'
@@ -55,7 +55,7 @@ def extract_records(path: Path, dataset: str) -> list[tuple]:
 
 def verify(pdf_dir: Path) -> list[dict]:
     results = []
-    for r in load_rounds():
+    for r in load_verified_rounds():
         path = pdf_dir / f"{r['id']}.pdf"
         if hashlib.sha256(path.read_bytes()).hexdigest() != r['source_sha256']:
             raise ValueError(f"Source changed: {r['id']}; review the complete handout before updating")

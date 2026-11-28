@@ -1,6 +1,6 @@
 window.createPlateIndexShareModal = function createPlateIndexShareModal({
   t,
-  normalizePlate,
+  describePlateMark,
   formatAuctionDate,
   getCurrentLang,
   getCurrentDataset,
@@ -9,7 +9,6 @@ window.createPlateIndexShareModal = function createPlateIndexShareModal({
   shareTitleEl,
   sharePreviewEl,
   shareDownloadEl,
-  shareSiteUrl,
 }) {
   let currentPosterDataUrl = "";
   let posterGeneration = 0;
@@ -38,18 +37,6 @@ window.createPlateIndexShareModal = function createPlateIndexShareModal({
     if (key === "tvrm_eauction") return "拍牌易 E-Auction";
     if (key === "tvrm_legacy") return "1973-2006 年歷史分段 Historical";
     return "全部車牌 All Plates";
-  }
-
-  function posterPlateText(row) {
-    const single = String(row.single_line || "").trim();
-    if (single) return single;
-    const dbl = Array.isArray(row.double_line) ? row.double_line : String(row.double_line || "").split(/\n+/);
-    return dbl.map((x) => String(x || "").trim()).filter(Boolean).join(" ");
-  }
-
-  function posterDoubleLines(row) {
-    const dbl = Array.isArray(row.double_line) ? row.double_line : String(row.double_line || "").split(/\n+/);
-    return dbl.map((x) => String(x || "").trim()).filter(Boolean).slice(0, 2);
   }
 
   function wrapText(ctx, text, maxWidth) {
@@ -370,22 +357,24 @@ window.createPlateIndexShareModal = function createPlateIndexShareModal({
     ctx.textAlign = "start";
   }
 
+  function buildPosterShareUrl(plateKey) {
+    const origin = location.protocol === "http:" || location.protocol === "https:"
+      ? location.origin
+      : "https://plate.hk";
+    const url = new URL("/", origin);
+    url.searchParams.set("lang", getCurrentLang() === "en" ? "en" : "zh");
+    url.searchParams.set("q", plateKey);
+    return url.href;
+  }
+
   async function buildPosterDataUrl(row) {
     const canvas = document.createElement("canvas");
     canvas.width = 1200;
     canvas.height = 1080;
     const ctx = canvas.getContext("2d");
 
-    const shareUrl = (() => {
-      try {
-        const params = new URLSearchParams();
-        params.set("lang", getCurrentLang() === "en" ? "en" : "zh");
-        params.set("q", normalizePlate(posterPlateText(row)));
-        return new URL(`/?${params.toString()}`, `${shareSiteUrl}/`).toString();
-      } catch {
-        return shareSiteUrl;
-      }
-    })();
+    const mark = describePlateMark(row);
+    const shareUrl = buildPosterShareUrl(mark.key);
 
     ctx.fillStyle = POSTER.page;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -400,19 +389,21 @@ window.createPlateIndexShareModal = function createPlateIndexShareModal({
     ctx.fillStyle = POSTER.plate;
     ctx.fillRect(cardX + 16, cardY, 6, cardH);
 
-    const logo = await loadPosterLogo();
+    // A filesystem image can taint the canvas and prevent PNG export.
+    const logo = location.protocol === "file:" ? null : await loadPosterLogo().catch(() => null);
     const headerX = cardX + 48;
     const headerY = cardY + 34;
     const headerW = cardW - 96;
     const headerH = 128;
-    ctx.drawImage(logo, headerX, headerY + 5, 96, 96);
+    const titleX = headerX + (logo ? 122 : 0);
+    if (logo) ctx.drawImage(logo, headerX, headerY + 5, 96, 96);
     ctx.fillStyle = POSTER.ink;
     const zhTitleFit = fitPosterSingleLine(ctx, "香港車牌拍賣資料庫", 560, {
       maxFont: 38,
       minFont: 24,
     });
     ctx.font = `800 ${zhTitleFit.fontSize}px ${POSTER_UI_FONT}`;
-    ctx.fillText(zhTitleFit.text, headerX + 122, headerY + 43);
+    ctx.fillText(zhTitleFit.text, titleX, headerY + 43);
     ctx.fillStyle = POSTER.muted;
     const enTitleFit = fitPosterSingleLine(ctx, "HK Vehicle Registration Marks Database", 560, {
       maxFont: 22,
@@ -421,7 +412,7 @@ window.createPlateIndexShareModal = function createPlateIndexShareModal({
       weight: 600,
     });
     ctx.font = `700 ${enTitleFit.fontSize}px ${POSTER_UI_FONT}`;
-    ctx.fillText(enTitleFit.text, headerX + 122, headerY + 78);
+    ctx.fillText(enTitleFit.text, titleX, headerY + 78);
 
     const priceText = window.PlateAuctionOutcomes.amount(row);
     const priceW = 306;
@@ -454,8 +445,8 @@ window.createPlateIndexShareModal = function createPlateIndexShareModal({
     ctx.lineTo(headerX + headerW, headerY + headerH + 2);
     ctx.stroke();
 
-    const singleText = String(row.single_line || "").trim() || "(n/a)";
-    const doubleLines = posterDoubleLines(row).filter((x) => !/^\(?n\/a\)?$/i.test(x));
+    const singleText = mark.singleLine || "(n/a)";
+    const doubleLines = mark.doubleLines.slice(0, 2).filter((x) => !/^\(?n\/a\)?$/i.test(x));
     const showDouble = doubleLines.length > 0;
     const stageX = cardX + 56;
     const stageY = headerY + headerH + 42;

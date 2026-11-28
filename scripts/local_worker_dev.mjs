@@ -2,6 +2,8 @@
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join, normalize, resolve, sep } from "node:path";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 
 import worker from "../cloudflare-worker/src/index.mjs";
 
@@ -77,45 +79,21 @@ function createAssetBinding(root) {
         "content-type": MIME_TYPES.get(extname(path).toLowerCase()) || "application/octet-stream",
       });
       if (request.method === "HEAD") return new Response(null, { status: 200, headers });
-      return new Response(createReadStream(path), { status: 200, headers });
+      // Give Response a web stream directly. Node 22's conversion from an
+      // async iterable can close its byte controller twice on cancellation.
+      const body = ReadableStream.from(createReadStream(path));
+      return new Response(body, { status: 200, headers });
     },
   };
 }
 
-function createMemoryCaches() {
-  const store = new Map();
-  return {
-    default: {
-      async match(request) {
-        const cached = store.get(new Request(request).url);
-        if (!cached) return undefined;
-        return new Response(Buffer.from(cached.body), {
-          status: cached.status,
-          statusText: cached.statusText,
-          headers: cached.headers,
-        });
-      },
-      async put(request, response) {
-        const clone = response.clone();
-        store.set(new Request(request).url, {
-          body: Buffer.from(await clone.arrayBuffer()),
-          headers: Array.from(clone.headers.entries()),
-          status: clone.status,
-          statusText: clone.statusText,
-        });
-      },
-    },
-  };
-}
-
-async function bodyForRequest(req) {
+function bodyForRequest(req) {
   if (req.method === "GET" || req.method === "HEAD") return undefined;
-  const chunks = [];
-  for await (const chunk of req) chunks.push(chunk);
-  return Buffer.concat(chunks);
+  // Let the Worker stop reading without destroying the socket before its response.
+  return ReadableStream.from(req.iterator({ destroyOnReturn: false }));
 }
 
-async function writeNodeResponse(res, response) {
+async function writeNodeResponse(res, response, signal) {
   const headers = {};
   for (const [key, value] of response.headers) headers[key] = value;
   // This adapter serves HTTP. WebKit otherwise upgrades localhost assets to
@@ -126,11 +104,17 @@ async function writeNodeResponse(res, response) {
       .filter((directive) => directive !== "upgrade-insecure-requests").join("; ");
   }
   res.writeHead(response.status, response.statusText, headers);
-  if (response.body && response.status !== 204 && response.status !== 304) {
-    const body = Buffer.from(await response.arrayBuffer());
-    res.end(body);
-  } else {
+  if (!response.body || res.req.method === "HEAD") {
     res.end();
+    await response.body?.cancel();
+    return;
+  }
+  const body = Readable.fromWeb(response.body);
+  try {
+    await pipeline(body, res, { signal });
+  } catch (error) {
+    if (signal.aborted && (error.code === "ABORT_ERR" || error.code === "ERR_STREAM_PREMATURE_CLOSE")) return;
+    console.error("[local-worker-dev]", error);
   }
 }
 
@@ -142,47 +126,47 @@ async function main() {
     process.exit(1);
   }
 
-  if (typeof globalThis.caches === "undefined") {
-    globalThis.caches = createMemoryCaches();
-  }
-
   const env = {
     ...process.env,
     APP_ENV: process.env.APP_ENV || "local",
-    OPENAI_BASE_URL: process.env.OPENAI_BASE_URL || "https://api.openai.com/v1",
-    OPENAI_TIMEOUT_SECONDS: process.env.OPENAI_TIMEOUT_SECONDS || "20",
-    OPENAI_VISION_MODEL: process.env.OPENAI_VISION_MODEL || "gpt-4.1-mini",
     ASSETS: createAssetBinding(assetsRoot),
   };
-  const pending = new Set();
-  const ctx = {
-    waitUntil(promise) {
-      const tracked = Promise.resolve(promise).finally(() => pending.delete(tracked));
-      pending.add(tracked);
-    },
-    passThroughOnException() {},
-  };
-
   const server = createServer(async (req, res) => {
+    const client = new AbortController();
+    res.once("close", () => {
+      if (!res.writableFinished) client.abort();
+    });
     try {
       const url = new URL(req.url || "/", `http://${req.headers.host || `${args.host}:${args.port}`}`);
-      const body = await bodyForRequest(req);
       const request = new Request(url, {
-        body,
+        body: bodyForRequest(req),
         headers: req.headers,
         method: req.method,
+        signal: client.signal,
+        duplex: "half",
       });
-      const response = await worker.fetch(request, env, ctx);
-      await writeNodeResponse(res, response);
+      const response = await worker.fetch(request, env);
+      if (res.destroyed) {
+        await response.body?.cancel();
+        return;
+      }
+      // An early rejection may leave bytes on the connection.
+      if (!req.complete) res.setHeader("connection", "close");
+      await writeNodeResponse(res, response, client.signal);
     } catch (error) {
+      if (res.destroyed) return;
       console.error("[local-worker-dev]", error);
-      if (!res.headersSent) res.writeHead(500, { "content-type": "text/plain; charset=utf-8" });
+      if (res.headersSent) {
+        res.destroy();
+        return;
+      }
+      res.writeHead(500, { "content-type": "text/plain; charset=utf-8" });
       res.end("Internal Server Error");
     }
   });
 
   server.listen(args.port, args.host, () => {
-    console.log(`PVRM local Worker shim listening on http://${args.host}:${args.port}`);
+    console.log(`PVRM local Worker shim listening on http://${args.host}:${server.address().port}`);
   });
 
   const shutdown = () => {

@@ -19,27 +19,7 @@ done
 
 echo "[1/3] Running checks"
 if [[ "$FAST" -eq 1 ]]; then
-  python3 -m py_compile \
-    scripts/build_all_search_index.py \
-    scripts/build_all_short_exact_index.py \
-    scripts/build_events.py \
-    scripts/build_dataset.py \
-    scripts/merge_tvrm_exact_workbook.py \
-    scripts/build_public_api.py \
-    scripts/build_tvrm_dataset.py \
-    scripts/build_tvrm_legacy_dataset.py \
-    scripts/check_duplicate_generated_artifacts.py \
-    scripts/check_production_freshness.py \
-    scripts/verify_data_integrity.py \
-    scripts/build_audit_report.py \
-    scripts/auto_heal_update.py
-  bash -n scripts/run_local.sh
-  bash -n scripts/stop_local.sh
-  bash -n scripts/build_site.sh
-  bash -n scripts/package_release.sh
-  bash -n scripts/release_ready.sh
-  python3 scripts/check_duplicate_generated_artifacts.py
-  echo "Checks completed."
+  ./scripts/check_site.sh --fast
 else
   ./scripts/check_site.sh
 fi

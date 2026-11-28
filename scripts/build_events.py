@@ -3,12 +3,15 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Iterator
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional
 from urllib.parse import quote, unquote, urljoin, urlsplit, urlunsplit
 
 from bs4 import BeautifulSoup
+from asset_copy import atomic_output_path
+from auction_event_rules import ESTIMATED_REGISTRATION_SOURCE, HK_TIMEZONE, HK_TZ, pvrm_recurring_window
 from trusted_sources import EVENT_HOSTS, read_source, trusted_url
 
 
@@ -19,7 +22,6 @@ MAIN_EN_URL = f"{BASE_URL}/en/public_services/vehicle_registration_mark_n/ca/ind
 MAIN_ZH_URL = f"{BASE_URL}/tc/public_services/vehicle_registration_mark_n/ca/index.html"
 EAUCTION_URL_EN = "https://e-auction.td.gov.hk/en"
 EAUCTION_URL_ZH = "https://e-auction.td.gov.hk/tc"
-HK_TZ = timezone(timedelta(hours=8))
 
 MONTH_EN = {
     "january": 1,
@@ -81,6 +83,31 @@ def parse_eauction_noon_range(text: str) -> Optional[tuple[datetime, datetime]]:
     return start, end
 
 
+def parse_eauction_noon_range_zh(text: str) -> Optional[tuple[datetime, datetime]]:
+    match = re.search(
+        r"(20\d{2})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日\s*中午"
+        r"(?:\s*12\s*時(?:正)?)?\s*至\s*"
+        r"(?:(20\d{2})\s*年\s*)?(?:(\d{1,2})\s*月\s*)?(\d{1,2})\s*日\s*中午",
+        text,
+    )
+    if not match:
+        return None
+    y1, m1, d1, y2, m2, d2 = match.groups()
+    start_year, start_month = int(y1), int(m1)
+    end_month = int(m2 or m1)
+    end_year = int(y2) if y2 else start_year + (end_month < start_month)
+    try:
+        start = hk_datetime(start_year, start_month, int(d1), 12)
+        end = hk_datetime(end_year, end_month, int(d2), 12)
+    except ValueError:
+        return None
+    return (start, end) if start < end else None
+
+
+def eauction_window_label_zh(start: datetime, end: datetime) -> str:
+    return f"{zh_date(start)}中午12時至{zh_date(end)}中午12時"
+
+
 def parse_physical_session(text: str) -> Optional[tuple[datetime, datetime, str]]:
     m = re.search(r"\b(\d{1,2})\s+([A-Za-z]+)\s+(20\d{2})\s+(morning|afternoon)\b", text or "", re.IGNORECASE)
     if not m:
@@ -132,20 +159,6 @@ def pdf_signature(href: str) -> str:
     return signature
 
 
-def pvrm_recurring_window(now: datetime) -> tuple[datetime, datetime]:
-    for year in [now.year, now.year + 1]:
-        for month in [1, 5, 9]:
-            start = hk_datetime(year, month, 1)
-            if month == 12:
-                next_month = hk_datetime(year + 1, 1, 1)
-            else:
-                next_month = hk_datetime(year, month + 1, 1)
-            end = next_month - timedelta(seconds=1)
-            if now <= end:
-                return start, end
-    return hk_datetime(now.year + 1, 1, 1), hk_datetime(now.year + 1, 1, 31, 23, 59, 59)
-
-
 def event_id(kind: str, start: datetime, suffix: str = "") -> str:
     tail = f"-{suffix}" if suffix else ""
     return f"{kind}-{start.date().isoformat()}{tail}"
@@ -168,6 +181,8 @@ def make_event(
     suffix: str = "",
     meta: Optional[dict[str, Any]] = None,
 ) -> dict[str, Any]:
+    if end <= start:
+        raise ValueError(f"Invalid auction event range for {kind}")
     return {
         "id": event_id(kind, start, suffix),
         "type": kind,
@@ -213,7 +228,7 @@ def pvrm_registration_event(now: datetime, app_links_en: dict[str, str], app_lin
         source_url_zh=app_links_zh.get("pvrm") or MAIN_ZH_URL,
         date_label_en=f"{en_date(start)} to {en_date(end)}",
         date_label_zh=f"{zh_date(start)}至{zh_date(end)}",
-        meta={"source": "computed_recurring_window_from_td_main_page"},
+        meta={"source": ESTIMATED_REGISTRATION_SOURCE},
     )
 
 
@@ -282,6 +297,13 @@ def scrape_coming_link_records(soup: BeautifulSoup) -> list[dict[str, Any]]:
     return out
 
 
+def online_auction_table_rows(soup: BeautifulSoup) -> Iterator[str]:
+    for table in soup.find_all("table"):
+        if table.find("a", href=re.compile(r"^https://e-auction\.td\.gov\.hk/")):
+            for row in table.find_all("tr"):
+                yield normalize_space(row.get_text(" ", strip=True))
+
+
 def scrape_coming_auction_events(now: datetime, soup_en: BeautifulSoup, soup_zh: BeautifulSoup) -> list[dict[str, Any]]:
     zh_records = scrape_coming_link_records(soup_zh)
     events: list[dict[str, Any]] = []
@@ -319,7 +341,7 @@ def scrape_coming_auction_events(now: datetime, soup_en: BeautifulSoup, soup_zh:
                     action_url_en=EAUCTION_URL_EN,
                     action_url_zh=EAUCTION_URL_ZH,
                     date_label_en=text,
-                    date_label_zh=(zh or {}).get("text") or f"{zh_date(start)}中午12時至{zh_date(end)}中午12時",
+                    date_label_zh=(zh or {}).get("text") or eauction_window_label_zh(start, end),
                     meta={"source": "td_coming_auction"},
                 )
             )
@@ -344,34 +366,37 @@ def scrape_coming_auction_events(now: datetime, soup_en: BeautifulSoup, soup_zh:
         )
 
     # The new schedule publishes online windows as table rows, with one shared action link.
-    for table in soup_en.find_all('table'):
-        if not table.find('a', href=re.compile(r'^https://e-auction\.td\.gov\.hk/')):
+    localized_rows: dict[tuple[datetime, datetime], str] = {}
+    for text in online_auction_table_rows(soup_zh):
+        window = parse_eauction_noon_range_zh(text)
+        if window:
+            localized_rows.setdefault(window, text)
+
+    for text in online_auction_table_rows(soup_en):
+        window = parse_eauction_noon_range(text)
+        if not window:
             continue
-        en_rows = [normalize_space(row.get_text(' ', strip=True)) for row in table.find_all('tr')]
-        zh_table = next((table for table in soup_zh.find_all('table') if table.find('a', href=re.compile(r'^https://e-auction\.td\.gov\.hk/'))), None)
-        zh_rows = [normalize_space(row.get_text(' ', strip=True)) for row in zh_table.find_all('tr')] if zh_table else []
-        for i, text in enumerate(en_rows):
-            window = parse_eauction_noon_range(text)
-            if not window:
-                continue
-            start, end = window
-            events.append(make_event(
-                kind='tvrm_eauction', start=start, end=end,
-                source_page_url_en=MAIN_EN_URL, source_page_url_zh=MAIN_ZH_URL,
-                source_text_en=text, source_url_en=MAIN_EN_URL, source_url_zh=MAIN_ZH_URL,
-                action_url_en=EAUCTION_URL_EN, action_url_zh=EAUCTION_URL_ZH,
-                date_label_en=text,
-                date_label_zh=zh_rows[i] if i < len(zh_rows) else f'{zh_date(start)}中午12時至{zh_date(end)}中午12時',
-                meta={'source': 'td_coming_auction'},
-            ))
+        start, end = window
+        events.append(make_event(
+            kind='tvrm_eauction', start=start, end=end,
+            source_page_url_en=MAIN_EN_URL, source_page_url_zh=MAIN_ZH_URL,
+            source_text_en=text, source_url_en=MAIN_EN_URL, source_url_zh=MAIN_ZH_URL,
+            action_url_en=EAUCTION_URL_EN, action_url_zh=EAUCTION_URL_ZH,
+            date_label_en=text,
+            date_label_zh=localized_rows.get(window) or eauction_window_label_zh(start, end),
+            meta={'source': 'td_coming_auction'},
+        ))
     return dedupe_events([event for event in events if datetime.fromisoformat(event["end_at"]) >= now])
 
 
 def dedupe_events(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
     seen: set[tuple[str, str, str]] = set()
+    identities: dict[str, tuple[str, str, str]] = {}
     out: list[dict[str, Any]] = []
     for event in sorted(events, key=lambda item: (item["start_at"], item["type"], item["id"])):
         key = (event["type"], event["start_at"], event["end_at"])
+        if identities.setdefault(event["id"], key) != key:
+            raise ValueError(f"Conflicting auction event identity: {event['id']}")
         if key in seen:
             continue
         seen.add(key)
@@ -389,30 +414,11 @@ def build_events(now: Optional[datetime] = None) -> dict[str, Any]:
     app_links_zh = scrape_application_links(soup_zh)
 
     events = [pvrm_registration_event(now, app_links_en, app_links_zh)]
-    try:
-        events.extend(scrape_coming_auction_events(now, soup_en, soup_zh))
-    except Exception as exc:
-        events.append({
-            "id": f"source-warning-{now.date().isoformat()}",
-            "type": "source_warning",
-            "start_at": iso_hk(now),
-            "end_at": iso_hk(now),
-            "date_label_en": en_date(now),
-            "date_label_zh": zh_date(now),
-            "source_page_url_en": MAIN_EN_URL,
-            "source_page_url_zh": MAIN_ZH_URL,
-            "source_url_en": MAIN_EN_URL,
-            "source_url_zh": MAIN_ZH_URL,
-            "action_url_en": None,
-            "action_url_zh": None,
-            "source_text_en": f"Unable to refresh coming auction page: {exc}",
-            "meta": {"source": "refresh_warning"},
-        })
-    events = [event for event in events if event["type"] != "source_warning" or not events]
+    events.extend(scrape_coming_auction_events(now, soup_en, soup_zh))
     return {
         "schema_version": 1,
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "timezone": "Asia/Hong_Kong",
+        "timezone": HK_TIMEZONE,
         "source_urls": [MAIN_EN_URL, MAIN_ZH_URL],
         "events": dedupe_events(events),
     }
@@ -421,11 +427,14 @@ def build_events(now: Optional[datetime] = None) -> dict[str, Any]:
 def main() -> int:
     payload = build_events()
     if DATA_PATH.exists():
-        previous = json.loads(DATA_PATH.read_text(encoding="utf-8"))
-        if {k:v for k,v in previous.items() if k != "generated_at"} == {k:v for k,v in payload.items() if k != "generated_at"}:
+        try:
+            previous = json.loads(DATA_PATH.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            previous = None
+        if isinstance(previous, dict) and {k:v for k,v in previous.items() if k != "generated_at"} == {k:v for k,v in payload.items() if k != "generated_at"}:
             payload["generated_at"] = previous.get("generated_at", payload["generated_at"])
-    DATA_PATH.parent.mkdir(parents=True, exist_ok=True)
-    DATA_PATH.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    with atomic_output_path(DATA_PATH) as pending:
+        pending.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"Wrote {DATA_PATH} with {len(payload['events'])} events")
     return 0
 

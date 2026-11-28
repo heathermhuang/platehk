@@ -3,11 +3,11 @@ import { after, test } from "node:test";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 import worker, { AgentRegistrationStore } from "../cloudflare-worker/src/index.mjs";
 
+import { plateWorkerModules } from "./fixtures/plate-worker.mjs";
+
 const runtime = new Miniflare(convertV4MiniflareOptions({
   name: "agent-registration-test",
-  modules: ["index.mjs", "api.mjs", "lib.mjs", "contact-unlock.mjs", "mcp.mjs", "agent-registration.mjs"]
-    .map(name => ({ type: "ESModule", path: new URL(`../cloudflare-worker/src/${name}`, import.meta.url).pathname }))
-    .concat({ type: "ESModule", path: new URL("../assets/decision-core.mjs", import.meta.url).pathname }),
+  modules: plateWorkerModules,
   compatibilityDate: "2026-03-24",
   compatibilityFlags: ["nodejs_compat"],
   durableObjects: { AGENT_REGISTRATIONS: { className: "AgentRegistrationStore", useSQLite: true } },

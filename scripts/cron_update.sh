@@ -59,22 +59,15 @@ elif [[ "$after_phy_issues" -lt "$before_phy_issues" || "$after_ea_issues" -lt "
 fi
 
 if [[ "$need_repair" -eq 1 ]]; then
-  python3 scripts/parse_tvrm_pdfs.py
+  if [[ -f .tmp/source-probe.json ]]; then
+    python3 scripts/run_cached_builder.py tvrm-recovery
+  else
+    python3 scripts/parse_tvrm_pdfs.py
+  fi
+  # Recovery replaces the final PDF-derived rows, so enrich that output.
+  python3 scripts/merge_tvrm_exact_workbook.py
 fi
 
-# TVRM already rebuilds the legacy dataset during its inventory merge.
-# Rebuild derived datasets and downstream artifacts.
-python3 scripts/build_events.py
-python3 scripts/build_all_dataset.py
-python3 scripts/build_all_results_preset.py
-python3 scripts/build_all_search_index.py
-python3 scripts/build_hot_search_cache.py
-else
-  python3 scripts/build_events.py
 fi
-python3 scripts/build_popular_plate_pages.py
 
-# Rebuild public API + audit report
-python3 scripts/build_public_api.py
-python3 scripts/build_audit_report.py
-python3 scripts/verify_data_integrity.py
+bash scripts/build_site_outputs.sh "$SCOPE"

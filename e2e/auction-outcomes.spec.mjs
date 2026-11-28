@@ -20,6 +20,7 @@ test('search, exact history, discovery, shortlist and camera retain special-fee 
   await page.goto('/plate.html?q=1ZURU1&lang=en');
   await expect(page.locator('#plateHistory')).toContainText(fee);
   await page.locator('#plateHistory [data-save-plate]').first().click();
+  await expect(page.locator('#decisionNotice')).toContainText('Shortlist updated in this browser only.');
   await page.goto('/shortlist.html?lang=en');
   await page.getByRole('checkbox',{name:'Compare 1ZURU1',exact:true}).check();
   await page.getByRole('button',{name:/Compare selected/}).click();

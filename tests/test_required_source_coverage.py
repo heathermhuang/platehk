@@ -5,6 +5,9 @@ from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
 import auto_heal_update as heal
 ROOT=Path(__file__).resolve().parents[1]
+CURRENT_FRESHNESS = {'status':'current','results':[
+    {'name':'events','status':'current'},{'name':'api_index','status':'current'},
+]}
 
 class RequiredSourceCoverageTests(unittest.TestCase):
     def setUp(self):
@@ -14,7 +17,7 @@ class RequiredSourceCoverageTests(unittest.TestCase):
           'source_observation':{'source_revision':'a'*64,'checked_at':self.now.isoformat(),'source_error_count':0},
           'eauction_observation':{'enabled':True,'checked_at':self.now.isoformat(),'sources_observed':3,'unpublished_sources':0}}
     def classify(self,observer,*,verified=True,log=''):
-        return heal.classify(log,{'status':'current'},self.rules,observer=observer,
+        return heal.classify(log,CURRENT_FRESHNESS,self.rules,observer=observer,
           observer_verified=verified,now=self.now,require_source_coverage=True)
     def test_only_complete_current_verified_coverage_is_current(self):
         result=self.classify(self.observer)
@@ -40,6 +43,14 @@ class RequiredSourceCoverageTests(unittest.TestCase):
                 observer=copy.deepcopy(self.observer);mutate(observer);result=self.classify(observer)
                 self.assertEqual((result['status'],result['action']),('blocked','alert_human'))
                 self.assertFalse(result['deploy_required']);self.assertFalse(result['llm_escalation_required'])
+    def test_observer_revision_requires_a_wire_format_string(self):
+        revision = int("1" * 64)
+        self.observer["source_revision"] = revision
+        self.observer["source_observation"]["source_revision"] = revision
+        result = self.classify(self.observer)
+        self.assertEqual(result["classification"], "source_coverage_unverified")
+        self.assertIn("another observer version", result["reason"])
+
     def test_pending_or_active_publication_is_not_current_and_does_not_mask_failures(self):
         self.observer['pending_source_count']=1
         self.assertEqual(self.classify(self.observer)['classification'],'source_publication_pending')
@@ -52,7 +63,7 @@ class RequiredSourceCoverageTests(unittest.TestCase):
         self.observer['source_observation']['source_error_count']=2
         with tempfile.TemporaryDirectory() as directory:
             path=Path(directory)
-            (path/'freshness.json').write_text(json.dumps({'status':'current'}))
+            (path/'freshness.json').write_text(json.dumps(CURRENT_FRESHNESS))
             (path/'observer.json').write_text(json.dumps(self.observer))
             subprocess.run([sys.executable,str(ROOT/'scripts/auto_heal_update.py'),'classify',
               '--freshness-json',str(path/'freshness.json'),'--observer-json',str(path/'observer.json'),

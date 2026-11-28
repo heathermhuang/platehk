@@ -18,7 +18,7 @@ class PdfParseCacheTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp); pdf = root/'input.pdf'; pdf.write_bytes(b'%PDF-first')
             calls = []
-            def parse():
+            def parse(_snapshot):
                 calls.append(1); return {'rows':[{'plate':'AA88'}], 'total':123}
             cache = PdfParseCache('parser-v1',root/'cache')
             self.assertEqual(cache.parse(pdf,{'date':'2026-10-03'},parse),cache.parse(pdf,{'date':'2026-10-03'},parse))
@@ -33,19 +33,64 @@ class PdfParseCacheTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp); pdf=root/'input.pdf'; pdf.write_bytes(b'%PDF-test')
             cache=PdfParseCache('v1',root/'cache')
-            def failed(): raise RuntimeError('parser failure')
+            def failed(_snapshot): raise RuntimeError('parser failure')
             with self.assertRaises(RuntimeError): cache.parse(pdf,{},failed)
             self.assertFalse((root/'cache').exists())
-            cache.parse(pdf,{},lambda:{'rows':[{'plate':'AA88'}]})
+            cache.parse(pdf,{},lambda _snapshot:{'rows':[{'plate':'AA88'}]})
             next((root/'cache').glob('*.json')).write_text('broken')
-            self.assertEqual(cache.parse(pdf,{},lambda:{'rows':[{'plate':'BB99'}]})['rows'][0]['plate'],'BB99')
+            self.assertEqual(cache.parse(pdf,{},lambda _snapshot:{'rows':[{'plate':'BB99'}]})['rows'][0]['plate'],'BB99')
 
     def test_force_reparse_keeps_content_cache_valid(self):
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp); pdf=root/'input.pdf'; pdf.write_bytes(b'%PDF-test');cache=PdfParseCache('v1',root/'cache')
-            cache.parse(pdf,{},lambda:{'rows':[]})
-            with patch.dict(os.environ,{'PDF_PARSE_FORCE':'1'}): cache.parse(pdf,{},lambda:{'rows':[{'plate':'AA88'}]})
-            self.assertEqual(cache.parse(pdf,{},lambda: self.fail('must reuse forced results'))['rows'][0]['plate'],'AA88')
+            cache.parse(pdf,{},lambda _snapshot:{'rows':[]})
+            with patch.dict(os.environ,{'PDF_PARSE_FORCE':'1'}): cache.parse(pdf,{},lambda _snapshot:{'rows':[{'plate':'AA88'}]})
+            self.assertEqual(cache.parse(pdf,{},lambda _snapshot: self.fail('must reuse forced results'))['rows'][0]['plate'],'AA88')
+
+    def test_replacement_during_parse_keeps_snapshot_and_emits_only_a_failure_receipt(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            pdf = root / 'input.pdf'
+            original = b'%PDF-first'
+            pdf.write_bytes(original)
+            observations = []
+            cache = PdfParseCache('v1', root / 'cache', on_parse=lambda *args: observations.append(args))
+
+            def replace_while_parsing(snapshot):
+                self.assertEqual(snapshot.name, pdf.name)
+                self.assertNotEqual(snapshot, pdf)
+                pdf.write_bytes(b'%PDF-replacement')
+                self.assertEqual(snapshot.read_bytes(), original)
+                return {'rows': [{'plate': 'AA88'}]}
+
+            with self.assertRaisesRegex(ValueError, 'PDF input changed'):
+                cache.parse(pdf, {}, replace_while_parsing)
+            self.assertFalse((root / 'cache').exists())
+            self.assertEqual(observations, [({}, 'v1', hashlib.sha256(original).hexdigest(), None)])
+
+    def test_replacement_during_warm_lookup_cannot_attest_the_new_bytes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            pdf = root / 'input.pdf'
+            original = b'%PDF-first'
+            pdf.write_bytes(original)
+            observations = []
+            cache = PdfParseCache('v1', root / 'cache', on_parse=lambda *args: observations.append(args))
+            value = {'rows': [{'plate': 'AA88'}]}
+            cache.parse(pdf, {}, lambda _snapshot: value)
+            lookup = cache._cached_value
+
+            def replace_while_reading(*args):
+                cached = lookup(*args)
+                pdf.write_bytes(b'%PDF-replacement')
+                return cached
+
+            with (patch.object(cache, '_cached_value', side_effect=replace_while_reading),
+                  self.assertRaisesRegex(ValueError, 'PDF input changed')):
+                cache.parse(pdf, {}, lambda _snapshot: self.fail('cache hit must not parse'))
+            pdf_hash = hashlib.sha256(original).hexdigest()
+            self.assertEqual(observations, [({}, 'v1', pdf_hash, value), ({}, 'v1', pdf_hash, None)])
+            self.assertEqual(len(list((root / 'cache').glob('*.json'))), 1)
 
     def test_changed_shared_pdf_updates_both_dataset_inputs_and_mismatch_preserves_them(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -74,9 +119,10 @@ class PdfParseCacheTests(unittest.TestCase):
             pvrm_meta=next(item for item in json.loads((root/'data/auctions.json').read_text()) if item['auction_date']=='2026-10-03')
             source=build_dataset.AuctionPdf(pvrm_meta['auction_date'],pvrm_meta['auction_date_label'],pvrm_meta.get('session'),pvrm_meta['pdf_url'])
             pdf=root/pvrm_meta['pdf_local']
-            cold=cache.parse(pdf,{'kind':'pvrm'},lambda:build_dataset.parse_pvrm_document(pdf,source))
-            warm=cache.parse(pdf,{'kind':'pvrm'},lambda:self.fail('unchanged PDF was reparsed'))
+            cold=cache.parse(pdf,{'kind':'pvrm'},lambda snapshot:build_dataset.parse_pvrm_document(snapshot,source))
+            warm=cache.parse(pdf,{'kind':'pvrm'},lambda _snapshot:self.fail('unchanged PDF was reparsed'))
             self.assertEqual(cold,warm)
+            self.assertTrue(all('pdf_local' not in row for row in warm['rows']))
             expected=json.loads((root/'data/issues/2026-10-03.json').read_text())
             self.assertEqual(len(warm['rows']),len(expected))
             self.assertEqual(warm['total_proceeds_hkd'],1810000)
@@ -84,11 +130,38 @@ class PdfParseCacheTests(unittest.TestCase):
             inventory=refresh_sources.pdf_inventory(root)
             pdf=inventory[physical_meta['pdf_url']]['paths'][0]
             source=build_tvrm_dataset.AuctionPdf('physical','2026-10-03',physical_meta['auction_date_label'],physical_meta['pdf_url'])
-            cold=cache.parse(pdf,{'kind':'physical'},lambda:build_tvrm_dataset.parse_tvrm_document('physical',pdf,source,set(),{}))
-            warm=cache.parse(pdf,{'kind':'physical'},lambda:self.fail('unchanged PDF was reparsed'))
+            cold=cache.parse(pdf,{'kind':'physical'},lambda snapshot:build_tvrm_dataset.parse_tvrm_document('physical',snapshot,source,set(),{}))
+            warm=cache.parse(pdf,{'kind':'physical'},lambda _snapshot:self.fail('unchanged PDF was reparsed'))
             self.assertEqual(cold,warm)
             self.assertEqual(len(warm['rows']),49)
             self.assertEqual(warm['total_proceeds_hkd'],897000)
+
+    def test_pvrm_audit_rows_name_the_original_input_after_cold_and_warm_builds(self):
+        import build_dataset as builder
+
+        root = Path(__file__).resolve().parents[1]
+        issue = next(row for row in json.loads((root / 'data/auctions.json').read_text())
+                     if row['auction_date'] == '2026-10-03')
+        original = root / issue['pdf_local']
+        with tempfile.TemporaryDirectory() as directory:
+            data = Path(directory)
+            input_dir = data / 'pdfs'
+            input_dir.mkdir()
+            pdf = input_dir / original.name
+            pdf.write_bytes(original.read_bytes())
+            (data / 'auctions.json').write_text(json.dumps([issue]), encoding='utf-8')
+            with (patch.multiple(builder, DATA_DIR=data, PDF_DIR=input_dir, ISSUES_DIR=data / 'issues',
+                                 JSON_PATH=data / 'results.json', SLIM_JSON_PATH=data / 'results.slim.json',
+                                 META_PATH=data / 'auctions.json', ISSUES_MANIFEST_PATH=data / 'issues.manifest.json',
+                                 PRESET_AMOUNT_DESC_PATH=data / 'preset.amount_desc.top1000.json'),
+                  patch.dict(os.environ, {'PDF_PARSE_CACHE_DIR': str(data / 'cache'), 'PDF_PARSE_FORCE': '0'}),
+                  patch.object(sys, 'argv', ['build_dataset.py', '--offline'])):
+                for phase in ('cold', 'warm'):
+                    with self.subTest(phase=phase):
+                        self.assertEqual(builder.build(), 0)
+                        rows = json.loads((data / 'results.json').read_text())
+                        self.assertTrue(rows)
+                        self.assertEqual({row['pdf_local'] for row in rows}, {str(pdf)})
 
 
 if __name__ == '__main__': unittest.main()

@@ -1,7 +1,11 @@
-import { getStaticJson, sameOriginError, enforcePublicReadRateLimit, normalizeQuery } from "./lib.mjs";
+import { readMarketContacts, readMarketOffers } from "./market-snapshot.mjs";
+import { FUTURE_TOLERANCE_MS, isMarketSnapshot, marketFreshnessMs } from "../../config/market-snapshot.mjs";
+import { ApiError, discardBody, sameOriginError, enforcePublicReadRateLimit, readBoundedBytes, readJsonBody } from "./http.mjs";
+import { normalizeQuery } from "./plate-input.mjs";
 
 const COOKIE = "__Host-platehk-contact";
 const PRICE = 9900;
+export const CONTACT_UNLOCK_PRICE_HKD = PRICE / 100;
 const STRIPE_API_VERSION = "2026-09-30.endive";
 const encoder = new TextEncoder();
 const STRIPE_INTEGRATION_IDENTIFIER = "platehk-contact-unlock-lrqmxwpt";
@@ -68,24 +72,21 @@ async function decryptContact(env, value, owner) {
   return JSON.parse(new TextDecoder().decode(plaintext));
 }
 
-export async function loadContactShard(request, env, shard) {
-  return getStaticJson(env, request.url, `./_market/28car/contacts/${shard}.json`, { cache: false });
-}
-
 export async function advertisedContact(request, env, plate, listingId, supplied = {}) {
   if (!/^[A-Z0-9]{1,16}$/.test(plate) || !/^n\d+$/.test(listingId)) return null;
-  const payload = "contacts" in supplied ? supplied.contacts : await loadContactShard(request, env, plate[0]);
-  if (!payload || payload.schema_version !== 1 || payload.source !== "28car" || payload.coverage?.complete !== true) return null;
+  const payload = "contacts" in supplied ? supplied.contacts : await readMarketContacts(env, request.url, plate[0]);
+  if (!isMarketSnapshot(payload) || payload.coverage?.complete !== true) return null;
   const item = payload.contacts?.[listingId];
-  const hours = Math.max(1, Math.min(168, Number(payload.fresh_for_hours || 72)));
   const observed = Date.parse(item?.observed_at || "");
+  const lifetime = marketFreshnessMs(payload);
+  const now = Date.now();
   if (!item || item.plate !== plate || !phonePattern.test(item.whatsapp_number)
-      || !Number.isFinite(observed) || observed > Date.now() + 600000
-      || observed < Date.now() - hours * 3600000) return null;
+      || !Number.isFinite(lifetime) || !Number.isFinite(observed) || observed > now + FUTURE_TOLERANCE_MS
+      || observed < now - lifetime) return null;
   // Both files must agree on the exact listing and observation; never unlock a stale/reassigned contact.
-  const market = supplied.market || await getStaticJson(env, request.url, `./_market/28car/${plate[0]}.json`, { cache: false });
+  const market = supplied.market || await readMarketOffers(env, request.url, plate[0]);
   const offer = market?.signals?.[plate]?.find((candidate) => candidate.listing_id === listingId);
-  if (market?.schema_version !== 1 || market.source !== "28car" || market.coverage?.complete !== true
+  if (!isMarketSnapshot(market) || market.coverage?.complete !== true
       || market.scraped_at !== payload.scraped_at || !offer || offer.last_seen_at !== item.observed_at) return null;
   if (!/^https:\/\/m\.28car\.com\/num_dsp\.php\?/.test(offer.source_url || "")) return null;
   return {
@@ -98,11 +99,15 @@ export async function advertisedContact(request, env, plate, listingId, supplied
 async function stripeRequest(env, path, body, idempotencyKey) {
   const response = await fetch(`https://api.stripe.com/v1/${path}`, {
     method: body ? "POST" : "GET",
+    redirect: "manual",
     headers: { authorization: `Bearer ${env.STRIPE_SECRET_KEY}`, "stripe-version": STRIPE_API_VERSION, ...(idempotencyKey ? { "idempotency-key": idempotencyKey } : {}), ...(body ? { "content-type": "application/x-www-form-urlencoded" } : {}) },
     body,
     signal: AbortSignal.timeout(15000),
   });
-  if (!response.ok) throw new Error("payment_provider_unavailable");
+  if (!response.ok) {
+    await discardBody(response);
+    throw new Error("payment_provider_unavailable");
+  }
   return response.json();
 }
 
@@ -133,23 +138,6 @@ async function fulfillPurchase(env, session) {
   return contact;
 }
 
-async function boundedBody(request, limit) {
-  const reader = request.body?.getReader();
-  const chunks = [];
-  let size = 0;
-  if (reader) while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > limit) { await reader.cancel(); return null; }
-    chunks.push(value);
-  }
-  const bytes = new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
-  return bytes;
-}
-
 async function validStripeSignature(bytes, header, secret) {
   const parts = String(header || "").split(",").map(part => part.trim().split("="));
   const times = parts.filter(([key]) => key === "t").map(([,value]) => value);
@@ -171,8 +159,13 @@ async function validStripeSignature(bytes, header, secret) {
 export async function handleContactWebhook(request, env) {
   if (request.method !== "POST") return reply({ error:"method_not_allowed" },405);
   if (!contactRuntimeReady(env) || !/^whsec_[A-Za-z0-9]+$/.test(env.STRIPE_WEBHOOK_SECRET || "")) return reply({ error:"webhook_unavailable" },503);
-  const bytes = await boundedBody(request,65536);
-  if (!bytes) return reply({ error:"request_too_large" },413);
+  let bytes;
+  try {
+    bytes = await readBoundedBytes(request, 65_536);
+  } catch (error) {
+    if (error instanceof ApiError && error.code === "payload_too_large") return reply({ error: "request_too_large" }, 413);
+    throw error;
+  }
   if (!await validStripeSignature(bytes,request.headers.get("stripe-signature"),env.STRIPE_WEBHOOK_SECRET)) return reply({ error:"invalid_signature" },400);
   let event;
   try { event = JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes)); } catch { return reply({ error:"invalid_event" },400); }
@@ -202,26 +195,16 @@ export async function handleContactUnlock(request, env) {
   if (!(route === "reveal" ? contactRuntimeReady(env) : contactUnlockEnabled(env))) return reply({ error: "contact_unlock_unavailable" }, 503);
   try {
     enforcePublicReadRateLimit(request, `contact-${route}`, route === "checkout" ? 5 : 30, route === "checkout" ? 30 : 300);
-    let body = {};
-    if (request.method === "POST") {
-      if (!request.headers.get("content-type")?.startsWith("application/json")) return reply({ error: "json_required" }, 415);
-      const reader = request.body?.getReader();
-      const chunks = [];
-      let size = 0;
-      if (reader) {
-        while (true) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          size += value.byteLength;
-          if (size > 2048) { await reader.cancel(); return reply({ error: "request_too_large" }, 413); }
-          chunks.push(value);
-        }
+    if (!request.headers.get("content-type")?.startsWith("application/json")) return reply({ error: "json_required" }, 415);
+    let body;
+    try {
+      body = await readJsonBody(request, 2_048);
+    } catch (error) {
+      if (error instanceof ApiError) {
+        if (error.code === "payload_too_large") return reply({ error: "request_too_large" }, 413);
+        if (error.code === "invalid_json" || error.code === "empty_body") return reply({ error: "invalid_json" }, 400);
       }
-      const bytes = new Uint8Array(size);
-      let offset = 0;
-      for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
-      try { body = JSON.parse(new TextDecoder().decode(bytes)); } catch { return reply({ error: "invalid_json" }, 400); }
-      if (!body || Array.isArray(body) || typeof body !== "object") return reply({ error: "invalid_json" }, 400);
+      throw error;
     }
     if (route === "reveal") {
       const buyer = buyerCookie(request);

@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import importlib.util
+import json
+import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -93,8 +96,8 @@ class UpdateTelegramReportTests(unittest.TestCase):
             delta,
             generated_changed=True,
             committed=True,
-            deploy_enabled=True,
-            drift_before=True,
+            deployment="deployed",
+            verification="publication",
             mode="incremental",
             commit_sha="abcdef1234567890",
         )
@@ -118,8 +121,8 @@ class UpdateTelegramReportTests(unittest.TestCase):
             delta,
             generated_changed=False,
             committed=False,
-            deploy_enabled=True,
-            drift_before=False,
+            deployment="skipped",
+            verification="publication",
             mode="incremental",
             commit_sha="",
         )
@@ -130,21 +133,59 @@ class UpdateTelegramReportTests(unittest.TestCase):
         self.assertIn("Production: current", report)
         self.assertIn("Commit: none", report)
 
-    def test_generated_changes_with_deploy_disabled_report_stale_production(self) -> None:
+    def test_generated_changes_with_deploy_disabled_leave_verification_pending(self) -> None:
         before = _snapshot(all_rows=100, all_issues=6, eauction_rows=0, eauction_issues=1)
         after = _snapshot(all_rows=101, all_issues=6, eauction_rows=1, eauction_issues=1)
         report = self.module.format_report(
             self.module.build_delta(before, after),
             generated_changed=True,
             committed=True,
-            deploy_enabled=False,
-            drift_before=True,
+            deployment="disabled",
+            verification="pending",
             mode="incremental",
             commit_sha="abcdef1234567890",
         )
 
         self.assertIn("Cloudflare: disabled", report)
-        self.assertIn("Production: not deployed", report)
+        self.assertIn("Production: verification pending", report)
+
+    def test_market_deploy_is_reported_without_generated_repository_changes(self) -> None:
+        report = self.module.format_report(
+            {}, generated_changed=False, committed=False, deployment="deployed",
+            verification="publication", mode="market", commit_sha="",
+        )
+        self.assertIn("Generated changes: no", report)
+        self.assertIn("Cloudflare: deployed", report)
+        self.assertIn("Production: current", report)
+
+    def test_replay_uses_commit_tree_and_distinguishes_checking_the_current_checkout(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            def git(*args):
+                return subprocess.check_output(["git", "-C", str(root), *args], text=True).strip()
+
+            git("init", "-q")
+            index = root / "api/v1/index.json"
+            for relative in ("api/v1/index.json", "api/v1/all/issues.manifest.json", "data/events.json"):
+                path = root / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("{}", encoding="utf-8")
+            index.write_text(json.dumps({"datasets": {"all": {"total_rows": 10}}}), encoding="utf-8")
+            git("add", ".")
+            git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", "commit", "-qm", "report fixture")
+            revision = git("rev-parse", "HEAD")
+            index.write_text(json.dumps({"datasets": {"all": {"total_rows": 99}}}), encoding="utf-8")
+            replay = self.module.capture_snapshot(root, revision=revision)
+            self.assertEqual(replay["datasets"]["all"]["total_rows"], 10)
+            self.assertEqual(self.module.capture_snapshot(root)["datasets"]["all"]["total_rows"], 99)
+
+        report = self.module.format_report(
+            {}, generated_changed=True, committed=True, deployment="replay",
+            verification="checkout", mode="replay-latest", commit_sha=revision,
+        )
+        self.assertIn("Cloudflare: historical replay", report)
+        self.assertIn("Production: current checkout files verified", report)
+        self.assertIn(f"Commit: {revision[:7]}", report)
 
 
 if __name__ == "__main__":

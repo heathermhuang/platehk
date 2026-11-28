@@ -52,14 +52,16 @@
     return icon;
   };
 
-  fetch(new URL(`../api/market_signal?plate=${encodeURIComponent(plate)}`, location.href), { cache: "no-store" })
-    .then((response) => {
+  Promise.all([
+    fetch(new URL(`../api/market_signal?plate=${encodeURIComponent(plate)}`, location.href), { cache: "no-store" }),
+    import("./market-freshness.mjs"),
+  ])
+    .then(async ([response, { freshMarketSignalDeadline, watchMarketExpiry }]) => {
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return response.json();
-    })
-    .then((signal) => {
+      const signal = await response.json();
+      const deadline = freshMarketSignalDeadline(signal);
       const sourceUrl = validSourceUrl(signal?.source_url);
-      if (!signal?.availability_detected || signal.plate !== plate || !sourceUrl) return;
+      if (deadline === null || signal.plate !== plate || !sourceUrl) return;
       const prices = Array.isArray(signal.asking_prices_hkd)
         ? signal.asking_prices_hkd.filter((value) => Number.isSafeInteger(value) && value > 0).sort((a, b) => a - b)
         : [];
@@ -107,8 +109,20 @@
       }
 
 
+      function expire() {
+        card.hidden = true;
+        card.replaceChildren();
+      }
+      function dismissIfExpired(event) {
+        if (freshMarketSignalDeadline(signal) !== null) return;
+        event.preventDefault();
+        expire();
+      }
       card.replaceChildren(copy, actions);
       card.hidden = false;
+      card.addEventListener("click", dismissIfExpired);
+      document.addEventListener("visibilitychange", dismissIfExpired);
+      watchMarketExpiry(deadline, expire);
     })
     .catch(() => {});
 })();

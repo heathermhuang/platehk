@@ -17,11 +17,13 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 import build_auction_result_pages as pages
 import build_popular_plate_pages as popular
 import verify_auction_result_sources as sources
+from verified_auction_rounds import load_verified_rounds
 
 
 class AuctionResultPageTests(unittest.TestCase):
     def setUp(self):
-        self.rounds = {r['id']: r for r in pages.load_rounds()}
+        self.sorted_rounds = load_verified_rounds()
+        self.rounds = {r['id']: r for r in self.sorted_rounds}
 
     def test_source_counts_and_known_dispositions(self):
         expected = {
@@ -62,13 +64,13 @@ class AuctionResultPageTests(unittest.TestCase):
             with tempfile.TemporaryDirectory() as folder:
                 config = Path(folder) / 'rounds.json'
                 config.write_text(json.dumps(data))
-                with patch.object(pages, 'CONFIG', config), self.assertRaises(ValueError):
-                    pages.load_rounds()
+                with self.assertRaises(ValueError):
+                    load_verified_rounds(config)
 
     def test_complete_original_html_and_language_metadata(self):
         for r in self.rounds.values():
             for lang in ('zh', 'en'):
-                doc = BeautifulSoup(pages.render_round(r, lang), 'html.parser')
+                doc = BeautifulSoup(pages.render_round(r, lang, self.sorted_rounds), 'html.parser')
                 self.assertEqual(doc.html['lang'], 'en' if lang == 'en' else 'zh-HK')
                 canonical = pages.SITE + pages.public_path(r, lang)
                 self.assertEqual(doc.select_one('link[rel="canonical"]')['href'], canonical)
@@ -91,11 +93,11 @@ class AuctionResultPageTests(unittest.TestCase):
                     self.assertEqual(doc.select_one(a['href'])['data-status'], 'sold')
 
     def test_online_range_and_subtotals_are_explicit(self):
-        doc = BeautifulSoup(pages.render_round(self.rounds['tvrm_eauction-2026-09-17'], 'en'), 'html.parser')
+        doc = BeautifulSoup(pages.render_round(self.rounds['tvrm_eauction-2026-09-17'], 'en', self.sorted_rounds), 'html.parser')
         self.assertIn('17 September 2026 to 21 September 2026', doc.h1.get_text())
         self.assertIn('not an individual mark’s sale or payment date', doc.get_text())
         self.assertIn('Auction-sale subtotal HK$1,646,000 + special fees HK$4,000 = official published proceeds HK$1,650,000', doc.get_text())
-        pvrm = pages.render_round(self.rounds['pvrm-2026-09-12'], 'en')
+        pvrm = pages.render_round(self.rounds['pvrm-2026-09-12'], 'en', self.sorted_rounds)
         self.assertIn('HK$1,251,000 + special fees HK$115,000', pvrm)
 
     def test_build_is_bounded_and_reproducible(self):
@@ -107,12 +109,12 @@ class AuctionResultPageTests(unittest.TestCase):
             pages.build(root)
             self.assertEqual(before, {p.relative_to(root): p.read_bytes() for p in root.rglob('*.html')})
             for lang in ('zh', 'en'):
-                doc = BeautifulSoup(pages.render_index(lang), 'html.parser')
+                doc = BeautifulSoup(pages.render_index(lang, self.sorted_rounds), 'html.parser')
                 self.assertEqual(len(doc.select('article h2 a')), 9)
 
     def test_sitemap_preserves_canonical_pages_and_verified_rounds(self):
         manifest = json.loads((ROOT / 'data/popular_plates_manifest.json').read_text())
-        tree = ET.fromstring(popular.render_sitemap(manifest))
+        tree = ET.fromstring(popular.render_sitemap(manifest, pages.sitemap_entries(self.sorted_rounds)))
         namespace = {'s': 'http://www.sitemaps.org/schemas/sitemap/0.9'}
         urls = [node.text for node in tree.findall('s:url/s:loc', namespace)]
         self.assertEqual(len(urls), 841)
@@ -124,17 +126,35 @@ class AuctionResultPageTests(unittest.TestCase):
         for item in manifest:
             self.assertIn(pages.SITE + item['href'], urls)
 
+    def test_sitemap_uses_the_rounds_written_by_the_archive(self):
+        namespace = {'s': 'http://www.sitemaps.org/schemas/sitemap/0.9'}
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder)
+            with patch.object(pages, 'load_verified_rounds', side_effect=[
+                self.sorted_rounds[:-1], self.sorted_rounds,
+            ]) as read:
+                entries = pages.build(target)
+                tree = ET.fromstring(popular.render_sitemap([], entries))
+            read.assert_called_once_with()
+            actual = {
+                node.text.removeprefix(pages.SITE)
+                for node in tree.findall('s:url/s:loc', namespace)
+                if node.text.startswith(pages.SITE + '/auction-results/')
+            }
+            self.assertEqual(actual, {f'/{path.relative_to(target)}' for path in target.rglob('*.html')})
+            self.assertNotIn(pages.public_path(self.sorted_rounds[-1]), actual)
+
     def test_feed_has_stable_complete_entries_and_language_correct_links(self):
         for lang in ('zh', 'en'):
-            rendered = pages.render_feed(lang)
-            self.assertEqual(rendered, pages.render_feed(lang))
+            rendered = pages.render_feed(lang, self.sorted_rounds)
+            self.assertEqual(rendered, pages.render_feed(lang, self.sorted_rounds))
             tree = ET.fromstring(rendered)
             ns = {'a': pages.ATOM}
             entries = tree.findall('a:entry', ns)
             self.assertEqual(len(entries), 9)
             identities = [entry.findtext('a:id', namespaces=ns) for entry in entries]
             self.assertEqual(len(set(identities)), 9)
-            for entry, r in zip(entries, pages.load_rounds()):
+            for entry, r in zip(entries, self.sorted_rounds):
                 self.assertEqual(entry.findtext('a:id', namespaces=ns), pages.SITE + pages.public_path(r, lang))
                 self.assertEqual(entry.findtext('a:updated', namespaces=ns), r['verified_on'] + 'T00:00:00Z')
                 self.assertEqual(entry.find("a:link[@rel='related']", ns).get('href'), r['source_url'])
@@ -146,7 +166,7 @@ class AuctionResultPageTests(unittest.TestCase):
     def test_older_online_rounds_use_their_own_source_date_ranges(self):
         for key in ('tvrm_eauction-2026-09-03', 'tvrm_eauction-2026-08-20'):
             r = self.rounds[key]
-            content = pages.render_round(r, 'en')
+            content = pages.render_round(r, 'en', self.sorted_rounds)
             self.assertIn('This round covers ' + pages.date_label(r, 'en'), content)
             self.assertNotIn('This round covers 17–21 September', content)
 
@@ -156,13 +176,15 @@ class AuctionResultPageTests(unittest.TestCase):
             homepage = target / 'index.html'
             original = (ROOT / 'index.html').read_text(encoding='utf-8')
             homepage.write_text(original, encoding='utf-8')
-            pages.build(target)
+            with patch.object(pages, 'load_verified_rounds', wraps=load_verified_rounds) as load:
+                pages.build(target)
+                load.assert_called_once_with()
             self.assertEqual(homepage.read_text(encoding='utf-8'), original)
             for lang in ('zh', 'en'):
                 doc = BeautifulSoup((target / pages.public_path(lang=lang).lstrip('/')).read_text(encoding='utf-8'), 'html.parser')
                 cards = doc.select('.auction-rounds article')
                 self.assertEqual(len(cards), 9)
-                for card, r in zip(cards, pages.load_rounds()):
+                for card, r in zip(cards, self.sorted_rounds):
                     self.assertEqual(card.select_one('h2 a')['href'], pages.public_path(r, lang))
                     self.assertIn(pages.money(r['official_proceeds_hkd']), card.get_text(' ', strip=True))
                     self.assertIsNotNone(card.select_one(f'a[href="{r["source_url"]}"]'))

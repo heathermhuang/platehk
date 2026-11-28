@@ -26,6 +26,7 @@ test('a plate without an exact sale can show qualified historical comparisons', 
   expect(response.ok()).toBe(true);
   const cohort = await response.json();
   expect(cohort.cohort).toBe('traditional_pattern_same_number_prefix_tier');
+  expect(cohort.cohort_revision).toMatch(/^[0-9a-f]{64}$/);
   expect(cohort.total_history).toBe(0);
   expect(cohort.sample_size).toBeGreaterThanOrEqual(5);
   expect(cohort.statistics.median).toBeGreaterThan(0);
@@ -41,9 +42,81 @@ test('a plate without an exact sale can show qualified historical comparisons', 
   await expect(page.locator('#plateComparables article.decision-result').first()).toContainText('168');
   await expect(page.locator('#plateComparables article.decision-result').first().getByRole('link', { name: 'Check source' })).toHaveAttribute('href', /https:\/\/www\.td\.gov\.hk\//);
   if (cohort.sample_size > cohort.rows.length) {
+    const nextPage = await request.get('/api/comparables?q=AH168&page=2&page_size=8');
+    expect(nextPage.ok()).toBe(true);
+    expect((await nextPage.json()).cohort_revision).toBe(cohort.cohort_revision);
     await page.getByRole('button', { name: /Show more comparable sales/ }).click();
     await expect(page.locator('#plateComparables article.decision-result')).toHaveCount(Math.min(16, cohort.sample_size));
   }
+});
+
+test('comparison pagination rejects changed metadata and overlapping plates', async ({ page }) => {
+  const samples = ['AB','AC','AD','AE','AF','AG','AZ','AX','AY','AU'].map(prefix => ({
+    single_line: prefix + '168', dataset_key: 'tvrm_physical', auction_date: '2026-10-03',
+    amount_hkd: 50000, result_status: 'sold', pdf_url: 'https://www.td.gov.hk/results.pdf',
+  }));
+  const cohort = {
+    query: 'AH168', cohort: 'traditional_pattern_same_number_prefix_tier', sample_size: 10,
+    window: 'recent_three_years', date_from: '2026-10-03', date_to: '2026-10-03',
+    statistics: { p25: 50000, median: 50000, p75: 50000 }, page_size: 8,
+  };
+  const secondPage = [
+    { ...cohort, sample_size: 11, rows: samples.slice(8) },
+    { ...cohort, rows: [samples[0], samples[9]] },
+    { ...cohort, rows: samples.slice(8) },
+  ];
+  await page.route('**/api/comparables?*', route => {
+    const next = new URL(route.request().url()).searchParams.get('page') === '2';
+    return route.fulfill({ json: next
+      ? { ...secondPage.shift(), page: 2 }
+      : { ...cohort, page: 1, rows: samples.slice(0, 8) } });
+  });
+  await page.goto('/plate.html?q=AH168&lang=en');
+  const panel = page.locator('#plateComparables');
+  const rows = panel.locator('article');
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await panel.getByRole('button', { name: /Show more comparable sales/ }).click();
+    const reload = panel.getByRole('button', { name: /Reload comparison/ });
+    await expect(reload).toBeVisible();
+    await expect(rows).toHaveCount(8);
+    await reload.click();
+  }
+  await panel.getByRole('button', { name: /Show more comparable sales/ }).click();
+  await expect(rows).toHaveCount(10);
+  expect(secondPage).toHaveLength(0);
+});
+
+test('comparison pagination rejects a changed or missing revision with identical summaries', async ({ page }) => {
+  const rows = ['AB','AC','AD','AE','AF','AG','AZ','AX','AY'].map(prefix => ({
+    single_line: prefix + '168', dataset_key: 'tvrm_physical', auction_date: '2026-10-03',
+    amount_hkd: 50000, result_status: 'sold', pdf_url: 'https://www.td.gov.hk/results.pdf',
+  }));
+  const cohort = {
+    query: 'AH168', cohort: 'traditional_pattern_same_number_prefix_tier', sample_size: rows.length,
+    window: 'recent_three_years', date_from: '2026-10-03', date_to: '2026-10-03',
+    statistics: { p25: 50000, median: 50000, p75: 50000 }, page_size: 8,
+  };
+  const revision = 'a'.repeat(64);
+  const pageTwoRevisions = ['b'.repeat(64), undefined, revision];
+  await page.route('**/api/comparables?*', route => {
+    const next = new URL(route.request().url()).searchParams.get('page') === '2';
+    return route.fulfill({ json: next
+      ? { ...cohort, page: 2, rows: rows.slice(8), cohort_revision: pageTwoRevisions.shift() }
+      : { ...cohort, page: 1, rows: rows.slice(0, 8), cohort_revision: revision } });
+  });
+  await page.goto('/plate.html?q=AH168&lang=en');
+  const panel = page.locator('#plateComparables');
+  const cards = panel.locator('article');
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await panel.getByRole('button', { name: /Show more comparable sales/ }).click();
+    const reload = panel.getByRole('button', { name: /Reload comparison/ });
+    await expect(reload).toBeVisible();
+    await expect(cards).toHaveCount(8);
+    await reload.click();
+  }
+  await panel.getByRole('button', { name: /Show more comparable sales/ }).click();
+  await expect(cards).toHaveCount(rows.length);
+  expect(pageTwoRevisions).toHaveLength(0);
 });
 
 test('main lookup normalizes full-width input and separates invalid, empty and failed searches', async ({ page }) => {
@@ -66,6 +139,36 @@ test('main lookup normalizes full-width input and separates invalid, empty and f
   await expect(page.getByRole('button',{name:'Retry search'})).toBeVisible();
 });
 
+test('decision history retries a stalled body and rejects an inconsistent result page', async ({ page }) => {
+  await page.clock.install();
+  await page.addInitScript(() => {
+    const fetch = window.fetch.bind(window);
+    let attempts = 0;
+    window.fetch = (url, init) => {
+      if (new URL(url, location.href).pathname !== '/api/search') return fetch(url, init);
+      if (++attempts === 1) {
+        window.historyFixtureSignal = init?.signal;
+        return Promise.resolve({ ok: true, json: () => new Promise(() => {}) });
+      }
+      if (attempts === 2) {
+        return Promise.resolve(Response.json({ total: 0, rows: [{ single_line: 'AA88' }] }));
+      }
+      return fetch(url, init);
+    };
+  });
+  await page.goto('/plate.html?q=AA88&lang=en');
+  const history = page.locator('#plateHistory');
+  await expect(history).toContainText('Loading history');
+  await page.clock.fastForward(15001);
+  await expect(history.getByRole('button', { name: 'Retry', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.historyFixtureSignal?.aborted)).toBe(true);
+  await history.getByRole('button', { name: 'Retry', exact: true }).click();
+  await expect(history.getByRole('button', { name: 'Retry', exact: true })).toBeVisible();
+  await expect(history.locator('article')).toHaveCount(0);
+  await history.getByRole('button', { name: 'Retry', exact: true }).click();
+  await expect(history.locator('h2')).toContainText('AA88');
+});
+
 test('budget discovery shows only qualifying complete-set results and fits the viewport', async ({ page }) => {
   await page.goto('/discover.html?q=88&prefix=AA&max_amount=20000&lang=en');
   await expect(page.locator('#decisionResults h2')).toContainText('historical records');
@@ -77,6 +180,52 @@ test('budget discovery shows only qualifying complete-set results and fits the v
     expect(price).toBeLessThanOrEqual(20000);
   }
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});
+
+test('discovery pagination and retry use the submitted filters while the form is edited', async ({ page }) => {
+  const requests = [];
+  let firstPageTwo = true;
+  await page.route('**/api/search?*', route => {
+    const params = new URL(route.request().url()).searchParams;
+    const query = params.get('q');
+    const pageNumber = params.get('page');
+    requests.push([query, params.get('max_amount'), pageNumber]);
+    if (pageNumber === '2' && firstPageTwo) {
+      firstPageTwo = false;
+      return route.fulfill({ status: 503 });
+    }
+    return route.fulfill({ json: { total: 50, rows: [{
+      single_line: 'AA' + query, amount_hkd: 5000, result_status: 'sold', dataset_key: 'tvrm_physical',
+    }] } });
+  });
+  await page.goto('/discover.html?q=88&max_amount=50000&lang=en');
+  const results = page.locator('#decisionResults');
+  const fragment = page.locator('#decisionQuery');
+  const budget = page.locator('[name=max_amount]');
+  await expect(results.locator('h2')).toContainText('page 1');
+  await fragment.fill('22');
+  await budget.fill('10000');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  const retry = results.getByRole('button', { name: 'Retry', exact: true });
+  await expect(retry).toBeVisible();
+  expect(requests.at(-1)).toEqual(['88', '50000', '2']);
+  await fragment.fill('33');
+  await budget.fill('20000');
+  await retry.click();
+  await expect(results.locator('h2')).toContainText('page 2');
+  await expect(results.getByRole('link', { name: 'AA88' })).toBeVisible();
+  await page.getByRole('button', { name: 'Previous', exact: true }).click();
+  await expect(results.locator('h2')).toContainText('page 1');
+  expect(new URL(page.url()).searchParams.get('q')).toBe('88');
+  await expect(fragment).toHaveValue('33');
+  await expect(budget).toHaveValue('20000');
+  await page.getByRole('button', { name: 'Apply filters' }).click();
+  await expect(results.getByRole('link', { name: 'AA33' })).toBeVisible();
+  expect(new URL(page.url()).searchParams.get('q')).toBe('33');
+  expect(requests).toEqual([
+    ['88', '50000', '1'], ['88', '50000', '2'], ['88', '50000', '2'],
+    ['88', '50000', '1'], ['33', '20000', '1'],
+  ]);
 });
 
 test('shortlist survives navigation and compares two exact histories', async ({ page }) => {
@@ -94,6 +243,34 @@ test('shortlist survives navigation and compares two exact histories', async ({ 
   await expect(page.locator('#shortlistComparison')).toContainText('HK$1,150,000');
   await expect(page.locator('#shortlistComparison')).toContainText('HK$115,000');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});
+
+test('clearing a shortlist in another tab cancels its pending comparison', async ({ page, context }) => {
+  await page.addInitScript(() => {
+    if (location.pathname !== '/shortlist.html') return;
+    localStorage.setItem('platehk.shortlist.v1', JSON.stringify(['AA88']));
+    const fetch = window.fetch.bind(window);
+    window.fetch = (url, init) => {
+      if (new URL(url, location.href).pathname !== '/api/search') return fetch(url, init);
+      window.shortlistFixtureSignal = init?.signal;
+      return new Promise(() => {});
+    };
+  });
+  await page.goto('/shortlist.html?lang=en');
+  await page.getByRole('checkbox', { name: 'Compare AA88', exact: true }).check();
+  await page.getByRole('button', { name: /Compare selected/ }).click();
+  const comparison = page.locator('#shortlistComparison');
+  await expect(comparison).toContainText('Loading comparison');
+  const other = await context.newPage();
+  try {
+    await other.goto('/prices.html?lang=en');
+    await other.evaluate(() => localStorage.clear());
+    await expect(page.locator('#shortlistItems')).toContainText('No saved plates yet');
+    await expect(comparison).toBeEmpty();
+    expect(await page.evaluate(() => window.shortlistFixtureSignal?.aborted)).toBe(true);
+  } finally {
+    await other.close();
+  }
 });
 
 test('the calendar distinguishes upcoming and open rounds and downloads the right alarm', async ({ page, request }) => {
@@ -119,5 +296,47 @@ test('the calendar distinguishes upcoming and open rounds and downloads the righ
     expect(contents).toContain(trigger);
     expect(contents).toContain('@plate.hk');
     await expect(page.locator('#calendarStatus')).toContainText('does not update automatically');
+  }
+});
+
+test('calendar download releases the retry button after a stalled event body', async ({ page, request }) => {
+  const { events } = await (await request.get('/data/events.json')).json();
+  const round = events.find(event => event.type === 'tvrm_eauction');
+  await page.clock.install({ time: new Date(Date.parse(round.start_at) - 2 * 86400000) });
+  await page.addInitScript(() => {
+    const original = window.fetch.bind(window);
+    window.fetch = (url, init) => {
+      if (new URL(url, location.href).pathname !== '/data/events.json') return original(url, init);
+      window.calendarFixtureSignal = init?.signal;
+      return Promise.resolve({ ok: true, json: () => new Promise(() => {}) });
+    };
+  });
+  await page.goto('/auctions.html?lang=en');
+  const button = page.locator(`[data-calendar="${round.id}"]`);
+  await button.click();
+  await expect(button).toBeDisabled();
+  await page.clock.fastForward(15001);
+  await expect(button).toBeEnabled();
+  await expect(page.locator('#calendarStatus')).toContainText('failed to load');
+  expect(await page.evaluate(() => window.calendarFixtureSignal?.aborted)).toBe(true);
+});
+
+test('calendar download detects a changed schedule with the same event identifier', async ({ page, request }) => {
+  const { events } = await (await request.get('/data/events.json')).json();
+  const round = events.find(event => event.type === 'tvrm_eauction');
+  await page.clock.setFixedTime(Date.parse(round.start_at) - 2 * 86400000);
+  const changed = { ...round, end_at: new Date(Date.parse(round.end_at) + 3600000).toISOString() };
+  let served = [changed];
+  await page.route('**/data/events.json', route => route.fulfill({ json: { events: served } }));
+  let downloads = 0;
+  page.on('download', () => { downloads += 1; });
+  for (const events of [[changed], [round, changed]]) {
+    served = events;
+    await page.goto('/auctions.html?lang=en');
+    const button = page.locator(`[data-calendar="${round.id}"]`);
+    await button.click();
+    await expect(page.locator('#calendarStatus')).toContainText('schedule may have changed');
+    await expect(button).toBeEnabled();
+    expect(downloads).toBe(0);
   }
 });

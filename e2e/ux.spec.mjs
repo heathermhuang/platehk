@@ -32,6 +32,7 @@ test('partial matching is the default, exact matching is explicit and sale signa
 test('zero-selection comparison is disabled and removal can be undone',async({page})=>{
   await page.goto('/shortlist.html?lang=en');await expect(page.locator('#compareSelected')).toBeDisabled();
   await page.goto('/plate.html?q=AA88&lang=en');await page.locator('#plateHistory button[data-save-plate]').first().click();
+  await expect(page.locator('#decisionNotice')).toContainText('Shortlist updated in this browser only.');
   await page.goto('/shortlist.html?lang=en');await page.getByRole('checkbox',{name:'Compare AA88',exact:true}).check();await expect(page.locator('#compareSelected')).toBeEnabled();
   await page.locator('#shortlistItems button[data-save-plate]').press('Enter');
   await expect(page.locator('#compareSelected')).toBeDisabled();

@@ -1,0 +1,17 @@
+{
+  "source": "28car",
+  "schema_version": 1,
+  "offer_fields": [
+    "listing_id",
+    "source_url",
+    "price_type",
+    "asking_price_hkd",
+    "first_seen_at",
+    "last_seen_at"
+  ],
+  "contact_fields": ["observed_at", "plate", "whatsapp_number"],
+  "default_fresh_hours": 72,
+  "minimum_fresh_hours": 1,
+  "maximum_fresh_hours": 168,
+  "future_tolerance_seconds": 600
+}

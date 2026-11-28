@@ -63,3 +63,24 @@ test('archive language links retain the result bookmark with matching touch targ
   await page.getByRole('link',{name:'繁體中文',exact:true}).click();
   await expect(page).toHaveURL(/\/auction-results\/tvrm_physical-2026-09-12\.html#mark-1314$/);
 });
+
+test('topbar navigation keeps its links and current page when language changes in place', async ({page}) => {
+  for (const [path, englishLabel, currentHref] of [
+    ['/', 'Primary navigation', '/?lang=en'],
+    ['/camera.html', 'Primary tools', '/camera.html?lang=en'],
+  ]) {
+    await page.goto(`${path}?lang=zh`);
+    const nav = page.locator('.topbar .ux-task-nav');
+    const current = nav.locator('[aria-current="page"]');
+    const initialLink = await current.elementHandle();
+    const more = nav.locator('.site-more');
+    await more.locator('summary').click();
+    await expect(more).toHaveAttribute('open');
+    await page.locator('#langEn').click();
+    await expect(nav).toHaveAccessibleName(englishLabel);
+    await expect(current).toHaveAttribute('href', currentHref);
+    await expect(nav.getByRole('link', {name: 'Verified results'})).toHaveAttribute('href', '/auction-results/en/index.html');
+    expect(await current.evaluate((link, previous) => link === previous, initialLink)).toBe(true);
+    await expect(more).not.toHaveAttribute('open');
+  }
+});

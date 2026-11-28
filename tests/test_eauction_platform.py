@@ -5,6 +5,7 @@ from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
 import build_tvrm_dataset as builder
 import refresh_sources
+import tvrm_eauction_pdf
 from trusted_sources import eauction_reference
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -22,23 +23,29 @@ class EauctionPlatformTests(unittest.TestCase):
                 base=root/folder;base.mkdir(parents=True,exist_ok=True)
                 (base/'auctions.json').write_text('[]');(base/'sources.tsv').write_text('')
             source=root/'.tmp/eauction-pdfs/78.pdf';source.parent.mkdir(parents=True);source.write_bytes(b'%PDF-fixture')
-            item={'url':URL,'date':'2026-11-05','kind':'eauction','sha256':hashlib.sha256(source.read_bytes()).hexdigest()}
-            self.assertEqual(refresh_sources.apply_updates({'updates':[item]},root),1)
-            self.assertEqual(builder.load_urls_file(root/'data/tvrm_eauction/urls.all.txt'),[URL])
-            destination=root/'data/tvrm_eauction/pdfs'/builder.local_pdf_name(item['date'],URL)
-            self.assertEqual(destination.read_bytes(),source.read_bytes())
-            item['sha256']='0'*64
-            with self.assertRaisesRegex(ValueError,'hash no longer matches'):
-                refresh_sources.apply_updates({'updates':[item]},root)
+            item={'url':URL,'date':'2026-11-05','kind':'eauction','sha256':hashlib.sha256(source.read_bytes()).hexdigest(),
+                  'content_sha256':'a'*64}
+            with patch.object(refresh_sources, 'content_digest', return_value=item['content_sha256']) as fingerprint:
+                self.assertEqual(refresh_sources.apply_updates({'updates':[item]},root),1)
+                self.assertEqual(builder.load_urls_file(root/'data/tvrm_eauction/urls.all.txt'),[URL])
+                destination=root/'data/tvrm_eauction/pdfs'/builder.local_pdf_name(item['date'],URL)
+                self.assertEqual(destination.read_bytes(),source.read_bytes())
+                item['sha256']='0'*64
+                with self.assertRaisesRegex(ValueError,'hash no longer matches'):
+                    refresh_sources.apply_updates({'updates':[item]},root)
+                fingerprint.assert_called_once_with(source.read_bytes())
     def test_platform_dates_and_proceeds_are_verified_before_publication(self):
-        source=builder.AuctionPdf('eauction','2026-11-05','',URL)
-        rows=[{'amount_hkd':1000}]
-        with patch.object(builder,'parse_eauction_pdf_rows',return_value=(rows,'2026年11月5日至2026年11月9日')),patch.object(builder,'extract_total_sale_proceeds',return_value=2000):
-            with self.assertRaisesRegex(ValueError,'reconcile'):
-                builder.parse_tvrm_document('eauction',Path('fixture.pdf'),source,None,None)
-        with patch.object(builder,'parse_eauction_pdf_rows',return_value=(rows,'2026年10月22日至2026年10月26日')),patch.object(builder,'extract_total_sale_proceeds',return_value=1000):
-            with self.assertRaisesRegex(ValueError,'dates differ'):
-                builder.parse_tvrm_document('eauction',Path('fixture.pdf'),source,None,None)
+        source = builder.AuctionPdf("eauction", "2026-11-05", "", URL)
+        cases = [
+            ("2026年11月5日至2026年11月9日", 2000, "reconcile"),
+            ("2026年10月22日至2026年10月26日", 1000, "dates differ"),
+        ]
+        for label, proceeds, expected_error in cases:
+            with self.subTest(label=label, proceeds=proceeds), \
+                    patch.object(tvrm_eauction_pdf, "read_eauction_pdf_text", return_value=f"{label}\nAB 123 1,000"), \
+                    patch.object(tvrm_eauction_pdf, "extract_total_sale_proceeds", return_value=proceeds):
+                with self.assertRaisesRegex(ValueError, expected_error):
+                    builder.parse_tvrm_document("eauction", Path("fixture.pdf"), source, None, None)
     def test_scheduled_collection_precedes_plan_and_remains_model_free(self):
         workflow=(ROOT/'.github/workflows/auto-update.yml').read_text()
         self.assertLess(workflow.index('node scripts/eauction_source.mjs observe'),workflow.index('node scripts/refresh_control.mjs plan'))
@@ -65,9 +72,39 @@ class EauctionCoverageAlertTests(unittest.TestCase):
             root=Path(directory);base=root/'data/tvrm_eauction';(base/'pdfs').mkdir(parents=True)
             raw=b'%PDF-original-byte-evidence';(base/'pdfs/result.pdf').write_bytes(raw)
             (base/'sources.tsv').write_text('result.pdf\t'+URL+'\n')
-            with patch.object(publish,'ROOT',root),patch.object(publish,'TARGET',root/'public'):
-                publish.copy_eauction_source_pdfs()
+            with patch.object(publish,'ROOT',root):
+                publish.copy_eauction_source_pdfs(root/'public')
             self.assertEqual((root/'public/auction-sources/eauction/78.pdf').read_bytes(),raw)
+
+    def test_public_archive_copy_uses_the_refreshed_pdf_when_aliases_share_a_round(self):
+        import build_cloudflare_public as publish
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for folder in ("data", "data/tvrm_physical", "data/tvrm_eauction"):
+                dataset = root / folder
+                (dataset / "pdfs").mkdir(parents=True)
+                (dataset / "auctions.json").write_text("[]")
+                (dataset / "sources.tsv").touch()
+            base = root / "data/tvrm_eauction"
+            preferred_name = "2026-11-05_current.pdf"
+            old_name = "1970-01-01_old.pdf"
+            (base / "pdfs" / preferred_name).write_bytes(b"%PDF-preferred")
+            (base / "pdfs" / old_name).write_bytes(b"%PDF-old-placeholder")
+            entries = f"{preferred_name}\t{URL}\n{old_name}\t{URL}\n"
+            (base / "sources.tsv").write_text(entries)
+            preferred = refresh_sources.pdf_inventory(root)[URL]["paths"][0]
+            self.assertEqual(preferred.name, preferred_name)
+            with patch.object(publish, "ROOT", root):
+                publish.copy_eauction_source_pdfs(root / "public")
+            self.assertEqual((root / "public/auction-sources/eauction/78.pdf").read_bytes(), preferred.read_bytes())
+
+            conflicting_url = URL.replace("2026-11-05", "2026-11-06")
+            (base / "sources.tsv").write_text(entries + f"{old_name}\t{conflicting_url}\n")
+            with patch.object(publish, "ROOT", root):
+                with self.assertRaisesRegex(ValueError, "Conflicting E-Auction references for round 78"):
+                    publish.copy_eauction_source_pdfs(root / "conflicting")
+            self.assertFalse((root / "conflicting/auction-sources/eauction/78.pdf").exists())
 
 
 class EauctionFullRecoveryTests(unittest.TestCase):
@@ -79,7 +116,11 @@ class EauctionFullRecoveryTests(unittest.TestCase):
             base=Path(directory);(base/'pdfs').mkdir()
             shutil.copyfile(original,base/'pdfs'/original.name)
             (base/'sources.tsv').write_text(original.name+'\t'+URL+'\n')
-            self.assertEqual(full.build_dataset(base,'eauction'),0)
+            with patch.object(full, "read_eauction_pdf_text", wraps=full.read_eauction_pdf_text) as read_pdf, \
+                    patch.object(tvrm_eauction_pdf, "read_eauction_pdf_text") as duplicate_read:
+                self.assertEqual(full.build_dataset(base,'eauction'),0)
+            read_pdf.assert_called_once_with(base / "pdfs" / original.name)
+            duplicate_read.assert_not_called()
             rows=json.loads((base/'results.slim.json').read_text())
             self.assertEqual(len(rows),220)
             self.assertEqual(sum(row['amount_hkd'] or 0 for row in rows),1566000)

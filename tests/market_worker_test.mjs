@@ -73,12 +73,6 @@ const env = {
   },
 };
 const ctx = { waitUntil() {}, passThroughOnException() {} };
-globalThis.caches = {
-  default: {
-    async match() { return undefined; },
-    async put() {},
-  },
-};
 
 const indexedSearchResponse = await worker.fetch(
   new Request("https://plate.hk/api/search?dataset=all&q=HUANG&page=1&page_size=20&sort=amount_desc", {
@@ -219,6 +213,43 @@ for (const hiddenPath of [
   assert.equal(hiddenResponse.status, 404);
 }
 
+{
+  const original = marketPayload;
+  const olderObservation = new Date(Date.parse(observedAt) - 60_000).toISOString();
+  const expiredObservation = new Date(Date.parse(observedAt) - 73 * 60 * 60 * 1000).toISOString();
+  const primary = original.signals.TEST8[0];
+  marketPayload = {
+    ...original,
+    signals: {
+      TEST8: [
+        primary,
+        { ...primary, listing_id: "n100011", asking_price_hkd: 98000, last_seen_at: olderObservation },
+        { ...primary, listing_id: "n100012", asking_price_hkd: 2000, last_seen_at: expiredObservation },
+      ],
+    },
+  };
+  const expiryOrigin = "https://aggregate-expiry.plate.hk";
+  const expectedExpiry = new Date(Date.parse(olderObservation) + 72 * 60 * 60 * 1000).toISOString();
+  for (const parameter of ["plate", "plates"]) {
+    const response = await worker.fetch(
+      new Request(`${expiryOrigin}/api/market_signal?${parameter}=TEST8`, {
+        headers: { referer: `${expiryOrigin}/`, "sec-fetch-site": "same-origin" },
+      }),
+      env,
+      ctx,
+    );
+    assert.equal(response.status, 200);
+    const payload = await response.json();
+    const projected = parameter === "plate" ? payload : payload.signals[0];
+    assert.equal(projected.listing_id, primary.listing_id);
+    assert.equal(projected.observed_at, observedAt);
+    assert.deepEqual(projected.asking_prices_hkd, [88000, 98000]);
+    assert.equal(projected.offer_count, 2);
+    assert.equal(projected.fresh_until, expectedExpiry);
+  }
+  marketPayload = original;
+}
+
 const freshMarketPayload = marketPayload;
 marketPayload = {
   ...marketPayload,
@@ -230,7 +261,7 @@ marketPayload = {
   },
 };
 const staleSignalResponse = await worker.fetch(
-  new Request("https://stale.plate.hk/api/market_signal?plate=TEST8", {
+  new Request("https://plate.hk/api/market_signal?plate=TEST8", {
     headers: { "cf-connecting-ip": "192.0.2.12" },
   }),
   env,
@@ -248,7 +279,7 @@ marketPayload = {
   },
 };
 const invalidSourceResponse = await worker.fetch(
-  new Request("https://invalid-source.plate.hk/api/market_signal?plate=TEST8", {
+  new Request("https://plate.hk/api/market_signal?plate=TEST8", {
     headers: { "cf-connecting-ip": "192.0.2.13" },
   }),
   env,

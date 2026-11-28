@@ -1,6 +1,8 @@
+import {boundedRead,boundedText,discardBody} from "./http.mjs";
 import {resultReference,HISTORY_URL} from './eauction.mjs';
 // The same bounded source observer is exercised by Node tests and the Cron Worker.
 const TD = 'https://www.td.gov.hk';
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 export const INDEXES = [
   `${TD}/tc/public_services/vehicle_registration_mark_n/ar/cy/index.html`,
   `${TD}/tc/public_services/vehicle_registration_mark_n/ar/pyar/index.html`,
@@ -61,35 +63,23 @@ export function dateFromUrl(url) {
   if (range) return `${range[4]}-${String(MONTHS.findIndex(m => m.toLowerCase() === range[2].toLowerCase()) + 1).padStart(2,'0')}-${range[1].padStart(2,'0')}`;
   return '';
 }
-async function discardBody(response) { await response.body?.cancel().catch(()=>{}); }
-export async function boundedRead(response, limit) {
-  if (Number(response.headers.get('content-length') || 0) > limit) {await discardBody(response);throw new Error('source_too_large');}
-  if (!response.body) return new Uint8Array();
-  const reader = response.body.getReader();
-  const chunks = []; let size = 0;
-  try {
-    for (;;) {
-      const part = await reader.read();
-      if (part.done) break;
-      size += part.value.byteLength;
-      if (size > limit) throw new Error('source_too_large');
-      chunks.push(part.value);
-    }
-  } finally { await reader.cancel().catch(() => {}); }
-  const bytes = new Uint8Array(size); let offset = 0;
-  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
-  return bytes;
-}
 export async function sourceFetch(url, fetcher = fetch, method = 'GET') {
   if (!officialUrl(url)) throw new Error('untrusted_source');
-  const response = await fetcher(url, {method, redirect:'manual', signal:AbortSignal.timeout(15000), headers:{'User-Agent':'PlateHKSourceMonitor/1.0'}});
-  if (response.status >= 300 && response.status < 400) {
+  const request = address => fetcher(address, {
+    method, redirect: 'manual', signal: AbortSignal.timeout(15000),
+    headers: {'User-Agent': 'PlateHKSourceMonitor/1.0'},
+  });
+  let response = await request(url);
+  if (REDIRECT_STATUSES.has(response.status)) {
     await discardBody(response);
-    const next = officialUrl(new URL(response.headers.get('location') || '', url).href);
+    const location = response.headers.get('location');
+    const next = location && URL.canParse(location, url) && officialUrl(new URL(location, url).href);
     if (!next) throw new Error('untrusted_source_redirect');
-    const redirected = await fetcher(next, {method, redirect:'error', signal:AbortSignal.timeout(15000), headers:{'User-Agent':'PlateHKSourceMonitor/1.0'}});
-    if (method==='HEAD') await discardBody(redirected);
-    return redirected;
+    response = await request(next);
+    if (REDIRECT_STATUSES.has(response.status)) {
+      await discardBody(response);
+      throw new Error('source_redirect_limit');
+    }
   }
   if (method==='HEAD') await discardBody(response);
   return response;
@@ -132,7 +122,7 @@ export async function observe(published = {}, {fetcher = fetch, now = new Date()
   for (const [i, url] of INDEXES.entries()) {
     const response = await sourceFetch(url, fetcher);
     if (!response.ok) {await discardBody(response);throw indexFailure(`index_http_${response.status}`,url);}
-    const html = new TextDecoder().decode(await boundedRead(response, 4 * 1024 * 1024));
+    const html = await boundedText(response, 4 * 1024 * 1024);
     if (!/<html\b/i.test(html)) throw indexFailure('index_not_html',url);
     const links = anchors(html);
     if (i < INDEXES.length-2) {

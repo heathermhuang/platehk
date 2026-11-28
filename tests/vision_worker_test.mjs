@@ -1,14 +1,17 @@
+import { plateWorkerModules } from "./fixtures/plate-worker.mjs";
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { handleApiRequest } from '../cloudflare-worker/src/api.mjs';
-import { readJsonBody, issueOAuthAccessToken } from '../cloudflare-worker/src/lib.mjs';
+import { readJsonBody } from '../cloudflare-worker/src/http.mjs';
+import { issueOAuthAccessToken } from '../cloudflare-worker/src/vision-auth.mjs';
 import worker from '../cloudflare-worker/src/index.mjs';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 
 let sequence = 0;
-async function client(run) {
+async function client(run, settings = {}) {
   const calls = [];
-  const env = { APP_SECURITY_TOKEN_SECRET: 'fixture-signing-secret-at-least-32-bytes', VISION_PROVIDER: 'workers_ai', AI: { async run(...args) { calls.push(args); return run(...args); } } };
+  const env = { APP_SECURITY_TOKEN_SECRET: 'fixture-signing-secret-at-least-32-bytes', VISION_PROVIDER: 'workers_ai', AI: { async run(...args) { calls.push(args); return run(...args); } }, ...settings };
   const headers = { origin: 'https://plate.test', 'user-agent': 'vision-regression', 'cf-connecting-ip': `192.0.2.${++sequence}` };
   const session = await handleApiRequest(new Request('https://plate.test/api/vision_session', { headers }), env, {});
   const { token } = await session.json();
@@ -27,6 +30,24 @@ test('native vision returns normalized plate with bounded image inference', asyn
   const [model, input, options] = c.calls[0]; assert.equal(model, data.model);
   assert.equal(input.messages[0].content[1].image_url.url, 'data:image/jpeg;base64,/9j/2Q==');
   assert.equal(input.max_completion_tokens, 384); assert.equal(input.stream, false); assert.equal(input.store, false); assert.ok(options.signal instanceof AbortSignal);
+});
+test('native vision converts fractional seconds to a valid integer timer', async (t) => {
+  const observed = [];
+  const realTimeout = AbortSignal.timeout;
+  t.mock.method(Date, 'now', () => 1786300000000);
+  t.mock.method(AbortSignal, 'timeout', milliseconds => {
+    observed.push(milliseconds);
+    return realTimeout(milliseconds);
+  });
+  const c = await client(() => result({ plate: 'AA88' }), {
+    OPENAI_TIMEOUT_SECONDS: '5.1255',
+    CLOUDFLARE_VISION_MODEL: 'fixture-native-override',
+    OPENAI_BASE_URL: 'unused-by-native',
+  });
+  const response = await c.post();
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).model, 'fixture-native-override');
+  assert.deepEqual(observed, [5125]);
 });
 test('native vision preserves Macau and Mainland exclusion', async () => {
   for (const [plate, plate_type] of [['MA-12-34', 'macau'], ['粤Z1234港', 'mainland_china']]) {
@@ -74,6 +95,7 @@ test('transient inference failure is bounded to two attempts and sanitized diagn
     assert.deepEqual(await response.json(), { error: 'vision_upstream_error' });
     assert.equal(c.calls.length, 2);
     assert.match(diagnostics.join('\n'), /3007/);
+    assert.match(diagnostics.join('\n'), /"provider":"workers_ai"/);
     assert.doesNotMatch(diagnostics.join('\n'), /private provider details|base64|fixture-signing-secret-at-least-32-bytes|fixture-token/);
   } finally { console.warn = originalWarn; }
 });
@@ -130,6 +152,133 @@ test('explicit OpenAI deployments retain Responses API compatibility', async () 
     const r = await handleApiRequest(new Request('https://plate.test/api/vision_plate', { method: 'POST', headers, body: JSON.stringify({ image_data_url: 'data:image/jpeg;base64,/9j/2Q==', vision_token: token }) }), env, {});
     assert.equal(r.status, 200); assert.equal((await r.json()).plate, 'AA88');
   } finally { globalThis.fetch = original; }
+});
+
+test('OpenAI uses one timeout policy for overrides and invalid timer settings', async (t) => {
+  const delays = [];
+  const realTimeout = globalThis.setTimeout;
+  t.mock.method(globalThis, 'setTimeout', (callback, milliseconds, ...args) => {
+    delays.push(milliseconds);
+    return realTimeout(callback, milliseconds, ...args);
+  });
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(url, 'https://api.openai.com/v1/responses');
+    assert.equal(options.redirect, 'manual');
+    assert.equal(JSON.parse(options.body).model, 'fixture-openai-override');
+    return Response.json({ output_text: JSON.stringify({ plate: 'AA88' }) });
+  });
+  for (const [value, milliseconds] of [
+    ['7', 7000], ['0.0001', 5000], ['0', 20000], ['invalid', 20000],
+    ['Infinity', 20000], ['2147484', 20000],
+  ]) {
+    const c = await client(() => assert.fail('native binding selected for OpenAI'), {
+      VISION_PROVIDER: 'openai',
+      OPENAI_API_KEY: 'fixture-provider-key',
+      OPENAI_TIMEOUT_SECONDS: value,
+      OPENAI_VISION_MODEL: 'fixture-openai-override',
+    });
+    const response = await c.post();
+    assert.equal(response.status, 200, value);
+    assert.equal(delays.at(-1), milliseconds, value);
+  }
+});
+
+test('OpenAI transport and envelope failures return 502 with sanitized diagnostics', async (t) => {
+  const privateDetail = 'fixture provider body or error detail';
+  const diagnostics = [];
+  t.mock.method(console, 'warn', (...args) => diagnostics.push(args));
+  t.mock.method(console, 'error', (...args) => diagnostics.push(args));
+  const realTimeout = globalThis.setTimeout;
+  t.mock.method(globalThis, 'setTimeout', (callback, delay, ...args) =>
+    realTimeout(callback, delay === 20000 ? 1 : delay, ...args));
+  const c = await client(() => assert.fail('native binding selected for OpenAI'), {
+    VISION_PROVIDER: 'openai', OPENAI_API_KEY: 'fixture-provider-key',
+  });
+  const cases = [
+    ['transport', undefined, () => { throw new Error(privateDetail); }],
+    ['timeout', undefined, ({ signal }) => new Promise((_, reject) => {
+      signal.addEventListener('abort', () => reject(new Error(privateDetail)), { once: true });
+    })],
+    ['response_body', 200, () => new Response(new ReadableStream({
+      start(controller) { controller.error(new Error(privateDetail)); },
+    }))],
+    ['http_status', 503, () => new Response(privateDetail, { status: 503 })],
+    ['invalid_json', 200, () => new Response(privateDetail)],
+    ['invalid_response', 200, () => Response.json({ output: { message: privateDetail } })],
+  ];
+  let calls = 0;
+  let reply;
+  t.mock.method(globalThis, 'fetch', async (_url, options) => { calls++; return reply(options); });
+  for (const [reason, status, fixture] of cases) {
+    reply = fixture;
+    const response = await c.post();
+    assert.equal(response.status, 502, reason);
+    assert.deepEqual(await response.json(), { error: 'vision_upstream_error' });
+    const expected = { event: 'inference_failed', provider: 'openai', reason };
+    if (status !== undefined) expected.upstream_status = status;
+    assert.deepEqual(diagnostics.at(-1), ['[vision_plate]', JSON.stringify(expected)]);
+  }
+  assert.equal(calls, cases.length);
+  assert.equal(diagnostics.length, cases.length);
+  assert.doesNotMatch(diagnostics.flat().join(' '), /fixture provider|fixture-provider-key|base64/);
+});
+
+test('OpenAI structured output and empty OCR text keep their existing result contract', async (t) => {
+  const c = await client(() => assert.fail('native binding selected for OpenAI'), {
+    VISION_PROVIDER: 'openai', OPENAI_API_KEY: 'fixture-provider-key',
+  });
+  let providerOutput = { output: [
+    { type: 'reasoning' },
+    { type: 'message', content: [{ type: 'output_text', text: '{"plate":"AA 88","confidence":0.87}' }] },
+  ] };
+  t.mock.method(globalThis, 'fetch', async () => Response.json(providerOutput));
+  const result = await c.post();
+  assert.equal(result.status, 200);
+  assert.equal((await result.json()).plate, 'AA88');
+  providerOutput = {};
+  const empty = await c.post();
+  assert.equal(empty.status, 502);
+  assert.deepEqual(await empty.json(), { error: 'vision_empty_output' });
+});
+
+test('OpenAI skips pre-cancelled requests and cancels inference response-body reads', async (t) => {
+  const c = await client(() => assert.fail('native binding selected for OpenAI'), {
+    VISION_PROVIDER: 'openai', OPENAI_API_KEY: 'fixture-provider-key',
+  });
+  const diagnostics = [];
+  t.mock.method(console, 'warn', (_tag, data) => diagnostics.push(JSON.parse(data)));
+  const reading = Promise.withResolvers();
+  let calls = 0;
+  t.mock.method(globalThis, 'fetch', async (_url, { signal }) => {
+    calls++;
+    return new Response(new ReadableStream({
+      pull(controller) {
+        reading.resolve();
+        return new Promise(resolve => {
+          signal.addEventListener('abort', () => {
+            controller.error(signal.reason);
+            resolve();
+          }, { once: true });
+        });
+      },
+    }, {highWaterMark: 0}));
+  });
+  const alreadyAborted = await c.post({}, {}, AbortSignal.abort());
+  assert.equal(alreadyAborted.status, 502);
+  assert.equal(calls, 0);
+  assert.equal(diagnostics.at(-1).reason, 'aborted');
+
+  const controller = new AbortController();
+  const pending = c.post({}, {}, controller.signal);
+  await Promise.race([reading.promise, pending.then(() => assert.fail('OCR finished before reading its response body'))]);
+  controller.abort();
+  const response = await pending;
+  assert.equal(response.status, 502);
+  assert.deepEqual(await response.json(), { error: 'vision_upstream_error' });
+  assert.equal(calls, 1);
+  assert.deepEqual(diagnostics.at(-1), {
+    event: 'inference_failed', provider: 'openai', reason: 'aborted', upstream_status: 200,
+  });
 });
 
 // A zero-buffer source makes consumption/cancellation observable without relying
@@ -261,10 +410,8 @@ test('OAuth form ingestion is byte-bounded while legitimate token issuance works
 });
 
 test('Workers runtime preserves body rejection and legitimate MCP behavior', async () => {
-  const modules = ['index.mjs', 'api.mjs', 'lib.mjs', 'contact-unlock.mjs', 'mcp.mjs', 'agent-registration.mjs']
-    .map(name => ({ type: 'ESModule', path: new URL(`../cloudflare-worker/src/${name}`, import.meta.url).pathname }));
-  modules.push({ type: 'ESModule', path: new URL('../assets/decision-core.mjs', import.meta.url).pathname });
-  const mf = new Miniflare(convertV4MiniflareOptions({ modules,
+  const mf = new Miniflare(convertV4MiniflareOptions({
+    modules: plateWorkerModules,
     compatibilityDate: '2026-03-24', compatibilityFlags: ['nodejs_compat'],
   }));
   try {
@@ -281,5 +428,54 @@ test('Workers runtime preserves body rejection and legitimate MCP behavior', asy
     });
     assert.equal(legitimate.status, 200);
     assert.equal((await legitimate.json()).result.tools.length, 4);
+  } finally { await mf.dispose(); }
+});
+
+test('native Workerd sends OpenAI OCR only to the configured endpoint and rejects redirect responses', async () => {
+  const { unstable_readConfig } = await import('wrangler');
+  const config = unstable_readConfig({config: fileURLToPath(new URL('../wrangler.jsonc', import.meta.url))});
+  const calls = [];
+  let redirect = false;
+  const mf = new Miniflare(convertV4MiniflareOptions({
+    modules: plateWorkerModules,
+    compatibilityDate: config.compatibility_date,
+    compatibilityFlags: config.compatibility_flags,
+    bindings: {
+      VISION_PROVIDER: 'openai', OPENAI_API_KEY: 'fixture-openai-key',
+      APP_SECURITY_TOKEN_SECRET: 'fixture-signing-secret-at-least-32-bytes',
+    },
+    outboundService(request) {
+      calls.push(request.url);
+      assert.equal(request.url, 'https://api.openai.com/v1/responses');
+      assert.equal(request.method, 'POST');
+      assert.equal(request.headers.get('authorization'), 'Bearer fixture-openai-key');
+      return redirect
+        ? new Response('unused redirect body', {status: 307, headers: {location: 'https://redirect.invalid'}})
+        : Response.json({output_text: '{"plate":"AB1234","confidence":1}'});
+    },
+  }));
+  try {
+    const origin = 'https://plate.test';
+    const headers = {origin, 'user-agent': 'fixture-workerd-ocr', 'cf-connecting-ip': '192.0.2.87'};
+    const session = await mf.dispatchFetch(origin + '/api/vision_session', {headers});
+    assert.equal(session.status, 200);
+    const {token} = await session.json();
+    const post = () => mf.dispatchFetch(origin + '/api/vision_plate', {
+      method: 'POST',
+      headers: {
+        ...headers, 'content-type': 'application/json', 'x-vision-token': token,
+        cookie: session.headers.get('set-cookie').split(';', 1)[0],
+      },
+      body: JSON.stringify({image_data_url: 'data:image/jpeg;base64,/9j/2Q=='}),
+    });
+    const success = await post();
+    assert.equal(success.status, 200);
+    assert.equal((await success.json()).plate, 'AB1234');
+
+    redirect = true;
+    const rejected = await post();
+    assert.equal(rejected.status, 502);
+    assert.deepEqual(await rejected.json(), {error: 'vision_upstream_error'});
+    assert.deepEqual(calls, Array(2).fill('https://api.openai.com/v1/responses'));
   } finally { await mf.dispose(); }
 });

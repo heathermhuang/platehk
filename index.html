@@ -1397,22 +1397,6 @@
         color: var(--muted);
         font-size: 13px;
       }
-      .search-progress {
-        margin-top: 10px;
-        display: none;
-        align-items: center;
-        gap: 10px;
-        font-size: 13px;
-        color: var(--muted);
-      }
-      .search-progress.visible {
-        display: flex;
-      }
-      .search-progress progress {
-        width: 180px;
-        height: 8px;
-        accent-color: var(--accent);
-      }
       .row-actions {
         display: inline-flex;
         align-items: center;
@@ -2175,15 +2159,15 @@
     </style>
     <link rel="stylesheet" href="./assets/ledger.css?v=20260812-11" />
 
-  <link rel="stylesheet" href="/assets/ux.css?v=20260928-01"><script defer src="/assets/ux.js?v=20260928-01"></script>
+  <link rel="stylesheet" href="/assets/ux.css?v=20260928-01"><script defer src="/assets/ux.js?v=20261128-02"></script>
   <link rel="stylesheet" href="/assets/growth.css?v=20260929-01"><script defer src="/assets/growth.js?v=20260929-01"></script>
 <link rel="stylesheet" href="/assets/index.browser.css?v=20261122-01">
-<script defer src="/assets/index.browser.js?v=20261010-01"></script>
+<script defer src="/assets/index.browser.js?v=20261128-05"></script>
 </head>
   <body class="data-browser">
     <a class="data-skip" href="#record-search"><span data-growth-lang="zh">跳至車牌搜尋</span><span data-growth-lang="en">Skip to plate search</span></a>
     <div class="wrap">
-      <header class="topbar">
+      <header class="topbar" data-site-navigation="search">
         <div class="brand">
           <img class="brand-logo" id="brandLogo" src="./assets/logo.svg?v=20260827-05" alt="Plate.hk Hong Kong vehicle registration marks logo" />
           <div class="brand-titles">
@@ -2212,7 +2196,7 @@
         <a href="/availability.html" data-growth-lang="zh">官方可用號碼及申請</a><a href="/availability.html?lang=en" data-growth-lang="en">Official availability and applications</a>
       </nav>
       <section class="panel" id="record-search" aria-labelledby="queryLabel" tabindex="-1">
-        <div class="panel-head"><label class="ux-match-mode">比對 / Match <select id="matchMode"><option value="contains">部分符合 / Partial match</option><option value="exact">完全相同 / Exact match</option></select></label>
+        <div class="panel-head">
           <div class="panel-title" id="searchPanelTitle">搜尋</div>
           <div class="panel-note" id="searchPanelNote">先選資料集，再輸入車牌或直接瀏覽期數。</div>
         </div>
@@ -2228,6 +2212,7 @@
               <button id="reset">清除條件</button>
             </div>
           </div>
+          <label class="ux-match-mode">比對 / Match <select id="matchMode"><option value="contains">部分符合 / Partial match</option><option value="exact">完全相同 / Exact match</option></select></label>
           <details class="record-filters" open><summary><span data-growth-lang="zh">篩選</span><span data-growth-lang="en">Filters</span><span id="filterScope"></span><span class="filter-chevron" aria-hidden="true">⌄</span></summary>
           <div class="controls-secondary">
             <div class="control-group">
@@ -2245,18 +2230,13 @@
           </div>
           </details>
         </div>
-        <nav class="decision-entry-links" aria-label="Plate tools"><a href="/prices.html">查價 / Prices</a> · <a href="/discover.html">按預算找牌 / Discover</a> · <a href="/auctions.html">日程 / Auctions</a> · <a href="/shortlist.html">收藏 / Shortlist</a></nav>
+        <nav class="decision-entry-links" aria-label="Plate tools" data-site-navigation-fallback><a href="/prices.html">查價 / Prices</a> · <a href="/discover.html">按預算找牌 / Discover</a> · <a href="/auctions.html">日程 / Auctions</a> · <a href="/shortlist.html">收藏 / Shortlist</a></nav>
         <div class="search-assist" id="searchAssist">
           <div class="search-note" id="searchNote"></div>
           <div class="search-history" id="searchHistory" hidden></div>
         </div>
       </section>
       <section class="issue-panel" id="issuePanel" hidden></section>
-      <div class="search-progress" id="searchProgress">
-        <progress id="searchProgressBar" value="0" max="100"></progress>
-        <span id="searchProgressText"></span>
-      </div>
-
       <section class="record-pane" aria-label="Auction records">
       <div class="results-meta-wrap">
         <div class="records-heading"><h2><span data-growth-lang="zh">拍賣紀錄</span><span data-growth-lang="en">Auction records</span></h2><section class="results-context" id="resultsContext" hidden></section><div class="meta-chip" id="updatedAt"></div></div>
@@ -2266,9 +2246,9 @@
           <div class="meta-chip" id="issueTotal"></div>
         </div>
       <div class="footer-nav">
-        <button id="bottomPrev">上一頁</button>
+        <button id="bottomPrev" disabled>上一頁</button>
         <div class="footer-info" id="bottomInfo"></div>
-        <button id="bottomNext">下一頁</button>
+        <button id="bottomNext" disabled>下一頁</button>
       </div>
         </div>
       </div>
@@ -2332,19 +2312,27 @@
       </div>
     </div>
     <script src="./assets/auction-outcomes.js?v=20261114-01"></script>
-    <script src="./assets/index.config.js?v=20261122-01"></script>
-    <script src="./assets/index.home.js?v=20261114-01"></script>
+    <script src="./assets/auction-datasets.js?v=20261128-07"></script>
+    <script src="./assets/index.config.js?v=20261128-09"></script>
+    <script src="./assets/auction-event-range.js?v=20261128-03"></script>
+    <script src="./assets/index.home.js?v=20261128-07"></script>
     <script src="./assets/index.offline-data.js?v=20260426-01"></script>
-    <script src="./assets/index.data.js?v=20261114-01"></script>
-    <script src="./assets/index.state.js?v=20260928-01"></script>
-    <script src="./assets/index.issue.js?v=20260405-01"></script>
-    <script src="./assets/index.present.js?v=20261114-01"></script>
+    <script src="./assets/request-deadline.js?v=20261128-01"></script>
+    <script src="./assets/auction-event-feed.js?v=20261128-03"></script>
+    <script src="./assets/auction-result-page.js?v=20261128-02"></script>
+    <script src="./assets/index.data.js?v=20261128-30"></script>
+    <script src="./assets/index.state.js?v=20261128-11"></script>
+    <script src="./assets/index.issue.js?v=20261128-16"></script>
+    <script src="./assets/index.present.js?v=20261128-19"></script>
     <script src="./assets/vendor/qrcode-generator.js?v=20260503-01"></script>
-    <script src="./assets/index.webmcp.js?v=20260418-01"></script>
-    <script src="./assets/index.share.js?v=20261114-01"></script>
-    <script src="./assets/index.market.js?v=20261015-paid-only"></script>
-    <script src="./assets/index.js?v=20261115-01"></script>
+    <script src="./assets/auction-tools.js?v=20261128-06"></script>
+    <script src="./assets/index.webmcp.js?v=20261128-06"></script>
+    <script src="./assets/index.share.js?v=20261128-15"></script>
+    <script src="./assets/index.market.js?v=20261128-16"></script>
+    <script src="./assets/search-key.js?v=20261128-14"></script>
+    <script src="./assets/index.preferences.js?v=20261128-10"></script>
+    <script src="./assets/index.js?v=20261128-22"></script>
     <div data-info-shell-footer></div>
-    <script src="./assets/info-shell.js?v=20261005-01" data-footer-only></script>
+    <script src="./assets/info-shell.js?v=20261128-02" data-footer-only></script>
   </body>
 </html>

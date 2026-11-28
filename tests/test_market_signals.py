@@ -28,16 +28,6 @@ def load_module():
 market = load_module()
 
 
-def load_page_builder():
-    script = ROOT / "scripts" / "build_popular_plate_pages.py"
-    spec = importlib.util.spec_from_file_location("build_popular_plate_pages_market_test", script)
-    if spec is None or spec.loader is None:
-        raise RuntimeError("Unable to load build_popular_plate_pages.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
 class MarketSignalTests(unittest.TestCase):
     def test_fetch_retries_incomplete_response_before_decoding(self) -> None:
         limiter = mock.Mock()
@@ -236,46 +226,15 @@ class MarketSignalTests(unittest.TestCase):
             market.assert_refresh_publishable(max_pages=25, require_complete=True, failed_pages=[7])
         market.assert_refresh_publishable(max_pages=25, require_complete=False, failed_pages=[7])
 
-    def test_generated_plate_card_requires_a_fresh_allowlisted_source(self) -> None:
-        builder = load_page_builder()
-        now = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
-        valid_offer = {
-            "listing_id": "n12",
-            "source_url": market.DETAIL_URL.format(vid="12"),
-            "price_type": "fixed",
-            "asking_price_hkd": 80000,
-            "first_seen_at": market.isoformat(now),
-            "last_seen_at": market.isoformat(now),
-        }
-        with tempfile.TemporaryDirectory() as tmp:
-            signal_path = Path(tmp) / "signals.json"
-            payload = {
-                "schema_version": 1,
-                "source": "28car",
-                "fresh_for_hours": 72,
-                "signals": {"NEW8": [valid_offer]},
-            }
-            signal_path.write_text(json.dumps(payload), encoding="utf-8")
-            builder.MARKET_SIGNALS_PATH = signal_path
-            builder._MARKET_SIGNALS = None
+    def test_generated_plate_card_is_a_hidden_runtime_placeholder(self) -> None:
+        from scripts import build_popular_plate_pages as builder
+
+        with mock.patch.object(builder, "load_json", side_effect=AssertionError("Unexpected file read")):
             html = builder.market_signal_html("NEW8")
-            self.assertIn('data-market-card data-plate="NEW8"', html)
-            self.assertIn("hidden", html)
-            self.assertNotIn("HK$80,000", html)
-            self.assertNotIn("m.28car.com", html)
-
-            payload["signals"]["NEW8"][0]["last_seen_at"] = market.isoformat(now - dt.timedelta(hours=73))
-            signal_path.write_text(json.dumps(payload), encoding="utf-8")
-            builder._MARKET_SIGNALS = None
-            self.assertEqual(builder.market_signal_html("NEW8"), html)
-            self.assertIn("hidden", html)
-
-            payload["signals"]["NEW8"][0]["last_seen_at"] = market.isoformat(now)
-            payload["signals"]["NEW8"][0]["source_url"] = "https://example.test/listing"
-            signal_path.write_text(json.dumps(payload), encoding="utf-8")
-            builder._MARKET_SIGNALS = None
-            self.assertEqual(builder.market_signal_html("NEW8"), html)
-            self.assertIn("hidden", html)
+            self.assertEqual(builder.market_signal_html("Q1"), "")
+        self.assertIn('data-market-card data-plate="NEW8"', html)
+        self.assertIn(" hidden ", html)
+        self.assertTrue(html.endswith("></section>"))
 
 
 class MarketPaginationTests(unittest.TestCase):

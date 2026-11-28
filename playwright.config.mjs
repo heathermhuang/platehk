@@ -25,9 +25,10 @@ export default defineConfig({
   webServer: process.env.E2E_BASE_URL
     ? undefined
     : {
-        command: `npm run build:cloudflare:assets && node scripts/local_worker_dev.mjs --host 127.0.0.1 --port ${PORT} --assets .tmp/cloudflare-public`,
+        command: `python3 scripts/build_cloudflare_public.py -- node scripts/local_worker_dev.mjs --host 127.0.0.1 --port ${PORT}`,
         url: BASE_URL,
         reuseExistingServer: !process.env.CI,
+        gracefulShutdown: { signal: "SIGTERM", timeout: 10_000 },
         timeout: 120_000,
       },
   projects: [

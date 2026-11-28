@@ -8,6 +8,14 @@ from pathlib import Path
 from typing import Any
 from datetime import datetime, timezone
 
+from freshness_evidence import qualify_freshness
+from observer_receipts import (
+    eauction_coverage_overdue,
+    publication_activity,
+    source_coverage_problem,
+    source_recovered,
+)
+
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_RULES = ROOT / ".github" / "autoheal" / "rules.json"
@@ -15,13 +23,7 @@ DEFAULT_OUTPUT = ROOT / "logs" / "autoheal" / "plan.json"
 
 
 ACTION_COMMANDS = {
-    "run_events_repair": [
-        "python scripts/build_events.py",
-        "python scripts/build_popular_plate_pages.py",
-        "python scripts/build_public_api.py",
-        "python scripts/build_audit_report.py",
-        "python scripts/verify_data_integrity.py",
-    ],
+    "run_events_repair": ["bash scripts/build_site_outputs.sh events"],
     "run_incremental_update": ["MODE=incremental bash scripts/cron_update.sh"],
     "retry_auto_update": ["MODE=incremental bash scripts/cron_update.sh"],
     "run_full_update": ["MODE=full bash scripts/cron_update.sh"],
@@ -57,24 +59,11 @@ def _matches_rule(rule: dict[str, Any], log_text: str) -> list[str]:
     return matched
 
 
-def _freshness_result_by_name(freshness: dict[str, Any] | None) -> dict[str, dict[str, Any]]:
-    if not isinstance(freshness, dict):
-        return {}
-    out: dict[str, dict[str, Any]] = {}
-    for item in freshness.get("results") or []:
-        if isinstance(item, dict) and item.get("name"):
-            out[str(item["name"])] = item
-    return out
-
-
-def classify_freshness(freshness: dict[str, Any] | None) -> dict[str, Any] | None:
-    if not isinstance(freshness, dict):
+def classify_freshness(freshness: object) -> dict[str, Any] | None:
+    if freshness is None:
         return None
 
-    status = freshness.get("status")
-    by_name = _freshness_result_by_name(freshness)
-    drifted = {name for name, item in by_name.items() if item.get("status") == "drift"}
-    errors = {name for name, item in by_name.items() if item.get("status") == "error"}
+    status, drifted = qualify_freshness(freshness)
 
     if status == "current":
         return {
@@ -96,7 +85,7 @@ def classify_freshness(freshness: dict[str, Any] | None) -> dict[str, Any] | Non
             "reason": "Only data/events.json drifted; run the narrow event-feed repair path before deploy.",
         }
 
-    if "api_index" in drifted or drifted:
+    if status == "drift":
         return {
             "classification": "production_generated_output_drift",
             "status": "repairable",
@@ -106,94 +95,30 @@ def classify_freshness(freshness: dict[str, Any] | None) -> dict[str, Any] | Non
             "reason": "Production generated outputs drifted; run the deterministic updater before deploy.",
         }
 
-    if errors:
-        return {
-            "classification": "production_freshness_check_error",
-            "status": "repairable",
-            "action": "retry_auto_update",
-            "confidence": "medium",
-            "deploy_required": False,
-            "reason": "Production freshness check returned errors; retry the deterministic updater/check path once.",
-        }
-
-    return None
+    return {
+        "classification": "production_freshness_check_error",
+        "status": "repairable",
+        "action": "retry_auto_update",
+        "confidence": "medium",
+        "deploy_required": False,
+        "reason": "Production freshness evidence is incomplete or inconsistent. Retry the deterministic updater/check path once.",
+    }
 
 
-def source_recovered(observer: dict[str, Any] | None, verified: bool, failed_at: str | None, now: datetime) -> bool:
-    if verified is not True or not isinstance(observer, dict) or not failed_at:
-        return False
-    observation = observer.get("source_observation")
-    if not isinstance(observation, dict):
-        return False
-    revision = observer.get("source_revision")
-    if not isinstance(revision, str) or not re.fullmatch(r"[a-f0-9]{64}", revision) or observation.get("source_revision") != revision:
-        return False
-    if observer.get("last_outcome") != "unchanged" or "last_error" not in observer or observer["last_error"] is not None:
-        return False
-    counts = [observer.get("pending_source_count"), observation.get("source_error_count")]
-    if any(type(value) is not int or value != 0 for value in counts):
-        return False
-    if type(observer.get("lease_until")) is not int or observer["lease_until"] < 0:
-        return False
-    try:
-        checked = datetime.fromisoformat(observation["checked_at"].replace("Z", "+00:00"))
-        failed = datetime.fromisoformat(failed_at.replace("Z", "+00:00"))
-        if checked.tzinfo is None or failed.tzinfo is None:
-            return False
-        return failed < checked and 0 <= (now-checked).total_seconds() <= 90*60 and observer["lease_until"] <= now.timestamp()
-    except (KeyError, TypeError, ValueError, AttributeError):
-        return False
-
-
-def source_coverage_problem(observer: dict[str, Any] | None, verified: bool, now: datetime) -> str | None:
-    if not verified or not isinstance(observer, dict):
-        return 'The current source observer could not be verified.'
-    coverage=observer.get('eauction_observation')
-    if not isinstance(coverage,dict) or coverage.get('enabled') is not True:
-        return 'Required E-Auction collection is disabled or its evidence is missing.'
-    if type(coverage.get('sources_observed')) is not int or not 1<=coverage['sources_observed']<=12:
-        return 'E-Auction coverage has no valid complete collection receipt.'
-    if type(coverage.get('unpublished_sources')) is not int or not 0<=coverage['unpublished_sources']<=coverage['sources_observed']:
-        return 'The latest collected E-Auction results have no verified publication coverage.'
-    observation=observer.get('source_observation')
-    revision=observer.get('source_revision')
-    if (not isinstance(observation,dict) or not re.fullmatch(r'[a-f0-9]{64}',str(revision or ''))
-        or observation.get('source_revision')!=revision):
-        return 'The source observation is missing or belongs to another observer version.'
-    try:
-        age=(now-datetime.fromisoformat(str(observation.get('checked_at') or '').replace('Z','+00:00'))).total_seconds()
-    except (ValueError,TypeError):
-        age=float('inf')
-    if not -600<=age<=90*60:
-        return 'The hourly official-source observation is missing, stale or future-dated.'
-    if type(observation.get('source_error_count')) is not int or observation['source_error_count']!=0:
-        return 'One or more official sources could not be verified.'
-    if (type(observer.get('pending_source_count')) is not int or observer['pending_source_count']<0
-        or type(observer.get('lease_until')) is not int or observer['lease_until']<0):
-        return 'Pending source-publication state could not be verified.'
-    return None
-
-
-def classify(log_text: str, freshness: dict[str, Any] | None, rules_config: dict[str, Any], *,
+def classify(log_text: str, freshness: object, rules_config: dict[str, Any], *,
              observer: dict[str, Any] | None = None, observer_verified: bool = False,
              failed_run_updated_at: str | None = None, now: datetime | None = None,
              require_source_coverage: bool = False) -> dict[str, Any]:
+    now = now or datetime.now(timezone.utc)
     if require_source_coverage:
-        problem=source_coverage_problem(observer,observer_verified,now or datetime.now(timezone.utc))
+        problem = source_coverage_problem(observer, observer_verified, now)
         if problem:
             return make_plan(classification='source_coverage_unverified',status='blocked',action='alert_human',
                 confidence='high',deploy_required=False,reason=problem+' Matching generated files cannot establish current data coverage.')
-    coverage=observer.get('eauction_observation') if isinstance(observer,dict) else None
-    if observer_verified and isinstance(coverage,dict) and coverage.get('enabled') is True:
-        try:
-            checked=datetime.fromisoformat(str(coverage.get('checked_at') or '').replace('Z','+00:00'))
-            age=((now or datetime.now(timezone.utc))-checked).total_seconds()
-        except (ValueError,TypeError):
-            age=float('inf')
-        if age>8*3600 or age< -600 or not coverage.get('sources_observed'):
-            return make_plan(classification='eauction_coverage_overdue',status='blocked',action='alert_human',
-                confidence='high',deploy_required=False,
-                reason='E-Auction coverage has no recent complete public-source receipt; matching generated files cannot establish current source coverage.')
+    if eauction_coverage_overdue(observer, observer_verified, now):
+        return make_plan(classification='eauction_coverage_overdue',status='blocked',action='alert_human',
+            confidence='high',deploy_required=False,
+            reason='E-Auction coverage has no recent complete public-source receipt; matching generated files cannot establish current source coverage.')
     matched_rules: list[dict[str, Any]] = []
     rules = sorted(rules_config.get("rules") or [], key=lambda item: int(item.get("priority", 0)), reverse=True)
 
@@ -209,11 +134,11 @@ def classify(log_text: str, freshness: dict[str, Any] | None, rules_config: dict
             }
         )
         action = str(rule.get("action"))
-        if (rule.get("id") == "source_observation_unavailable" and isinstance(freshness, dict)
-                and freshness.get("status") == "current"
+        if (rule.get("id") == "source_observation_unavailable"
+                and qualify_freshness(freshness)[0] == "current"
                 and not any(other.get("id") != rule["id"] and int(other.get("priority", 0)) >= 90
                             and _matches_rule(other, log_text) for other in rules)
-                and source_recovered(observer, observer_verified, failed_run_updated_at, now or datetime.now(timezone.utc))):
+                and source_recovered(observer, observer_verified, failed_run_updated_at, now)):
             return make_plan(classification="source_observation_recovered", status="noop", action="no_op",
                 confidence="high", deploy_required=False,
                 reason="A newer, fresh source observation from the verified current observer is unchanged with zero errors; production is current. Retain the old failure evidence without repeating its alert.",
@@ -228,13 +153,8 @@ def classify(log_text: str, freshness: dict[str, Any] | None, rules_config: dict
             matched_rules=matched_rules,
         )
 
-    pending=0
-    if observer_verified and isinstance(observer,dict):
-        pending=int(observer.get('pending_source_count') or 0)
-        if isinstance(coverage,dict):
-            pending=max(pending,int(coverage.get('unpublished_sources') or 0))
-    if pending>0:
-        active=int(observer.get('lease_until') or 0)>(now or datetime.now(timezone.utc)).timestamp()
+    pending, active = publication_activity(observer, observer_verified, now)
+    if pending:
         return make_plan(classification='source_publication_in_progress' if active else 'source_publication_pending',
             status='noop' if active else 'blocked',action='no_op' if active else 'alert_human',
             confidence='high',deploy_required=False,
@@ -324,9 +244,12 @@ def main() -> int:
     log_text = read_text_files([Path(item) for item in args.log_file])
     freshness = None
     if args.freshness_json:
-        freshness_path = Path(args.freshness_json)
-        if freshness_path.exists() and freshness_path.stat().st_size > 0:
-            freshness = load_json_file(freshness_path)
+        try:
+            freshness = load_json_file(Path(args.freshness_json))
+        except (OSError, ValueError):
+            pass
+        if freshness is None:
+            freshness = {}  # A supplied but unreadable receipt is not a skipped check.
 
     observer = None
     if args.observer_json:

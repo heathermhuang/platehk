@@ -7,27 +7,19 @@ from collections import defaultdict
 from datetime import date
 from pathlib import Path
 
+from auction_datasets import CHILD_DATASETS, compose_auction_key, dataset_directory, issue_shard_path
 from auction_outcomes import enrich_sources
-from build_auction_result_pages import load_rounds
+from auction_search import row_search_key
+from verified_auction_rounds import load_verified_rounds
+from legacy_auction_overlap import is_legacy_overlap, load_legacy_overlaps
 
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
-OUT = DATA / "all"
+OUT = dataset_directory(DATA, "all")
 ISSUES_DIR = OUT / "issues"
 
-DATASETS = {
-    "pvrm": DATA,
-    "tvrm_physical": DATA / "tvrm_physical",
-    "tvrm_eauction": DATA / "tvrm_eauction",
-    "tvrm_legacy": DATA / "tvrm_legacy",
-}
-DATASET_ORDER = {
-    "pvrm": 0,
-    "tvrm_physical": 1,
-    "tvrm_eauction": 2,
-    "tvrm_legacy": 3,
-}
+DATASET_ORDER = {key: rank for rank, key in enumerate(CHILD_DATASETS)}
 
 
 def load_json(path: Path):
@@ -37,23 +29,6 @@ def load_json(path: Path):
 def write_json(path: Path, obj) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(obj, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-
-
-def normalize_plate(value) -> str:
-    if isinstance(value, list):
-        raw = "".join(str(x or "") for x in value)
-    elif value is None:
-        raw = ""
-    else:
-        raw = str(value)
-    return (
-        raw.upper()
-        .replace(" ", "")
-        .replace("I", "1")
-        .replace("O", "0")
-        .replace("Q", "")
-        .strip()
-    )
 
 
 def plate_display(row: dict) -> str:
@@ -89,56 +64,13 @@ def exact_duplicate_key(row: dict) -> str:
             str(row.get("auction_date") or ""),
             str(row.get("date_precision") or ""),
             str(row.get("year_range") or ""),
-            normalize_plate(row.get("single_line") or row.get("double_line")),
+            row_search_key(row),
             row.get("amount_hkd"),
             str(row.get("result_status") or ""),
         ],
         ensure_ascii=False,
         separators=(",", ":"),
     )
-
-
-def legacy_overlap_key(row: dict) -> str:
-    normalized = normalize_plate(row.get("single_line") or row.get("double_line"))
-    amount = row.get("amount_hkd")
-    if row.get("date_precision") == "day" and row.get("auction_date"):
-        return json.dumps([normalized, amount, str(row["auction_date"])], ensure_ascii=False, separators=(",", ":"))
-    return json.dumps([normalized, amount], ensure_ascii=False, separators=(",", ":"))
-
-
-def load_legacy_overlap_lookup() -> tuple[set[str], set[str], int]:
-    physical = load_json(DATA / "tvrm_physical" / "results.slim.json")
-    eauction = load_json(DATA / "tvrm_eauction" / "results.slim.json")
-    legacy = load_json(DATA / "tvrm_legacy" / "results.slim.json")
-
-    nonlegacy_exact = set()
-    for row in physical + eauction:
-        tagged = {**row, "dataset_key": "nonlegacy"}
-        nonlegacy_exact.add(
-            json.dumps(
-                [
-                    normalize_plate(tagged.get("single_line") or tagged.get("double_line")),
-                    tagged.get("amount_hkd"),
-                    tagged.get("auction_date"),
-                ],
-                ensure_ascii=False,
-                separators=(",", ":"),
-            )
-        )
-    # A year-range record and a dated record with the same price/plate do
-    # not establish the same sale. Retain coarse records rather than silently
-    # suppressing genuine historical resales.
-
-    overlap_exact: set[str] = set()
-    overlap_coarse: set[str] = set()
-    rows_to_drop = 0
-    for row in legacy:
-        key = legacy_overlap_key(row)
-        if row.get("date_precision") == "day":
-            if key in nonlegacy_exact:
-                overlap_exact.add(key)
-                rows_to_drop += 1
-    return overlap_exact, overlap_coarse, rows_to_drop
 
 
 def row_richness(row: dict) -> int:
@@ -214,7 +146,7 @@ def dedupe_issue_rows(rows: list[dict]) -> tuple[list[dict], int]:
 def build_plate_summaries(rows: list[dict]) -> list[dict]:
     by_plate: dict[str, dict] = {}
     for row in rows:
-        plate_norm = normalize_plate(row.get("single_line") or row.get("double_line"))
+        plate_norm = row_search_key(row)
         if not plate_norm:
             continue
         summary = by_plate.get(plate_norm)
@@ -270,13 +202,13 @@ def build_plate_summaries(rows: list[dict]) -> list[dict]:
 
 
 def build() -> int:
-    enrich_sources(DATA, load_rounds())
+    enrich_sources(DATA, load_verified_rounds())
     OUT.mkdir(parents=True, exist_ok=True)
     if ISSUES_DIR.exists():
         shutil.rmtree(ISSUES_DIR)
     ISSUES_DIR.mkdir(parents=True, exist_ok=True)
 
-    overlap_exact, overlap_coarse, overlap_rows = load_legacy_overlap_lookup()
+    overlap_keys, overlap_rows = load_legacy_overlaps(DATA)
 
     all_rows: list[dict] = []
     all_auctions_asc: list[dict] = []
@@ -284,10 +216,11 @@ def build() -> int:
     stats = {
         "input_rows": 0,
         "exact_duplicate_rows_removed": 0,
-        "legacy_overlap_rows_removed": overlap_rows,
+        "legacy_overlap_rows_removed": len(overlap_rows),
     }
 
-    for dataset_key, base in DATASETS.items():
+    for dataset_key in CHILD_DATASETS:
+        base = dataset_directory(DATA, dataset_key)
         manifest = load_json(base / "issues.manifest.json")
         auctions = load_json(base / "auctions.json")
         auctions_by_date = {str(item.get("auction_date") or ""): dict(item) for item in auctions}
@@ -299,7 +232,7 @@ def build() -> int:
             shard_rel = str(issue.get("file") or f"issues/{auction_date}.json")
             issue_rows = load_json(base / shard_rel)
             auction_meta = auctions_by_date.get(auction_date) or {"auction_date": auction_date}
-            auction_key = f"{dataset_key}::{auction_date}"
+            auction_key = compose_auction_key(dataset_key, auction_date)
 
             tagged_rows = []
             for row in issue_rows:
@@ -320,20 +253,15 @@ def build() -> int:
             deduped_rows, removed = dedupe_issue_rows(tagged_rows)
             stats["exact_duplicate_rows_removed"] += removed
 
-            visible_rows = []
-            for row in deduped_rows:
-                if dataset_key == "tvrm_legacy":
-                    overlap_key = legacy_overlap_key(row)
-                    overlap_bucket = overlap_exact if row.get("date_precision") == "day" else overlap_coarse
-                    if overlap_key in overlap_bucket:
-                        continue
-                visible_rows.append(row)
+            visible_rows = deduped_rows
+            if dataset_key == "tvrm_legacy":
+                visible_rows = [row for row in deduped_rows if not is_legacy_overlap(row, overlap_keys)]
 
             if not visible_rows:
                 continue
 
-            filename = f"{dataset_key}--{auction_date}.json"
-            write_json(ISSUES_DIR / filename, visible_rows)
+            file = issue_shard_path("all", auction_key)
+            write_json(ISSUES_DIR / Path(file).name, visible_rows)
             all_rows.extend(visible_rows)
 
             issue_meta = {
@@ -354,7 +282,7 @@ def build() -> int:
                 {
                     **issue_meta,
                     "count": len(visible_rows),
-                    "file": f"issues/{filename}",
+                    "file": file,
                 }
             )
 
@@ -390,9 +318,10 @@ def build() -> int:
     write_json(OUT / "results.slim.json", all_rows)
     write_json(OUT / "auctions.json", all_auctions_asc)
     write_json(OUT / "issues.manifest.json", manifest)
-    write_json(OUT / "preset.amount_desc.top1000.json", preset_amount_desc)
+    preset_path = OUT / "preset.amount_desc.top1000.json"
+    write_json(preset_path, preset_amount_desc)
     write_json(OUT / "plates.json", plate_summaries)
-    write_json(DATA / "all.preset.amount_desc.top1000.json", preset_amount_desc)
+    shutil.copyfile(preset_path, DATA / "all.preset.amount_desc.top1000.json")
 
     print(
         json.dumps(

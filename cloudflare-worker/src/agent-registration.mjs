@@ -1,4 +1,14 @@
-import { ApiError, clientIp, enforceRateLimit, handleApiError, jsonResponse, readJsonBody, readBoundedText, requireJsonContentType, sameOriginError } from "./lib.mjs";
+import {
+  ApiError,
+  clientIp,
+  enforceRateLimit,
+  handleApiError,
+  jsonResponse,
+  readJsonBody,
+  readBoundedText,
+  requireJsonContentType,
+  sameOriginError,
+} from "./http.mjs";
 
 export const AGENT_SCOPE = "auction:read";
 const TTL_SECONDS = 86400;

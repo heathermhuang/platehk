@@ -5,18 +5,6 @@
   const href = path => {const url=new URL(path,location.origin);url.searchParams.set('lang',language());return url.pathname+url.search+url.hash;};
   const link = (label,path) => {const el=make('a',label);el.href=path;return el;};
 
-  function primaryNavigation() {
-    const host=document.querySelector('.tool-links') || document.querySelector('body:not(.info-page):not(.auction-page) .topbar');
-    if(!host || document.querySelector('[data-info-shell-header]'))return;
-    const legacy=document.querySelector('[aria-label="Plate tools"]');if(legacy&&legacy!==host)legacy.hidden=true;
-    let nav=host.querySelector('.ux-task-nav');if(!nav){nav=make('nav',null,'info-nav ux-task-nav');nav.setAttribute('aria-label',text('主要工具','Primary tools'));host.append(nav);}nav.replaceChildren();
-    for(const [path,zh,en] of [['/','拍賣紀錄','Records'],[`/auction-results/${language()==='en'?'en/':''}index.html`,'已核對結果','Verified results'],['/auctions.html','日程','Auctions'],['/shortlist.html','收藏','Shortlist']])nav.append(link(text(zh,en),path.startsWith('/auction-results/')?path:href(path)));
-    const more=make('details',null,'site-more');more.append(make('summary',text('更多','More')));const menu=make('div');
-    for(const [path,zh,en] of [['/prices.html','查歷史成交價','Historical prices'],['/discover.html','按預算找車牌','Discover by budget'],['/availability.html','官方可用號碼及申請','Official availability and applications'],['/plates/index.html','熱門車牌','Popular plates'],['/camera.html','相機搜尋','Search by camera'],['/about.html','資料說明','Data guide'],['/audit.html','資料審核','Data audit'],['/api.html','開發者','Developers']]){const anchor=link(text(zh,en),href(path));if(location.pathname===path)anchor.setAttribute('aria-current','page');menu.append(anchor);}
-    more.append(menu);nav.append(more);
-  }
-  primaryNavigation();
-
   function lookupShortcuts() {
     const page = document.body.dataset.decisionPage;
     if (!document.body.classList.contains('data-browser') &&
@@ -43,13 +31,8 @@
   new MutationObserver(lookupShortcuts).observe(document.documentElement, {
     attributes: true, attributeFilter: ['lang'],
   });
-  document.addEventListener('keydown',event=>{if(event.key==='Escape')for(const menu of document.querySelectorAll('.site-more[open]')){menu.open=false;menu.querySelector('summary').focus();}});
-  document.addEventListener('pointerdown',event=>{for(const menu of document.querySelectorAll('.site-more[open]'))if(!menu.contains(event.target))menu.open=false;});
-  for(const button of document.querySelectorAll('#langZh,#langEn,#langZhBtn,#langEnBtn'))button.addEventListener('click',()=>setTimeout(primaryNavigation,0));
-
   const rootQuery=document.querySelector('#q');
   if(rootQuery){
-    const match=document.querySelector('#matchMode');if(match){rootQuery.after(match.closest('label'));match.value=new URLSearchParams(location.search).get('mode')==='exact'?'exact':'contains';match.addEventListener('change',()=>rootQuery.dispatchEvent(new Event('input',{bubbles:true})));}
     const shelf=document.querySelector('#homeShelf');const intro=document.querySelector('#intro');const first=shelf||intro;
     if(first){const details=make('details',null,'ux-secondary');details.append(make('summary',text('日程與資料集說明','Calendar and dataset guide')));first.before(details);for(const el of [shelf,intro])if(el)details.append(el);}
     const signals=document.querySelector('#marketSignal');const pane=document.querySelector('.record-pane');if(signals&&pane)pane.prepend(signals);

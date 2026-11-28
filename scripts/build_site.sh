@@ -17,16 +17,6 @@ cd "$ROOT_DIR"
 python3 scripts/build_dataset.py
 python3 scripts/sync_lny_urls_to_tvrm_physical.py
 python3 scripts/build_tvrm_dataset.py
-python3 scripts/build_events.py
-python3 scripts/build_decision_pages.py
-python3 scripts/build_tvrm_legacy_dataset.py
-python3 scripts/build_all_dataset.py
-python3 scripts/build_all_results_preset.py
-python3 scripts/build_all_search_index.py
-python3 scripts/build_hot_search_cache.py
-python3 scripts/build_popular_plate_pages.py
-python3 scripts/build_public_api.py
-python3 scripts/build_audit_report.py
-python3 scripts/verify_data_integrity.py
+bash scripts/build_site_outputs.sh local
 
 echo "Build completed."

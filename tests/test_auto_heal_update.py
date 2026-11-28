@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import argparse
+import contextlib
 import importlib.util
+import io
 import json
 import sys
 import subprocess
@@ -8,9 +11,16 @@ import tempfile
 import unittest
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+CURRENT_FRESHNESS = {
+    "status": "current",
+    "results": [{"name": "events", "status": "current"},
+                {"name": "api_index", "status": "current"}],
+}
 
 
 def _load_module():
@@ -50,7 +60,7 @@ class AutoHealUpdateTests(unittest.TestCase):
         self.assertEqual(plan["classification"], "production_events_drift")
         self.assertEqual(plan["action"], "run_events_repair")
         self.assertTrue(plan["deploy_required"])
-        self.assertIn("python scripts/build_events.py", plan["commands"])
+        self.assertEqual(plan["commands"], ["bash scripts/build_site_outputs.sh events"])
 
     def test_api_index_drift_runs_incremental_update(self) -> None:
         plan = self.classify(
@@ -66,6 +76,63 @@ class AutoHealUpdateTests(unittest.TestCase):
         self.assertEqual(plan["status"], "repairable")
         self.assertEqual(plan["classification"], "production_generated_output_drift")
         self.assertEqual(plan["action"], "run_incremental_update")
+
+    def test_mixed_probe_failure_and_drift_uses_retry_without_requiring_deploy(self) -> None:
+        import check_production_freshness as probe
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for rel in ("data/events.json", "api/v1/index.json"):
+                path = root / rel
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("{}", encoding="utf-8")
+            args = argparse.Namespace(base_url="https://fixture.test", local_root=root,
+                                      timeout=1, json=True, fail_on_drift=True)
+            output = io.StringIO()
+            with (patch.object(probe, "parse_args", return_value=args),
+                  patch.object(probe, "fetch_json", side_effect=[{"events": []}, TimeoutError("fixture")]),
+                  contextlib.redirect_stdout(output)):
+                self.assertEqual(probe.main(), 3)
+
+        report = json.loads(output.getvalue())
+        self.assertEqual(report["status"], "error")
+        self.assertEqual([entry["status"] for entry in report["results"]], ["drift", "error"])
+        plan = self.classify(freshness=report)
+        self.assertEqual(plan["classification"], "production_freshness_check_error")
+        self.assertEqual(plan["action"], "retry_auto_update")
+        self.assertFalse(plan["deploy_required"])
+
+    def test_incomplete_or_inconsistent_receipts_cannot_authorize_a_freshness_decision(self) -> None:
+        events = {"name": "events", "status": "current"}
+        api = {"name": "api_index", "status": "current"}
+        receipts = [
+            {"status": "current"},
+            {"status": "current", "results": [events, events]},
+            {"status": "drift", "results": [dict(events, status="drift")]},
+            {"status": "current", "results": [dict(events, status="drift"), api]},
+            {"status": "current", "results": [dict(events, matches=False), api]},
+        ]
+        for receipt in receipts:
+            with self.subTest(receipt=receipt):
+                plan = self.classify(freshness=receipt)
+                self.assertEqual(plan["action"], "retry_auto_update")
+                self.assertFalse(plan["deploy_required"])
+
+    def test_invalid_freshness_file_still_produces_a_retry_plan(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            receipt = root / "freshness.json"
+            for content in (None, "{partial", "null"):
+                with self.subTest(content=content):
+                    if content is not None:
+                        receipt.write_text(content, encoding="utf-8")
+                    run = subprocess.run([
+                        sys.executable, str(ROOT / "scripts" / "auto_heal_update.py"), "classify",
+                        "--freshness-json", str(receipt), "--output", str(root / "plan.json"),
+                    ], check=True, capture_output=True, text=True, timeout=15)
+                    plan = json.loads(run.stdout)
+                    self.assertEqual(plan["action"], "retry_auto_update")
+                    self.assertFalse(plan["deploy_required"])
 
     def test_missing_cloudflare_token_blocks_human_required_work(self) -> None:
         plan = self.classify("::error::Set the CLOUDFLARE_API_TOKEN GitHub Actions repository secret.")
@@ -146,10 +213,12 @@ Network fixture reported HTTP 503
                     "source_observation":{"checked_at":"2026-10-14T01:10:00Z", "source_revision":"a"*64, "source_error_count":0}}
         now = datetime(2026, 10, 14, 1, 20, tzinfo=timezone.utc)
         args = {"observer":observer, "observer_verified":True, "failed_run_updated_at":"2026-10-14T01:00:00Z", "now":now}
-        plan = self.module.classify("SOURCE_OBSERVATION_UNAVAILABLE", {"status":"current"}, self.rules, **args)
+        plan = self.module.classify("SOURCE_OBSERVATION_UNAVAILABLE", CURRENT_FRESHNESS, self.rules, **args)
         self.assertEqual(plan["classification"], "source_observation_recovered")
         self.assertEqual(plan["status"], "noop")
         self.assertEqual(plan["commands"], [])
+        self.assertEqual(self.module.classify("SOURCE_OBSERVATION_UNAVAILABLE", {"status": "current"},
+                                              self.rules, **args)["status"], "blocked")
         for changes in [{"source_observation":{**observer["source_observation"], "checked_at":"2026-10-13T23:00:00Z"}}, {"last_outcome":"published"},
                         {"last_outcome":"failed"}, {"last_error":"pdf_http_503"}, {"pending_source_count":1},
                         {"lease_until":int(now.timestamp())+100},
@@ -157,20 +226,20 @@ Network fixture reported HTTP 503
                           [{"checked_at":"invalid"}, {"checked_at":"2026-10-14T02:00:00Z"}, {"source_revision":"b"*64}, {"source_error_count":1}]],
                         {"source_observation":None}, {"source_revision":"unversioned"}]:
             with self.subTest(changes=changes):
-                blocked = self.module.classify("SOURCE_OBSERVATION_UNAVAILABLE", {"status":"current"}, self.rules,
+                blocked = self.module.classify("SOURCE_OBSERVATION_UNAVAILABLE", CURRENT_FRESHNESS, self.rules,
                     **{**args,"observer":{**observer,**changes}})
                 self.assertEqual(blocked["status"], "blocked")
         for changes in [{"pending_source_count":False}, {"lease_until":False}, {"lease_until":"0"},
                         {"source_observation":{**observer["source_observation"], "source_error_count":False}}]:
-            self.assertEqual(self.module.classify("SOURCE_OBSERVATION_UNAVAILABLE", {"status":"current"}, self.rules,
+            self.assertEqual(self.module.classify("SOURCE_OBSERVATION_UNAVAILABLE", CURRENT_FRESHNESS, self.rules,
                 **{**args,"observer":{**observer,**changes}})["status"], "blocked")
         for changes in [{"observer_verified":False}, {"failed_run_updated_at":None},
                         {"failed_run_updated_at":"2026-10-14T01:15:00Z"}]:
-            self.assertEqual(self.module.classify("SOURCE_OBSERVATION_UNAVAILABLE", {"status":"current"}, self.rules,
+            self.assertEqual(self.module.classify("SOURCE_OBSERVATION_UNAVAILABLE", CURRENT_FRESHNESS, self.rules,
                 **{**args,**changes})["status"], "blocked")
         for log in ["SOURCE_PARSE_UNVERIFIED", "SOURCE_OBSERVATION_UNAVAILABLE\nSOURCE_PARSE_UNVERIFIED",
                     "SOURCE_OBSERVATION_UNAVAILABLE\nSet the CLOUDFLARE_API_TOKEN"]:
-            self.assertEqual(self.module.classify(log, {"status":"current"}, self.rules, **args)["status"], "blocked")
+            self.assertEqual(self.module.classify(log, CURRENT_FRESHNESS, self.rules, **args)["status"], "blocked")
         self.assertEqual(self.module.classify("SOURCE_OBSERVATION_UNAVAILABLE", {"status":"drift"}, self.rules, **args)["status"], "blocked")
 
     def test_issue_count_shrink_runs_full_repair(self) -> None:
@@ -217,7 +286,7 @@ Network fixture reported HTTP 503
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root/"failed.log").write_text("SOURCE_OBSERVATION_UNAVAILABLE")
-            (root/"freshness.json").write_text(json.dumps({"status":"current"}))
+            (root/"freshness.json").write_text(json.dumps(CURRENT_FRESHNESS))
             for content, expected in [(json.dumps(receipt), "noop"), ("{partial", "blocked"), (None, "blocked")]:
                 status = root/"status.json"
                 if content is None:

@@ -12,9 +12,18 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
+try:
+    from market_snapshot_files import MARKET_SNAPSHOT_PATH
+    from market_snapshot_policy import MARKET_SOURCE, market_fresh_hours, market_timestamp
+except ModuleNotFoundError as error:
+    if error.name not in {"market_snapshot_files", "market_snapshot_policy"}:
+        raise
+    from scripts.market_snapshot_files import MARKET_SNAPSHOT_PATH
+    from scripts.market_snapshot_policy import MARKET_SOURCE, market_fresh_hours, market_timestamp
+
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_SNAPSHOT = ROOT / "data" / "market" / "28car.active.json"
+DEFAULT_SNAPSHOT = ROOT / MARKET_SNAPSHOT_PATH
 Opener = Callable[..., Any]
 
 
@@ -57,17 +66,17 @@ def verify(snapshot: dict[str, Any], base_url: str, *, opener: Opener = urllib.r
     payload = open_json(query_url, opener=opener)
     expired = False
     if allow_expired:
-        hours = max(1, min(168, int(snapshot.get("fresh_for_hours") or 72)))
+        hours = market_fresh_hours(snapshot.get("fresh_for_hours"))
         cutoff = datetime.now(timezone.utc) - timedelta(hours=hours)
         offers = snapshot["signals"][plate]
-        expired = all(datetime.fromisoformat(str(offer.get("last_seen_at") or "").replace("Z", "+00:00")) < cutoff for offer in offers)
+        expired = all(market_timestamp(offer.get("last_seen_at")) < cutoff for offer in offers)
     if expired:
         if payload.get("availability_detected") is not False or payload.get("source_url"):
             raise RuntimeError(f"Expired market offers were exposed for {plate}")
     else:
         if payload.get("availability_detected") is not True or payload.get("plate") != plate:
             raise RuntimeError(f"Deployed market API did not expose the expected exact signal for {plate}")
-        if payload.get("source") != "28car" or str(payload.get("source_url") or "") not in source_urls:
+        if payload.get("source") != MARKET_SOURCE or str(payload.get("source_url") or "") not in source_urls:
             raise RuntimeError(f"Deployed market API signal for {plate} does not match the refreshed snapshot")
 
     hidden_urls = [

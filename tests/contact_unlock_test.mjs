@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
 import worker from "../cloudflare-worker/src/index.mjs";
+import { advertisedContact } from "../cloudflare-worker/src/contact-unlock.mjs";
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
 const now = new Date().toISOString();
 const listing = { listing_id: "n100001", source_url: "https://m.28car.com/num_dsp.php?h_vid=50000001", price_type: "fixed", asking_price_hkd: 88000, first_seen_at: now, last_seen_at: now };
@@ -26,6 +27,7 @@ const realFetch = globalThis.fetch;
 globalThis.fetch = async (input, options) => {
   const url = new URL(input);
   assert.equal(url.origin, "https://api.stripe.com");
+  assert.equal(options.redirect, "manual");
   assert.equal(options.headers["stripe-version"], "2026-09-30.endive");
   stripeCalls++;
   if (url.pathname === "/v1/prices/price_fixture") return Response.json(catalogPrice);
@@ -56,7 +58,52 @@ const call = (route, { body, cookie, origin = "https://plate.hk", overrideEnv = 
   const headers = { origin, "cf-connecting-ip": `192.0.2.${ip++}`, ...(body ? { "content-type": "application/json" } : {}), ...(cookie ? { cookie } : {}) };
   return worker.fetch(new Request(`https://plate.hk/api/contact/${route}`, { method: body ? "POST" : "GET", headers, body: body ? JSON.stringify(body) : undefined }), overrideEnv, {});
 };
+
+function controlledBody(chunks, rejectCancel = false) {
+  const state = { pulls: 0, cancelled: false };
+  const body = new ReadableStream({
+    pull(controller) {
+      const chunk = chunks[state.pulls++];
+      if (chunk) controller.enqueue(chunk);
+      else controller.close();
+    },
+    cancel() {
+      state.cancelled = true;
+      if (rejectCancel) throw new Error("fixture cancellation failure");
+    },
+  }, { highWaterMark: 0 });
+  return { body, state };
+}
+
 try {
+  for (const [route, limit] of [["availability", 2_048], ["webhook", 65_536]]) {
+    for (const [declaredBytes, expectedPulls] of [[limit + 1, 0], [limit, 2]]) {
+      const { body, state } = controlledBody(
+        [new Uint8Array(limit), new Uint8Array(1), new Uint8Array(20)], true,
+      );
+      const request = new Request(`https://plate.hk/api/contact/${route}`, {
+        method: "POST",
+        duplex: "half",
+        headers: {
+          origin: "https://plate.hk", "content-type": "application/json",
+          "content-length": String(declaredBytes), "cf-connecting-ip": `192.0.2.${ip++}`,
+        },
+        body,
+      });
+      const response = await worker.fetch(request, env);
+      assert.equal(response.status, 413);
+      assert.equal(response.headers.get("cache-control"), "private, no-store");
+      assert.deepEqual(await response.json(), { error: "request_too_large" });
+      assert.deepEqual(state, { pulls: expectedPulls, cancelled: true });
+      assert.equal(request.body.locked, false);
+    }
+  }
+  assert.equal(stripeCalls, 0);
+
+  const wrongFreshness = { ...contacts, fresh_for_hours: "invalid" };
+  assert.equal(await advertisedContact(new Request("https://plate.hk/"), env, "TEST8", "n100001", {
+    market, contacts: wrongFreshness,
+  }), null);
   let response = await call("availability?plate=TEST8&listing_id=n100001");
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("cache-control"), "private, no-store");
@@ -127,10 +174,21 @@ try {
     return `t=${timestamp},v1=${[...hash].map(byte=>byte.toString(16).padStart(2,"0")).join("")}`;
   };
   const event = {id:"evt_fixture",livemode:false,type:"checkout.session.completed",data:{object:{id:session.id,metadata:{purpose:"seller_whatsapp_unlock"}}}};
-  const webhook = (body,signature,overrideEnv=env) => worker.fetch(new Request("https://plate.hk/api/contact/webhook",{method:"POST",headers:{"stripe-signature":signature,"content-type":"application/json"},body}),overrideEnv,{});
+  const webhook = (body,signature,overrideEnv=env) => worker.fetch(new Request("https://plate.hk/api/contact/webhook",{method:"POST",duplex:"half",headers:{"stripe-signature":signature,"content-type":"application/json"},body}),overrideEnv,{});
   const eventBody=JSON.stringify(event);
   let eventSignature=await sign(eventBody);
   const callsBefore=stripeCalls;
+  const passiveEvent = ' \n{"livemode":false,"type":"fixture.ignored","data":"工具"}\n';
+  const signedText = passiveEvent + " ".repeat(65_536 - Buffer.byteLength(passiveEvent));
+  const signedBytes = Buffer.from(signedText);
+  const boundary = signedBytes.indexOf("工具") + 1;
+  const passiveSignature = await sign(signedText);
+  const intact = await webhook(controlledBody([signedBytes.subarray(0, boundary), signedBytes.subarray(boundary)]).body, passiveSignature);
+  assert.equal(intact.status, 200);
+  assert.deepEqual(await intact.json(), { received: true });
+  const altered = await webhook(controlledBody([signedBytes.subarray(1, boundary), signedBytes.subarray(boundary)]).body, passiveSignature);
+  assert.equal(altered.status, 400);
+  assert.deepEqual(await altered.json(), { error: "invalid_signature" });
   assert.equal((await webhook(eventBody,"invalid")).status,400);
   assert.equal((await webhook(eventBody,await sign(eventBody,Math.floor(Date.now()/1000)-1000))).status,400);
   assert.equal((await webhook(eventBody+" ",eventSignature)).status,400);
