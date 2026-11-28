@@ -79,7 +79,10 @@ function createAssetBinding(root) {
         "content-type": MIME_TYPES.get(extname(path).toLowerCase()) || "application/octet-stream",
       });
       if (request.method === "HEAD") return new Response(null, { status: 200, headers });
-      return new Response(createReadStream(path), { status: 200, headers });
+      // Give Response a web stream directly. Node 22's conversion from an
+      // async iterable can close its byte controller twice on cancellation.
+      const body = ReadableStream.from(createReadStream(path));
+      return new Response(body, { status: 200, headers });
     },
   };
 }
