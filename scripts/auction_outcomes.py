@@ -141,12 +141,16 @@ def enrich_sources(data: Path, rounds: list[dict]) -> dict:
         auctions = json.loads(auctions_path.read_text(encoding="utf-8"))
         summaries_per_date = Counter(auction.get("auction_date") for auction in auctions)
         archived_handouts = {
-            row["source_url"]: row["pdf_url"] for row in rows
+            row["source_url"]: row for row in rows
             if row.get("source_type") == "td_handout" and row.get("source_url") and row.get("pdf_url")
         }
         for auction in auctions:
             if archive := archived_handouts.get(auction.get("pdf_url")):
-                auction["archived_pdf_url"] = archive
+                auction.update(
+                    archived_pdf_url=archive["pdf_url"],
+                    source_type=archive["source_type"],
+                    source_format=archive["source_format"],
+                )
             day = auction.get("auction_date")
             # Several summaries can describe separate source documents on a date.
             if summaries_per_date[day] == 1 and day in issue_counts:

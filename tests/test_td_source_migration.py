@@ -114,6 +114,32 @@ console.log(JSON.stringify(JSON.parse(readFileSync(0, 'utf8')).map(pvrmRegistrat
                 {**selected, "source-c": "2018-missing.pdf"},
             )
 
+    def test_incremental_builder_persists_the_preferred_source_alias(self):
+        from auction_outcomes import enrich_sources
+        from trusted_sources import JANUARY_HANDOUT_DATE, JANUARY_HANDOUT_URL
+
+        base = Path(__file__).resolve().parents[1] / "data/tvrm_eauction"
+        source_name = next(name for name, url in iter_tvrm_source_entries(
+            (base / "sources.tsv").read_text()) if url == JANUARY_HANDOUT_URL)
+        source = build_tvrm_dataset.AuctionPdf("eauction", JANUARY_HANDOUT_DATE, "", JANUARY_HANDOUT_URL)
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "tvrm_eauction"
+            pdfs = target / "pdfs"
+            pdfs.mkdir(parents=True)
+            (pdfs / source_name).write_bytes((base / "pdfs" / source_name).read_bytes())
+            missing = "1970-01-01_missing.pdf"
+            (target / "sources.tsv").write_text(
+                f"{missing}\t{source.pdf_url}\n{source_name}\t{source.pdf_url}\n")
+            with patch.dict("os.environ", {"PDF_PARSE_CACHE_DIR": str(target / "cache")}):
+                self.assertEqual(build_tvrm_dataset.build_one("eauction", [source], target), 0)
+            self.assertEqual((target / "sources.tsv").read_text(), f"{source_name}\t{source.pdf_url}\n")
+            self.assertEqual(len(json.loads((target / "issues" / f"{source.date_iso}.json").read_text())), 220)
+            enrich_sources(Path(directory), [])
+            summary, = json.loads((target / "auctions.json").read_text())
+            self.assertEqual(summary["source_type"], "td_handout")
+            self.assertEqual(summary["source_format"], "pdf")
+
+
     def test_source_tsv_preserves_the_previous_legacy_column_policy(self):
         inventory = " filename.pdf\t source \tcolumn\nignored\n\t\n"
         self.assertEqual(list(iter_tvrm_source_entries(inventory)),
