@@ -8,7 +8,7 @@ async function checkAccessibility(page) {
   const issues=await page.evaluate(async()=> (await axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa']}})).violations.map(item=>({id:item.id,nodes:item.nodes.map(node=>node.target)})));
   expect(issues).toEqual([]);
 }
-const signal = { availability_detected: true, plate: 'TEST8', listing_id: 'n100001', source_url: 'https://m.28car.com/num_dsp.php?h_vid=50000001', contact_unlock_available: true };
+const signal = { availability_detected: true, fresh_until: new Date(Date.now() + 60_000).toISOString(), plate: 'TEST8', listing_id: 'n100001', source_url: 'https://m.28car.com/num_dsp.php?h_vid=50000001', contact_unlock_available: true };
 const preview = {available:true,price_hkd:99,plate:'TEST8',listing_id:'n100001',asking_price_hkd:88000,observed_at:new Date().toISOString(),source_url:signal.source_url};
 const contact = { ...preview, plate: 'TEST8', listing_id: 'n100001', whatsapp_number: '85261112222', whatsapp_url: 'https://wa.me/85261112222' };
 async function sources(page) { await page.route('**/api/market_signal?*', route => route.fulfill({ json: signal })); }

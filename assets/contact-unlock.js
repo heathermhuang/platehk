@@ -208,7 +208,13 @@
     el("title").textContent = t.unavailableTitle;
     el("description").textContent = t.unavailable;
     status.textContent = "";
-    fetch(`/api/market_signal?plate=${encodeURIComponent(plate)}`,{cache:"no-store"})
-      .then(response => response.json()).then(signal => { if (signal.listing_id === listing) setListing(signal); }).catch(() => {});
+    Promise.all([
+      fetch(`/api/market_signal?plate=${encodeURIComponent(plate)}`, { cache: "no-store" }),
+      import("./market-freshness.mjs"),
+    ]).then(async ([response, { freshMarketSignalDeadline }]) => {
+      if (!response.ok) return;
+      const signal = await response.json();
+      if (freshMarketSignalDeadline(signal) !== null && signal.listing_id === listing) setListing(signal);
+    }).catch(() => {});
   });
 })();

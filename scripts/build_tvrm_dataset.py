@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 import hashlib
 import os
-from trusted_sources import read_source, eauction_reference, eauction_pdf_url
+from trusted_sources import read_source, eauction_reference
 import json
 import re
 import subprocess
@@ -12,12 +12,21 @@ from pathlib import Path
 from typing import Optional
 from urllib.parse import quote, unquote, urljoin, urlsplit, urlunsplit
 
-import pdfplumber
-import pypdfium2 as pdfium
 from bs4 import BeautifulSoup
+from auction_parser_versions import auction_parser_version
 from lny_mixed_parser import is_lny_url, parse_lny_mixed_pdf
-from parse_tvrm_pdfs import parse_physical_rows_by_words
-from pdf_parse_cache import PdfParseCache, parser_version
+from pdf_parse_cache import ParseObserver, PdfParseCache
+from tvrm_eauction_pdf import parse_eauction_document, validate_eauction_result
+from tvrm_pdf_content import (
+    ENGLISH_MONTHS,
+    extract_total_sale_proceeds,
+    extract_tvrm_header_date,
+    extract_zh_date_from_text,
+    iter_physical_table_rows,
+    normalize_space,
+    parse_physical_rows_by_words,
+)
+from tvrm_source_inventory import iter_tvrm_source_entries, select_tvrm_source_files
 
 # TVRM (Traditional Vehicle Registration Marks) datasets:
 # 1) Physical auction result handouts (實體拍賣結果)
@@ -29,23 +38,7 @@ INDEX_URL_TVRM = "https://www.td.gov.hk/tc/public_services/vehicle_registration_
 DATA_DIR = Path("data")
 
 
-AMOUNT_RE = re.compile(r"@?\$?\s*([0-9][0-9,]*)")
-TOTAL_EN_RE = re.compile(
-    r"Total\s+sale\s+proceeds\s+from\s+today'?s\s+auction\s*[:：]?\s*(?:HK)?\s*\$?\s*([0-9,]+)",
-    re.IGNORECASE,
-)
-TOTAL_ZH_RE = re.compile(r"全日拍賣所得款項\s*[:：]?\s*(?:HK)?\s*\$?\s*([0-9,]+)", re.IGNORECASE)
-TOTAL_ZH_PROCEEDS_RE = re.compile(r"拍賣所得\s*\$?\s*([0-9,]+)")
-TOTAL_EN_PROCEEDS_RE = re.compile(r"The\s+total\s+proceeds\s+of\s*\$?\s*([0-9,]+)", re.IGNORECASE)
-
-DATE_ZH_RE = re.compile(r"(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日")
-DATE_EN_RE_DMY = re.compile(r"\b(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})\b")
-DATE_EN_RE_MDY = re.compile(r"\b([A-Za-z]+)\s+(\d{1,2}),?\s+(\d{4})\b")
 FILENAME_DATE_RE = re.compile(r"(20\d{2})(\d{2})(\d{2})")
-
-PLATE_PREFIX_RE = re.compile(r"^[A-Z]{1,2}$")
-PLATE_NUMBER_RE = re.compile(r"^\d{1,4}$")
-UNSOLD_RE = re.compile(r"^(U/S|UNSOLD|未售出)$", re.IGNORECASE)
 
 
 @dataclass
@@ -54,10 +47,6 @@ class AuctionPdf:
     date_iso: str
     date_label_zh: str
     pdf_url: str
-
-
-def normalize_space(text: str) -> str:
-    return re.sub(r"\s+", " ", text or "").strip()
 
 
 def normalize_url(url: str) -> str:
@@ -114,21 +103,8 @@ def extract_date_from_href(href: str) -> Optional[str]:
         decoded = unquote(href or "")
         normalized = re.sub(r"[_%]+", " ", decoded)
         month_map = {
-            "january": 1,
-            "february": 2,
-            "march": 3,
-            "april": 4,
-            "may": 5,
-            "june": 6,
-            "july": 7,
-            "august": 8,
-            "september": 9,
-            "october": 10,
-            "november": 11,
-            "december": 12,
+            **ENGLISH_MONTHS, **{name[:3]: value for name, value in ENGLISH_MONTHS.items()}, "sept": 9,
         }
-        month_map.update({name[:3]: value for name, value in list(month_map.items())})
-        month_map['sept'] = 9
         same_month = re.search(r"\b(\d{1,2})\s*-\s*(\d{1,2})\s+([A-Za-z]+)\s+(20\d{2})\b", normalized)
         if same_month:
             d1, _d2, mon, y = same_month.groups()
@@ -167,37 +143,9 @@ def extract_date_from_href(href: str) -> Optional[str]:
         return None
 
 
-def extract_zh_date_from_text(text: str) -> Optional[str]:
-    m = DATE_ZH_RE.search(text or "")
-    if not m:
-        return None
-    y, mth, d = map(int, m.groups())
-    try:
-        return date(y, mth, d).isoformat()
-    except ValueError:
-        return None
-
-
 def format_zh_date(date_iso: str) -> str:
     dt = datetime.strptime(date_iso, "%Y-%m-%d").date()
     return f"{dt.year}年{dt.month}月{dt.day}日"
-
-
-def parse_amount_hkd(raw: Optional[str]) -> Optional[int]:
-    if not raw:
-        return None
-    t = normalize_space(raw.replace("\n", " "))
-    if not t:
-        return None
-    if UNSOLD_RE.fullmatch(t):
-        return None
-    m = AMOUNT_RE.search(t)
-    if not m:
-        return None
-    try:
-        return int(m.group(1).replace(",", ""))
-    except ValueError:
-        return None
 
 
 def local_pdf_name(date_iso: str, pdf_url: str) -> str:
@@ -345,126 +293,19 @@ def discover_eauction_by_thursdays(start: date, end: date) -> list[AuctionPdf]:
     return sorted(uniq.values(), key=lambda x: (x.date_iso, x.pdf_url))
 
 
-def extract_total_sale_proceeds(pdf_path: Path) -> Optional[int]:
-    doc = pdfium.PdfDocument(str(pdf_path))
-    for page_index in reversed(range(len(doc))):
-        raw = doc[page_index].get_textpage().get_text_range()
-        text = normalize_space(raw)
-        m = (
-            TOTAL_EN_RE.search(text)
-            or TOTAL_ZH_RE.search(text)
-            or TOTAL_EN_PROCEEDS_RE.search(text)
-            or TOTAL_ZH_PROCEEDS_RE.search(text)
-        )
-        if not m:
-            continue
-        try:
-            return int(m.group(1).replace(",", ""))
-        except ValueError:
-            return None
-    return None
-
-
-def extract_first_date_from_pdf(pdf_path: Path) -> Optional[str]:
-    month_map = {
-        "january": 1,
-        "february": 2,
-        "march": 3,
-        "april": 4,
-        "may": 5,
-        "june": 6,
-        "july": 7,
-        "august": 8,
-        "september": 9,
-        "october": 10,
-        "november": 11,
-        "december": 12,
-    }
-
-    def try_build(y: int, mth: int, d: int) -> Optional[str]:
-        try:
-            return date(y, mth, d).isoformat()
-        except ValueError:
-            return None
-
-    try:
-        doc = pdfium.PdfDocument(str(pdf_path))
-    except Exception:
-        return None
-
-    for i in range(min(len(doc), 3)):
-        raw = doc[i].get_textpage().get_text_range() or ""
-        m = DATE_ZH_RE.search(raw)
-        if m:
-            y, mth, d = map(int, m.groups())
-            out = try_build(y, mth, d)
-            if out:
-                return out
-        compact = re.sub(r"\s+", "", raw)
-        m = DATE_ZH_RE.search(compact)
-        if m:
-            y, mth, d = map(int, m.groups())
-            out = try_build(y, mth, d)
-            if out:
-                return out
-
-        norm = normalize_space(raw)
-        m = DATE_EN_RE_DMY.search(norm)
-        if m:
-            d, mon, y = m.groups()
-            mth = month_map.get(mon.lower())
-            if mth:
-                out = try_build(int(y), mth, int(d))
-                if out:
-                    return out
-        m = DATE_EN_RE_MDY.search(norm)
-        if m:
-            mon, d, y = m.groups()
-            mth = month_map.get(mon.lower())
-            if mth:
-                out = try_build(int(y), mth, int(d))
-                if out:
-                    return out
-    return None
-
-
-def parse_physical_pdf_rows(pdf_path: Path, source: AuctionPdf) -> list[dict]:
-    rows: list[dict] = []
-    with pdfplumber.open(str(pdf_path)) as doc:
-        for page_no, page in enumerate(doc.pages, start=1):
-            tables = page.extract_tables() or []
-            for table in tables:
-                for row in table:
-                    if not row:
-                        continue
-                    cells = [normalize_space(c or "") for c in row]
-                    # PREFIX or NUMBER can be empty for letters-only or numeric-only marks.
-                    i = 0
-                    while i + 2 < len(cells):
-                        a, b, c = cells[i], cells[i + 1], cells[i + 2]
-                        prefix_mark = PLATE_PREFIX_RE.fullmatch(a) and (
-                            PLATE_NUMBER_RE.fullmatch(b) or not b
-                        )
-                        numeric_mark = not a and PLATE_NUMBER_RE.fullmatch(b)
-                        if prefix_mark or numeric_mark:
-                            amt = parse_amount_hkd(c)
-                            if amt is not None:
-                                single = normalize_space(f"{a} {b}")
-                                rows.append(
-                                    {
-                                        "auction_date": source.date_iso,
-                                        "single_line": single,
-                                        "double_line": None,
-                                        "amount_hkd": amt,
-                                        "amount_raw": c,
-                                        "pdf_url": source.pdf_url,
-                                        "page": page_no,
-                                    }
-                                )
-                            # unsold rows are ignored (amt None)
-                            i += 3
-                            continue
-                        i += 1
+def _parse_physical_pdf(pdf_path: Path, source: AuctionPdf) -> tuple[list[dict], Optional[int]]:
+    rows = [
+        {
+            "auction_date": source.date_iso,
+            "single_line": table_row["single_line"],
+            "double_line": table_row["double_line"],
+            "amount_hkd": table_row["amount_hkd"],
+            "amount_raw": table_row["amount_raw"],
+            "pdf_url": source.pdf_url,
+            "page": table_row["page"],
+        }
+        for table_row in iter_physical_table_rows(pdf_path, allow_sparse_marks=True)
+    ]
     total = extract_total_sale_proceeds(pdf_path)
     if total is not None and sum(row["amount_hkd"] for row in rows) != total:
         # Table extraction can miss rows outside its detected grid. Use the
@@ -473,7 +314,7 @@ def parse_physical_pdf_rows(pdf_path: Path, source: AuctionPdf) -> list[dict]:
         table_records = {(row["single_line"], row["amount_hkd"]) for row in rows}
         word_records = {(row["single_line"], row["amount_hkd"]) for row in word_rows}
         if table_records <= word_records and sum(row["amount_hkd"] for row in word_rows) == total:
-            return [
+            rows = [
                 {
                     **row,
                     "auction_date": source.date_iso,
@@ -481,7 +322,7 @@ def parse_physical_pdf_rows(pdf_path: Path, source: AuctionPdf) -> list[dict]:
                 }
                 for row in word_rows
             ]
-    return rows
+    return rows, total
 
 
 def parse_lny_mixed_rows_for_tvrm(pdf_path: Path, source: AuctionPdf) -> list[dict]:
@@ -502,115 +343,6 @@ def parse_lny_mixed_rows_for_tvrm(pdf_path: Path, source: AuctionPdf) -> list[di
     # deterministic order
     rows.sort(key=lambda x: (x["single_line"], x["amount_hkd"] if x["amount_hkd"] is not None else -1))
     return rows
-
-
-E_TEXT_RE = re.compile(
-    r"\b([A-Z]{1,2})\s+(\d{1,4})\s+(@?\d{1,3}(?:,\d{3})*|\d{1,9}|U/S)\b"
-)
-
-
-def parse_eauction_pdf_rows(pdf_path: Path, source: AuctionPdf) -> tuple[list[dict], Optional[str]]:
-    # Parse text extracted by pdfium; tables are often not detected.
-    rows: list[dict] = []
-    doc = pdfium.PdfDocument(str(pdf_path))
-    full = []
-    for page_index in range(len(doc)):
-        full.append(doc[page_index].get_textpage().get_text_range())
-    text = "\n".join(full)
-
-    # Try to derive a more accurate date label for this "issue" from the header text.
-    # Example: "2026年2月5日至2026年2月9日..."
-    compact_text = re.sub(r"\s+", "", text)
-    range_match = re.search(r"(\d{4})年(\d{1,2})月(\d{1,2})日至(\d{4})年(\d{1,2})月(\d{1,2})日", compact_text)
-    date_label = None
-    if range_match:
-        y1, m1, d1, y2, m2, d2 = map(int, range_match.groups())
-        date_label = f"{y1}年{m1}月{d1}日至{y2}年{m2}月{d2}日"
-    else:
-        # Newer handouts may omit the second year in Chinese, e.g. "2026年2月26日至3月2日".
-        range_match2 = re.search(r"(\d{4})年(\d{1,2})月(\d{1,2})日至(\d{1,2})月(\d{1,2})日", compact_text)
-        if range_match2:
-            y1, m1, d1, m2, d2 = map(int, range_match2.groups())
-            date_label = f"{y1}年{m1}月{d1}日至{y1}年{m2}月{d2}日"
-        else:
-            en_norm = normalize_space(text)
-            same_month_en = re.search(
-                r"\b(\d{1,2})\s*-\s*(\d{1,2})\s+([A-Za-z]+)\s+(20\d{2})\b",
-                en_norm,
-                re.IGNORECASE,
-            )
-            if same_month_en:
-                d1, d2, mon, y = same_month_en.groups()
-                month_map = {
-                    "january": 1,
-                    "february": 2,
-                    "march": 3,
-                    "april": 4,
-                    "may": 5,
-                    "june": 6,
-                    "july": 7,
-                    "august": 8,
-                    "september": 9,
-                    "october": 10,
-                    "november": 11,
-                    "december": 12,
-                }
-                mth = month_map.get(mon.lower())
-                if mth:
-                    date_label = f"{int(y)}年{mth}月{int(d1)}日至{int(y)}年{mth}月{int(d2)}日"
-            else:
-                cross_month_en = re.search(
-                    r"\b(\d{1,2})\s+([A-Za-z]+)\s*-\s*(\d{1,2})\s+([A-Za-z]+)\s+(20\d{2})\b",
-                    en_norm,
-                    re.IGNORECASE,
-                )
-                if cross_month_en:
-                    d1, mon1, d2, mon2, y = cross_month_en.groups()
-                    month_map = {
-                        "january": 1,
-                        "february": 2,
-                        "march": 3,
-                        "april": 4,
-                        "may": 5,
-                        "june": 6,
-                        "july": 7,
-                        "august": 8,
-                        "september": 9,
-                        "october": 10,
-                        "november": 11,
-                        "december": 12,
-                    }
-                    m1 = month_map.get(mon1.lower())
-                    m2 = month_map.get(mon2.lower())
-                    if m1 and m2:
-                        date_label = f"{int(y)}年{m1}月{int(d1)}日至{int(y)}年{m2}月{int(d2)}日"
-
-    for m in E_TEXT_RE.finditer(text):
-        prefix, number, raw_amount = m.group(1), m.group(2), m.group(3)
-        amt = parse_amount_hkd(raw_amount)
-        if amt is None and not UNSOLD_RE.fullmatch(raw_amount):
-            continue
-        rows.append(
-            {
-                "auction_date": source.date_iso,
-                "single_line": f"{prefix} {number}",
-                "double_line": None,
-                "amount_hkd": amt,
-                "amount_raw": raw_amount,
-                "pdf_url": source.pdf_url,
-                "page": None,
-            }
-        )
-    if eauction_reference(source.pdf_url):
-        for row in rows:
-            row.update(pdf_url=eauction_pdf_url(source.pdf_url), source_url=source.pdf_url,
-                       source_format="pdf", source_type="eauction_platform")
-    # Dedup within PDF (text extraction can sometimes repeat)
-    uniq = {}
-    for r in rows:
-        key = (r["single_line"], r["amount_hkd"])
-        uniq[key] = r
-    return list(uniq.values()), date_label
 
 
 def dedupe_issue_rows(rows: list[dict]) -> list[dict]:
@@ -644,19 +376,6 @@ def dedupe_issue_rows(rows: list[dict]) -> list[dict]:
     )
 
 
-def extract_start_date_from_zh_range(label: Optional[str]) -> Optional[str]:
-    if not label:
-        return None
-    m = re.search(r"(\d{4})年(\d{1,2})月(\d{1,2})日", label)
-    if not m:
-        return None
-    y, mth, d = map(int, m.groups())
-    try:
-        return date(y, mth, d).isoformat()
-    except ValueError:
-        return None
-
-
 def parse_tvrm_document(kind: str, pdf_path: Path, pdf: AuctionPdf, lny_url_set: set[str] | None, pvrm_date_by_url: dict[str, str] | None) -> dict:
     if kind == "physical":
         date_iso = pdf.date_iso
@@ -665,7 +384,7 @@ def parse_tvrm_document(kind: str, pdf_path: Path, pdf: AuctionPdf, lny_url_set:
         if date_iso == "1970-01-01" and pvrm_date_by_url and pdf.pdf_url in pvrm_date_by_url:
             date_iso = pvrm_date_by_url[pdf.pdf_url]
             date_label = format_zh_date(date_iso)
-        date_from_pdf = extract_first_date_from_pdf(pdf_path)
+        date_from_pdf = extract_tvrm_header_date(pdf_path, tolerate_open_failure=True)
         if date_from_pdf and date_from_pdf != date_iso:
             print(
                 f"[physical] WARN: filename/index date mismatch; using PDF date {date_from_pdf}"
@@ -681,30 +400,24 @@ def parse_tvrm_document(kind: str, pdf_path: Path, pdf: AuctionPdf, lny_url_set:
         )
         if (lny_url_set and pdf.pdf_url in lny_url_set) or is_lny_url(pdf.pdf_url):
             rows = parse_lny_mixed_rows_for_tvrm(pdf_path, source)
+            total_proceeds = extract_total_sale_proceeds(pdf_path)
         else:
-            rows = parse_physical_pdf_rows(pdf_path, source)
-    else:
-        rows, date_label = parse_eauction_pdf_rows(pdf_path, pdf)
-        date_label = date_label or pdf.date_label_zh
-    total_proceeds = extract_total_sale_proceeds(pdf_path)
-    if eauction_reference(pdf.pdf_url):
-        if extract_start_date_from_zh_range(date_label or '') != pdf.date_iso:
-            raise ValueError('SOURCE_PARSE_UNVERIFIED: E-Auction PDF dates differ from the published round')
-        if not rows or total_proceeds is None or sum(row['amount_hkd'] or 0 for row in rows) != total_proceeds:
-            raise ValueError('SOURCE_PARSE_UNVERIFIED: E-Auction rows do not reconcile to official proceeds')
-    if kind == "physical":
-        # If we corrected the date from PDF content, reflect it in metadata.
-        auction_date = source.date_iso
-        auction_date_label = date_label
-    else:
-        auction_date_label = date_label
-        if pdf.date_iso == "1970-01-01":
-            auction_date = extract_start_date_from_zh_range(date_label) or pdf.date_iso
-        else:
-            auction_date = pdf.date_iso
-    return {"rows": rows, "auction_date": auction_date, "auction_date_label": auction_date_label,
+            rows, total_proceeds = _parse_physical_pdf(pdf_path, source)
+        if eauction_reference(pdf.pdf_url):
+            validate_eauction_result(pdf.date_iso, date_label, rows, total_proceeds)
+        result = {
+            "rows": rows,
+            "auction_date": source.date_iso,
+            "auction_date_label": date_label,
             "total_proceeds_hkd": total_proceeds,
-            "is_lny": bool((lny_url_set and pdf.pdf_url in lny_url_set) or is_lny_url(pdf.pdf_url))}
+        }
+    else:
+        result = parse_eauction_document(
+            pdf_path, source_date=pdf.date_iso,
+            fallback_label=pdf.date_label_zh, source_url=pdf.pdf_url,
+        )
+    result["is_lny"] = bool((lny_url_set and pdf.pdf_url in lny_url_set) or is_lny_url(pdf.pdf_url))
+    return result
 
 
 def build_one(
@@ -713,8 +426,9 @@ def build_one(
     out_dir: Path,
     lny_url_set: Optional[set[str]] = None,
     pvrm_date_by_url: Optional[dict[str, str]] = None,
+    *, on_parse: ParseObserver | None = None,
 ) -> int:
-    cache = PdfParseCache(parser_version(("scripts/build_tvrm_dataset.py", "scripts/build_dataset.py", "scripts/lny_mixed_parser.py", "scripts/parse_tvrm_pdfs.py")))
+    cache = PdfParseCache(auction_parser_version("tvrm"), on_parse=on_parse)
     # Layout matches the PVRM dataset (manifest + per-issue shards + amount-desc preset).
     base = out_dir
     pdf_dir = base / "pdfs"
@@ -729,28 +443,13 @@ def build_one(
     sources_tsv = base / "sources.tsv"
     existing_sources: dict[str, str] = {}
     if sources_tsv.exists():
-        for line in sources_tsv.read_text(encoding="utf-8", errors="replace").splitlines():
-            if "\t" not in line:
-                continue
-            fn, url = line.split("\t", 1)
-            fn = fn.strip()
-            url = url.strip()
-            if fn and url:
-                existing_sources[fn] = url
+        inventory_text = sources_tsv.read_text(encoding="utf-8", errors="replace")
+        for filename, url in iter_tvrm_source_entries(inventory_text):
+            filename, url = filename.strip(), url.strip()
+            if filename and url:
+                existing_sources[filename] = url
 
-    def source_filename_rank(filename: str) -> tuple[int, int, str]:
-        exists = (pdf_dir / filename).exists()
-        return (
-            0 if exists else 1,
-            1 if filename.startswith("1970-01-01_") else 0,
-            filename,
-        )
-
-    existing_file_by_url: dict[str, str] = {}
-    for fn, url in existing_sources.items():
-        current = existing_file_by_url.get(url)
-        if current is None or source_filename_rank(fn) < source_filename_rank(current):
-            existing_file_by_url[url] = fn
+    existing_file_by_url = select_tvrm_source_files(existing_sources.items(), pdf_dir, include_missing=True)
 
     for idx, pdf in enumerate(pdfs, start=1):
         # e-auction seed date might be placeholder; we will keep it as "start date" key.
@@ -778,7 +477,7 @@ def build_one(
         try:
             context = {**asdict(pdf), "lny": bool(lny_url_set and pdf.pdf_url in lny_url_set),
                        "pvrm_date": (pvrm_date_by_url or {}).get(pdf.pdf_url)}
-            parsed = cache.parse(pdf_path, context, lambda: parse_tvrm_document(kind, pdf_path, pdf, lny_url_set, pvrm_date_by_url))
+            parsed = cache.parse(pdf_path, context, lambda snapshot: parse_tvrm_document(kind, snapshot, pdf, lny_url_set, pvrm_date_by_url))
             rows = parsed["rows"]
             auction_date = parsed["auction_date"]
             auction_date_label = parsed["auction_date_label"]
@@ -873,7 +572,7 @@ def build_one(
     return 0
 
 
-def build() -> int:
+def build(*, on_parse: ParseObserver | None = None) -> int:
     print("[1/4] 抓取 TVRM 頁面 PDF (seed)...")
     seeds = scrape_index_seed_pdfs()
 
@@ -990,9 +689,9 @@ def build() -> int:
     out_eauction = DATA_DIR / "tvrm_eauction"
 
     print("解析實體拍賣...")
-    build_one("physical", physical_pdfs, out_physical, lny_url_set=lny_url_set, pvrm_date_by_url=pvrm_date_by_url)
+    build_one("physical", physical_pdfs, out_physical, lny_url_set=lny_url_set, pvrm_date_by_url=pvrm_date_by_url, on_parse=on_parse)
     print("解析網上拍賣...")
-    build_one("eauction", eauction_pdfs, out_eauction, lny_url_set=lny_url_set, pvrm_date_by_url=pvrm_date_by_url)
+    build_one("eauction", eauction_pdfs, out_eauction, lny_url_set=lny_url_set, pvrm_date_by_url=pvrm_date_by_url, on_parse=on_parse)
     print("整合 2007+ 工作簿成交日期到 TVRM 日期分期...")
     subprocess.check_call([sys.executable, str(Path(__file__).with_name("merge_tvrm_exact_workbook.py"))])
 

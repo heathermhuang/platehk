@@ -145,7 +145,7 @@
         optAll.value = "";
         optAll.textContent = t("dsAll");
         sel.appendChild(optAll);
-        for (const k of ["pvrm", "tvrm_physical", "tvrm_eauction", "tvrm_legacy"]) {
+        for (const k of window.PlateAuctionDatasets.CHILD_DATASETS) {
           const o = document.createElement("option");
           o.value = k;
           o.textContent = dsLabel(k);

@@ -46,17 +46,12 @@ Run the tracked-secret and dependency audit:
 When new auction records are published, regenerate the derived artifacts before opening a PR:
 
 ```bash
-python3 scripts/build_dataset.py
-python3 scripts/build_tvrm_dataset.py
-python3 scripts/build_tvrm_legacy_dataset.py
-python3 scripts/build_all_results_preset.py
-python3 scripts/build_all_search_index.py
-python3 scripts/build_hot_search_cache.py
-python3 scripts/build_popular_plate_pages.py
-python3 scripts/build_public_api.py
-python3 scripts/build_audit_report.py
-python3 scripts/verify_data_integrity.py
+bash scripts/build_site.sh
 ```
+
+When changing search-key rules or a shell page's script or stylesheet references,
+regenerate the checked-in browser assets with `python3 scripts/browser_assets.py`.
+Deployment staging builds its own inventory from the versioned HTML.
 
 ## Pull requests
 

@@ -73,20 +73,20 @@ jobs:
             exit 1
           fi
           before_commit="$(git rev-parse "${update_commit}^")"
-          git worktree add --detach "$RUNNER_TEMP/platehk-report-before" "$before_commit"
           python scripts/build_update_telegram_report.py snapshot \
-            --root "$RUNNER_TEMP/platehk-report-before" \
+            --revision "$before_commit" \
             --output "$RUNNER_TEMP/platehk-before-update.json"
           python scripts/check_production_freshness.py \
             --base-url https://plate.hk \
             --fail-on-drift
           python scripts/build_update_telegram_report.py report \
             --before "$RUNNER_TEMP/platehk-before-update.json" \
+            --revision "$update_commit" \
             --output "$RUNNER_TEMP/platehk-update-report.txt" \
             --generated-changed true \
             --committed true \
-            --deploy-enabled true \
-            --drift-before true \
+            --deployment replay \
+            --verification checkout \
             --mode replay-latest \
             --commit-sha "$update_commit"
           {

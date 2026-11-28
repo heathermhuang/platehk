@@ -1,9 +1,18 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { unstable_readConfig } from "wrangler";
 
-export const REQUIRED_SECRETS = ["APP_SECURITY_TOKEN_SECRET"];
+const CONFIG_PATH = fileURLToPath(new URL("../wrangler.jsonc", import.meta.url));
+
+export function readRequiredSecrets(configPath = CONFIG_PATH) {
+  const names = unstable_readConfig({config: configPath}).secrets?.required;
+  if (!Array.isArray(names) || !names.length || names.some(name => typeof name !== "string" || !/^[A-Z][A-Z0-9_]*$/.test(name))) {
+    throw new Error("The Worker configuration must declare required secret names.");
+  }
+  return names;
+}
 const WRANGLER_BIN = process.env.WRANGLER_BIN || "wrangler";
 const DEFAULT_TIMEOUT_MS = 60000;
 
@@ -81,7 +90,7 @@ export function collectSecretNames(payload) {
   return names;
 }
 
-export function parseSecretNames(stdout) {
+export function parseSecretNames(stdout, requiredSecrets = readRequiredSecrets()) {
   const jsonPayload = extractFirstJsonPayload(stdout);
   if (jsonPayload) {
     try {
@@ -93,17 +102,18 @@ export function parseSecretNames(stdout) {
   }
 
   return new Set(
-    REQUIRED_SECRETS.filter((name) => new RegExp(`(^|[^A-Z0-9_])${name}([^A-Z0-9_]|$)`).test(stdout)),
+    requiredSecrets.filter((name) => new RegExp(`(^|[^A-Z0-9_])${name}([^A-Z0-9_]|$)`).test(stdout)),
   );
 }
 
-export function missingRequiredSecrets(stdout, requiredSecrets = REQUIRED_SECRETS) {
-  const names = parseSecretNames(stdout || "");
+export function missingRequiredSecrets(stdout, requiredSecrets = readRequiredSecrets()) {
+  const names = parseSecretNames(stdout || "", requiredSecrets);
   return requiredSecrets.filter((name) => !names.has(name));
 }
 
 export function main() {
-  const result = spawnSync(WRANGLER_BIN, ["secret", "list", "--format", "json"], {
+  const requiredSecrets = readRequiredSecrets();
+  const result = spawnSync(WRANGLER_BIN, ["secret", "list", "--format", "json", "--config", CONFIG_PATH], {
     encoding: "utf8",
     env: {
       ...process.env,
@@ -135,7 +145,7 @@ export function main() {
     );
   }
 
-  const missing = missingRequiredSecrets(result.stdout || "");
+  const missing = missingRequiredSecrets(result.stdout || "", requiredSecrets);
 
   if (missing.length) {
     fail(
@@ -144,7 +154,7 @@ export function main() {
     );
   }
 
-  console.log(`Cloudflare Worker required secrets configured: ${REQUIRED_SECRETS.join(", ")}`);
+  console.log(`Cloudflare Worker required secrets configured: ${requiredSecrets.join(", ")}`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

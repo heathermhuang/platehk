@@ -1,10 +1,11 @@
 import {createEauctionClient} from '../refresh-worker/src/eauction.mjs';
 import {execFileSync} from 'node:child_process';
-import {mkdtempSync,readFileSync,rmSync,mkdirSync,writeFileSync} from 'node:fs';
+import {mkdtempSync,readFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
-import {CONTROL_URL} from './deploy_refresh_worker.mjs';
+import {CONTROL_URL} from './refresh_controller_config.mjs';
+import {writePrivateFile} from './private_file.mjs';
 
 // TD sends folded response headers rejected by Node fetch. curl follows the
 // same ordinary public queue; credentials and signed URLs stay on stdin.
@@ -30,17 +31,17 @@ try {
   else if (process.argv[2]==='download' && process.argv[3]) process.stdout.write((await client.download(process.argv[3])).bytes);
   else if (process.argv[2]==='observe') {
     const sources=[];
-    mkdirSync('.tmp/eauction-pdfs',{recursive:true});
     for (const item of await client.list()) {
       const pdf=await client.download(item.url);
       const sha256=createHash('sha256').update(pdf.bytes).digest('hex');
-      writeFileSync(`.tmp/eauction-pdfs/${item.id}.pdf`,pdf.bytes);
-      const content_sha256=execFileSync(process.env.PYTHON_BIN || 'python3',['scripts/eauction_pdf.py',`.tmp/eauction-pdfs/${item.id}.pdf`],{encoding:'utf8',timeout:30000}).trim();
+      const path = `.tmp/eauction-pdfs/${item.id}.pdf`;
+      await writePrivateFile(path, pdf.bytes);
+      const content_sha256=execFileSync(process.env.PYTHON_BIN || 'python3',['scripts/eauction_pdf.py',path],{encoding:'utf8',timeout:30000}).trim();
       if (!/^[a-f0-9]{64}$/.test(content_sha256)) throw Error('eauction_content_unverified');
       sources.push({...item,sha256,content_sha256,file_name:pdf.file_name});
     }
     const observation={checked_at:new Date().toISOString(),sources};
-    writeFileSync('.tmp/eauction-observed.json',JSON.stringify(observation));
+    await writePrivateFile('.tmp/eauction-observed.json', JSON.stringify(observation));
     if (process.env.REFRESH_CONTROL_TOKEN) {
       const response=await fetch(`${CONTROL_URL}/v1/eauction`,{method:'PUT',redirect:'error',signal:AbortSignal.timeout(30000),headers:{Authorization:`Bearer ${process.env.REFRESH_CONTROL_TOKEN}`,'Content-Type':'application/json'},body:JSON.stringify(observation)});
       if (!response.ok) throw Error(`eauction_control_http_${response.status}`);

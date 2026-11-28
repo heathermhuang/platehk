@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 import json
 import sys
+from collections import defaultdict
 from pathlib import Path
+
+from auction_datasets import DATASET_KEYS, dataset_directory
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
@@ -35,6 +38,10 @@ def verify_dataset(base: Path, label: str) -> int:
         print(f"[{label}] issue_count mismatch: manifest={issue_count}, actual={len(issues)}")
         return 1
 
+    key_field = "auction_key" if label == "all" else "auction_date"
+    summaries_by_key = defaultdict(list)
+    for auction in auctions:
+        summaries_by_key[auction.get(key_field) or auction.get("auction_date")].append(auction)
     total_from_shards = 0
     for issue in issues:
         date_iso = issue.get("auction_date")
@@ -50,6 +57,12 @@ def verify_dataset(base: Path, label: str) -> int:
         rows = load_json(shard_path)
         if len(rows) != expected_count:
             print(f"[{label}] Shard count mismatch on {date_iso}: expected={expected_count}, actual={len(rows)}")
+            return 1
+        issue_key = issue.get(key_field) or date_iso
+        summaries = summaries_by_key[issue_key]
+        if len(summaries) == 1 and summaries[0].get("entry_count") != expected_count:
+            print(f"[{label}] Auction summary count mismatch on {issue_key}: "
+                  f"summary={summaries[0].get('entry_count')}, shard={expected_count}")
             return 1
         total_from_shards += len(rows)
 
@@ -86,15 +99,9 @@ def verify_dataset(base: Path, label: str) -> int:
 
 
 def main() -> int:
-    datasets = [
-        (DATA / "all", "all"),
-        (DATA, "pvrm"),
-        (DATA / "tvrm_physical", "tvrm_physical"),
-        (DATA / "tvrm_eauction", "tvrm_eauction"),
-        (DATA / "tvrm_legacy", "tvrm_legacy"),
-    ]
     rc = 0
-    for base, label in datasets:
+    for label in DATASET_KEYS:
+        base = dataset_directory(DATA, label)
         if not base.exists():
             continue
         # Only verify if it looks like a dataset directory.

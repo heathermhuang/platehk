@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
+import sys
 import unittest
-from unittest.mock import patch
 from pathlib import Path
 
 
@@ -39,7 +40,9 @@ class FrontendContractsTests(unittest.TestCase):
         self.assertIn("data-agenda-next", index_home_js)
         self.assertIn("grid-auto-columns: calc((100% - 30px) / 4)", html)
         self.assertIn("getEventFeed", index_home_js)
-        self.assertIn("./data/events.json", index_js)
+        index_data_js = (ROOT / "assets" / "index.data.js").read_text(encoding="utf-8")
+        self.assertIn("./data/events.json", index_data_js)
+        self.assertNotIn("./data/events.json", index_js)
         self.assertIn("function renderHomeCards(", index_home_js)
         self.assertIn("function syncFocusModeChrome(", index_home_js)
         self.assertIn("function renderResultsContext(", index_home_js)
@@ -47,9 +50,11 @@ class FrontendContractsTests(unittest.TestCase):
         self.assertIn("function emptyResultsMessage(", index_home_js)
         self.assertIn("function renderSearchAssist(", index_present_js)
         market_js = (ROOT / "assets" / "index.market.js").read_text(encoding="utf-8")
+        market_transport = (ROOT / "assets" / "market-request.mjs").read_text(encoding="utf-8")
         plate_market_js = (ROOT / "assets" / "plate.market.js").read_text(encoding="utf-8")
         self.assertIn("function createPlateMarketFlow(", market_js)
-        self.assertIn("./api/market_signal", market_js)
+        self.assertIn('import("./market-request.mjs")', market_js)
+        self.assertIn("./api/market_signal", market_transport)
         self.assertIn("https://wa.me/", market_js)
         self.assertNotIn('const WHATSAPP_NUMBER', market_js)
         self.assertNotIn('"[PLATEHK BUY]"', market_js)
@@ -64,12 +69,13 @@ class FrontendContractsTests(unittest.TestCase):
         self.assertIn("whatsapp-icon", market_js)
         self.assertNotIn('class="market-source-link"', market_js)
         self.assertIn("marketFlow.update({ query: qEl.value, rows: list })", index_js)
-        self.assertIn("availability_detected", plate_market_js)
+        self.assertIn("freshMarketSignalDeadline", plate_market_js)
         self.assertIn('url.hostname === "m.28car.com"', plate_market_js)
         self.assertIn("card.hidden = false", plate_market_js)
         self.assertIn('node("span", "plate", plate)', plate_market_js)
         self.assertIn("function formatAuctionDate(", index_present_js)
-        self.assertIn("function updateIssueTotal(", index_present_js)
+        self.assertIn("function updateIssueView(", index_issue_js)
+        self.assertNotIn("issueTotalEl", index_present_js)
         self.assertIn("function parseInitialState(", index_state_js)
         self.assertIn("function bindControlEvents(", index_state_js)
         self.assertIn("function renderIssuePanel(", index_issue_js)
@@ -98,10 +104,8 @@ class FrontendContractsTests(unittest.TestCase):
 
     def test_search_preserves_invalid_q_for_validation(self) -> None:
         index_js = (ROOT / "assets" / "index.js").read_text(encoding="utf-8")
-        worker = (ROOT / "assets" / "search.worker.js").read_text(encoding="utf-8")
         camera_js = (ROOT / "assets" / "camera.js").read_text(encoding="utf-8")
         self.assertNotIn('.replace(/Q/g, "")', index_js)
-        self.assertNotIn(".replace(/Q/g, '')", worker)
         self.assertIn('.replace(/I/g, "1")', camera_js)
         self.assertIn('.replace(/O/g, "0")', camera_js)
         self.assertIn('.replace(/Q/g, "")', camera_js)
@@ -144,7 +148,7 @@ class FrontendContractsTests(unittest.TestCase):
             "scripts/build_popular_plate_pages.py",
         ):
             self.assertIn(favicon_ref, (ROOT / path).read_text(encoding="utf-8"), path)
-        self.assertIn("pvrm-static-v166", (ROOT / "sw.js").read_text(encoding="utf-8"))
+        self.assertIn("const CACHE_VERSION = 'v186';", (ROOT / "sw.js").read_text(encoding="utf-8"))
 
     def test_camera_prototype_page_and_links_exist(self) -> None:
         camera = (ROOT / "camera.html").read_text(encoding="utf-8")
@@ -327,12 +331,10 @@ class FrontendContractsTests(unittest.TestCase):
         rows = {item.findtext("s:loc", namespaces=namespace): item.findtext("s:lastmod", namespaces=namespace)
                 for item in sitemap.findall("s:url", namespace)}
         manifest = json.loads((ROOT / "data" / "popular_plates_manifest.json").read_text(encoding="utf-8"))
-        import importlib.util
+        from scripts.build_auction_result_pages import sitemap_entries
+        from scripts.verified_auction_rounds import load_verified_rounds
 
-        spec = importlib.util.spec_from_file_location('auction_result_sitemap', ROOT / 'scripts/build_auction_result_pages.py')
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        archive = module.sitemap_entries()
+        archive = sitemap_entries(load_verified_rounds())
         self.assertEqual(len(rows), len(manifest) + 21 + len(archive))
         for item in archive:
             self.assertEqual(rows[f'https://plate.hk{item["href"]}'], item['lastmod'])
@@ -343,32 +345,17 @@ class FrontendContractsTests(unittest.TestCase):
         for item in manifest:
             self.assertEqual(rows[f'https://plate.hk{item["href"]}'], item["lastmod"])
 
-    def test_service_worker_precaches_every_required_homepage_script(self) -> None:
-        html = (ROOT / "index.html").read_text(encoding="utf-8")
+    def test_checked_in_service_worker_precache_matches_shell_dependencies(self) -> None:
+        result = subprocess.run(
+            [sys.executable, str(ROOT / "scripts/browser_assets.py"), "--check"],
+            cwd=ROOT, capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
         service_worker = (ROOT / "sw.js").read_text(encoding="utf-8")
-        self.assertIn("'./about.html'", service_worker)
-        required_scripts = re.findall(r'<script src="(\./assets/[^"]+\.js)(?:\?[^"\s]+)?"></script>', html)
-        self.assertIn("./assets/index.market.js", required_scripts)
-        for script_path in required_scripts:
-            self.assertIn(f"'{script_path}'", service_worker, script_path)
-        for shell_asset in [
-            "./assets/audit.js?v=20261114-01",
-            "./assets/api-page.js?v=20260827-02",
-            "./assets/changelog.js?v=20260827-02",
-            "./assets/info-locale.js?v=20260825-01",
-            "./assets/info-shell.js?v=20260928-01",
-            "./assets/popular-index.js?v=20260825-01",
-            "./assets/plate.market.js?v=20261006-01",
-            "./assets/ledger.css?v=20260825-02",
-        ]:
-            self.assertIn(f"'{shell_asset}'", service_worker, shell_asset)
-
-        for html_name in ["audit.html", "api.html", "changelog.html"]:
-            page = (ROOT / html_name).read_text(encoding="utf-8")
-            exact_assets = re.findall(r'(?:src|href)="(\./assets/[^"]+\?v=[^"]+)"', page)
-            self.assertGreater(len(exact_assets), 0, html_name)
-            for asset in exact_assets:
-                self.assertIn(f"'{asset}'", service_worker, f"{html_name}: {asset}")
+        self.assertIn('"./about.html"', service_worker)
+        self.assertIn('"./assets/index.market.js?v=', service_worker)
+        self.assertIn('"./assets/growth.js?v=', service_worker)
+        self.assertIn('"./assets/decision-core.mjs?v=', service_worker)
 
     def test_public_footers_link_to_github_repository(self) -> None:
         repo_url = "https://github.com/heathermhuang/platehk"
@@ -394,21 +381,26 @@ class FrontendContractsTests(unittest.TestCase):
         self.assertIn("const INDEX_DATASETS =", index_config)
         self.assertNotIn("const I18N =", index_config)
         self.assertNotIn("const DATASETS =", index_config)
-        self.assertIn("window.PLATE_INDEX_CONFIG = { I18N: INDEX_I18N, DATASETS: INDEX_DATASETS };", index_config)
+        self.assertIn("window.PLATE_INDEX_CONFIG = {", index_config)
+        self.assertIn("I18N: INDEX_I18N,", index_config)
+        self.assertIn("DATASETS: INDEX_DATASETS,", index_config)
         self.assertIn("window.PLATE_INDEX_CONFIG", index_js)
 
     def test_vision_api_endpoint_exists(self) -> None:
-        worker_api = (ROOT / "cloudflare-worker" / "src" / "api.mjs").read_text(encoding="utf-8")
-        worker_lib = (ROOT / "cloudflare-worker" / "src" / "lib.mjs").read_text(encoding="utf-8")
+        worker_api = (ROOT / "cloudflare-worker" / "src" / "vision-api.mjs").read_text(encoding="utf-8")
+        worker_vision_auth = (ROOT / "cloudflare-worker" / "src" / "vision-auth.mjs").read_text(encoding="utf-8")
+        worker_openai = (ROOT / "cloudflare-worker" / "src" / "vision-openai.mjs").read_text(encoding="utf-8")
         self.assertIn("async function handleVisionPlate(", worker_api)
-        self.assertIn("/responses", worker_api)
+        self.assertIn('from "./vision-openai.mjs"', worker_api)
+        self.assertIn("/responses", worker_openai)
+        self.assertNotIn("/responses", worker_api)
         self.assertIn("input_image", worker_api)
         self.assertIn("requireJsonContentType(request)", worker_api)
         self.assertIn("sameOriginError(request)", worker_api)
         self.assertIn("requireVisionSessionToken(request, env", worker_api)
         self.assertIn("async function handleVisionSession(", worker_api)
         self.assertIn("issueVisionSessionToken(request, env)", worker_api)
-        self.assertIn("export async function issueVisionSessionToken(", worker_lib)
+        self.assertIn("export async function issueVisionSessionToken(", worker_vision_auth)
         self.assertIn("Hong Kong registration marks do not use the letters I, O, or Q", worker_api)
         self.assertIn("香港車牌不使用英文字母 I、O、Q", worker_api)
 
@@ -419,9 +411,12 @@ class FrontendContractsTests(unittest.TestCase):
         popular_builder = (ROOT / "scripts" / "build_popular_plate_pages.py").read_text(encoding="utf-8")
         scraper = (ROOT / "scripts" / "scrape_28car_market.py").read_text(encoding="utf-8")
 
+        worker_market = (ROOT / "cloudflare-worker" / "src" / "market-signal.mjs").read_text(encoding="utf-8")
+        market_transport = (ROOT / "assets" / "market-request.mjs").read_text(encoding="utf-8")
         self.assertIn('route === "market_signal"', worker_api)
-        self.assertIn('url.searchParams.get("plates")', worker_api)
-        self.assertIn('plates must contain 1 to 200 exact plates', worker_api)
+        self.assertIn('url.searchParams.get("plates")', worker_market)
+        self.assertIn('requested.length > MAX_MARKET_BATCH_SIZE', worker_market)
+        self.assertIn('export const MAX_MARKET_BATCH_SIZE = 200;', market_transport)
         self.assertNotIn('route === "broker_inquiry"', worker_api)
         self.assertNotIn("BROKER_LEADS", worker_api)
         self.assertNotIn("BROKER_NOTIFY_TOKEN", worker_api)
@@ -444,13 +439,10 @@ class FrontendContractsTests(unittest.TestCase):
         self.assertIn(".info-lang-toggle button", ledger_css)
         self.assertIn("./assets/ledger.css?v=20260812-11", index_html)
 
-        # The public checkout excludes the private snapshot. Exercise an actual
-        # generated card with a deterministic positive signal instead of depending
-        # on whichever live offers happened to exist at the last build.
         from scripts import build_popular_plate_pages as pages
-        entry = pages.build_plate_data()[0]
-        with patch.object(pages, "load_active_market_signals", return_value={entry["plate_norm"]: [{}]}):
-            page_html = pages.render_page({entry["plate_norm"]: entry}, entry, [])
+        entries, _ = pages.build_plate_data()
+        entry = entries[0]
+        page_html = pages.render_page({entry["plate_norm"]: entry}, entry, [])
         self.assertIn("data-market-card", page_html)
         self.assertIn(".market-card .plate {", page_html)
         self.assertNotIn(".market-plate::before", page_html)
@@ -458,7 +450,7 @@ class FrontendContractsTests(unittest.TestCase):
 
     def test_camera_vision_ignores_non_hong_kong_plate_formats(self) -> None:
         camera_js = (ROOT / "assets" / "camera.js").read_text(encoding="utf-8")
-        worker_api = (ROOT / "cloudflare-worker" / "src" / "api.mjs").read_text(encoding="utf-8")
+        worker_api = (ROOT / "cloudflare-worker" / "src" / "vision-api.mjs").read_text(encoding="utf-8")
 
         for source in [worker_api]:
             self.assertIn("M-12-34", source)
@@ -476,13 +468,13 @@ class FrontendContractsTests(unittest.TestCase):
         camera_js = (ROOT / "assets" / "camera.js").read_text(encoding="utf-8")
         index_js = (ROOT / "assets" / "index.js").read_text(encoding="utf-8")
         index_state_js = (ROOT / "assets" / "index.state.js").read_text(encoding="utf-8")
-        search_worker = (ROOT / "assets" / "search.worker.js").read_text(encoding="utf-8")
-        worker_lib = (ROOT / "cloudflare-worker" / "src" / "lib.mjs").read_text(encoding="utf-8")
-        worker_api = (ROOT / "cloudflare-worker" / "src" / "api.mjs").read_text(encoding="utf-8")
+        search_rules = (ROOT / "assets" / "search-key.mjs").read_text(encoding="utf-8")
+        worker_api = (ROOT / "cloudflare-worker" / "src" / "vision-api.mjs").read_text(encoding="utf-8")
 
-        for source in [index_js, index_state_js, search_worker, worker_lib]:
-            self.assertRegex(source, re.compile(r'I["\']?,\s*["\']1|/I/g,\s*["\']1["\']|replaceAll\("I", "1"\)'))
-            self.assertRegex(source, re.compile(r'O["\']?,\s*["\']0|/O/g,\s*["\']0["\']|replaceAll\("O", "0"\)'))
+        self.assertIn("normalizePlateInput(qEl.value)", index_state_js)
+        self.assertIn("window.PlateSearchKey", index_js)
+        self.assertRegex(search_rules, re.compile(r'I["\']?,\s*["\']1|/I/g,\s*["\']1["\']|replaceAll\("I", "1"\)'))
+        self.assertRegex(search_rules, re.compile(r'O["\']?,\s*["\']0|/O/g,\s*["\']0["\']|replaceAll\("O", "0"\)'))
 
         self.assertIn('.replace(/I/g, "1")', camera_js)
         self.assertIn('.replace(/O/g, "0")', camera_js)
@@ -501,20 +493,20 @@ class FrontendContractsTests(unittest.TestCase):
         self.assertIn("cf:secrets:check", package["scripts"]["cf:deploy"])
         self.assertIn("cf:secrets:check", package["scripts"]["cf:deploy:ci"])
         self.assertIn("APP_SECURITY_TOKEN_SECRET", wrangler["secrets"]["required"])
-        self.assertIn("APP_SECURITY_TOKEN_SECRET", script)
+        self.assertIn(".secrets?.required", script)
         self.assertIn("wrangler secret put <NAME>", script)
         self.assertIn("wrangler secret put OPENAI_API_KEY", readme)
 
     def test_public_read_endpoints_are_rate_limited(self) -> None:
-        worker_api = (ROOT / "cloudflare-worker" / "src" / "api.mjs").read_text(encoding="utf-8")
-        worker_lib = (ROOT / "cloudflare-worker" / "src" / "lib.mjs").read_text(encoding="utf-8")
+        worker_api = (ROOT / "cloudflare-worker" / "src" / "auction-api.mjs").read_text(encoding="utf-8")
+        worker_http = (ROOT / "cloudflare-worker" / "src" / "http.mjs").read_text(encoding="utf-8")
         self.assertIn("enforcePublicReadRateLimit(request, `issues:${dataset}`", worker_api)
         self.assertIn("enforcePublicReadRateLimit(request, `issue:${dataset}`", worker_api)
         self.assertIn("enforcePublicReadRateLimit(request, `results:${dataset}`", worker_api)
         self.assertIn("enforcePublicReadRateLimit(request, `search:${dataset}`", worker_api)
         self.assertIn('enforcePageSize("search", pageSize, 200)', worker_api)
         self.assertIn('enforcePageSize("results", pageSize, 200)', worker_api)
-        self.assertIn("export function enforcePublicReadRateLimit(", worker_lib)
+        self.assertIn("export function enforcePublicReadRateLimit(", worker_http)
 
     def test_frontend_maps_rate_limited_api_states_to_readable_messages(self) -> None:
         index_config = (ROOT / "assets" / "index.config.js").read_text(encoding="utf-8")
@@ -568,7 +560,7 @@ class FrontendContractsTests(unittest.TestCase):
         skill_md = (ROOT / "skill.md").read_text(encoding="utf-8")
         worker = (ROOT / "cloudflare-worker" / "src" / "index.mjs").read_text(encoding="utf-8")
         worker_api = (ROOT / "cloudflare-worker" / "src" / "api.mjs").read_text(encoding="utf-8")
-        worker_lib = (ROOT / "cloudflare-worker" / "src" / "lib.mjs").read_text(encoding="utf-8")
+        worker_vision_auth = (ROOT / "cloudflare-worker" / "src" / "vision-auth.mjs").read_text(encoding="utf-8")
         worker_mcp = (ROOT / "cloudflare-worker" / "src" / "mcp.mjs").read_text(encoding="utf-8")
         webmcp = (ROOT / "assets" / "index.webmcp.js").read_text(encoding="utf-8")
         api_catalog = (ROOT / ".well-known" / "api-catalog.json").read_text(encoding="utf-8")
@@ -601,13 +593,15 @@ class FrontendContractsTests(unittest.TestCase):
         self.assertIn("serveHomepageMarkdown", worker)
         self.assertIn("oauth/token", worker_api)
         self.assertIn("handleOauthToken", worker_api)
-        self.assertIn("buildOAuthProtectedResourceMetadata", worker_lib)
-        self.assertIn("issueOAuthAccessToken", worker_lib)
-        self.assertIn("requireOAuthAccessToken", worker_lib)
+        self.assertIn("buildOAuthProtectedResourceMetadata", worker_vision_auth)
+        self.assertIn("issueOAuthAccessToken", worker_vision_auth)
+        self.assertIn("requireOAuthAccessToken", worker_vision_auth)
         self.assertIn("buildMcpServerCard", worker_mcp)
         self.assertIn("handleMcpRequest", worker_mcp)
-        self.assertIn("platehk_search", worker_mcp)
-        self.assertIn("platehk_search", webmcp)
+        tool_contracts = (ROOT / "assets" / "auction-tools.mjs").read_text(encoding="utf-8")
+        self.assertIn("platehk_search", tool_contracts)
+        self.assertIn('from "../../assets/auction-tools.mjs"', worker_mcp)
+        self.assertIn("window.PlateAuctionTools.createAuctionTools", webmcp)
         self.assertIn("navigator.modelContext", webmcp)
         self.assertIn('"linkset"', api_catalog)
         self.assertIn('"https://plate.hk/.well-known/oauth-protected-resource"', api_catalog)
@@ -800,7 +794,7 @@ class FrontendContractsTests(unittest.TestCase):
         self.assertIn("url: https://plate.hk/about.html", openapi)
         self.assertIn("DATA.GOV.HK is not the auction-record source", openapi)
         self.assertIn('</about.html>; rel="describedby"', worker)
-        self.assertIn("module.render_about()", cloudflare_builder)
+        self.assertIn("write_popular_plate_pages(target, archive_entries)", cloudflare_builder)
 
     def test_all_generated_plate_pages_have_unique_source_grounded_schema(self) -> None:
         sitemap = (ROOT / "sitemap.xml").read_text(encoding="utf-8")
@@ -936,14 +930,14 @@ class FrontendContractsTests(unittest.TestCase):
         self.assertIn("p.&lt;2&gt;", module.source_link_html({"pdf_url": official, "page": "<2>"}))
 
     def test_security_ci_and_worker_guardrails_exist(self) -> None:
-        worker_lib = (ROOT / "cloudflare-worker" / "src" / "lib.mjs").read_text(encoding="utf-8")
+        worker_http = (ROOT / "cloudflare-worker" / "src" / "http.mjs").read_text(encoding="utf-8")
         workflow = (ROOT / ".github" / "workflows" / "security.yml").read_text(encoding="utf-8")
         check_security = (ROOT / "scripts" / "check_security.sh").read_text(encoding="utf-8")
         secrets_scan = (ROOT / "scripts" / "scan_repo_secrets.py").read_text(encoding="utf-8")
         summarize_security = (ROOT / "scripts" / "summarize_security_events.py").read_text(encoding="utf-8")
         gitignore = (ROOT / ".gitignore").read_text(encoding="utf-8")
-        self.assertIn("enforcePageSize(", worker_lib)
-        self.assertIn("enforcePublicReadRateLimit(", worker_lib)
+        self.assertIn("enforcePageSize(", worker_http)
+        self.assertIn("enforcePublicReadRateLimit(", worker_http)
         self.assertIn("pip_audit", check_security)
         self.assertIn('"ls-files"', secrets_scan)
         self.assertIn("Top events:", summarize_security)

@@ -265,17 +265,24 @@ jobs:
           REFRESH_CONTROL_TOKEN: ${{ secrets.REFRESH_CONTROL_TOKEN }}
         run: node scripts/refresh_control.mjs restore-market
 
+      - name: Resolve PDF parser cache version
+        id: pdf_cache_version
+        if: ${{ steps.repair_lease.outputs.scope == 'official' }}
+        run: python scripts/auction_parser_versions.py >> "$GITHUB_OUTPUT"
+
       - name: Restore validated PDF parsing cache
         if: ${{ steps.repair_lease.outputs.scope == 'official' }}
         uses: actions/cache@v4
         with:
           path: .tmp/pdf-parse-cache
-          key: platehk-pdf-v1-${{ runner.os }}-${{ hashFiles('scripts/build_dataset.py', 'scripts/build_tvrm_dataset.py', 'scripts/lny_mixed_parser.py', 'scripts/parse_tvrm_pdfs.py', 'scripts/pdf_parse_cache.py', 'requirements.txt') }}-${{ github.run_id }}
+          key: platehk-pdf-v1-${{ runner.os }}-${{ steps.pdf_cache_version.outputs.sha }}-${{ github.run_id }}
           restore-keys: |
-            platehk-pdf-v1-${{ runner.os }}-${{ hashFiles('scripts/build_dataset.py', 'scripts/build_tvrm_dataset.py', 'scripts/lny_mixed_parser.py', 'scripts/parse_tvrm_pdfs.py', 'scripts/pdf_parse_cache.py', 'requirements.txt') }}-
+            platehk-pdf-v1-${{ runner.os }}-${{ steps.pdf_cache_version.outputs.sha }}-
 
       - name: Refresh observer-verified changed PDF inputs
         if: ${{ steps.repair_lease.outputs.scope == 'official' }}
+        env:
+          REFRESH_PROBE_ID: ${{ steps.repair_lease.outputs.probe_id }}
         run: python scripts/refresh_sources.py apply
 
       - name: Execute deterministic repair
@@ -285,11 +292,7 @@ jobs:
         run: |
           case "$PLAN_ACTION" in
             run_events_repair)
-              python scripts/build_events.py
-              python scripts/build_popular_plate_pages.py
-              python scripts/build_public_api.py
-              python scripts/build_audit_report.py
-              python scripts/verify_data_integrity.py
+              bash scripts/build_site_outputs.sh events
               ;;
             run_incremental_update|retry_auto_update)
               MODE=incremental bash scripts/cron_update.sh
@@ -308,6 +311,8 @@ jobs:
 
       - name: Build repaired parsed-input catalog
         if: ${{ success() && steps.repair_lease.outputs.scope == 'official' }}
+        env:
+          REFRESH_PROBE_ID: ${{ steps.repair_lease.outputs.probe_id }}
         run: python scripts/refresh_sources.py catalog
 
       - name: Run local verification
@@ -375,35 +380,24 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npm run cf:deploy:official
 
-      - name: Verify production after deploy
-        if: ${{ steps.repair_lease.outputs.run == 'true' && github.event.inputs.deploy != 'false' && (github.event_name != 'workflow_dispatch' || github.event.inputs.dry_run != 'true') && (steps.changes.outputs.changed == 'true' || steps.plan.outputs.deploy_required == 'true' || steps.override.outputs.deploy_required == 'true') }}
-        run: |
-          verified=false
-          for attempt in 1 2 3 4 5; do
-            if python scripts/check_production_freshness.py --base-url https://plate.hk --fail-on-drift \
-              && python scripts/check_market_production.py --base-url https://plate.hk --allow-expired; then
-              verified=true
-              break
-            fi
-            echo "Production is not fresh yet; retrying in 20 seconds (attempt ${attempt}/5)."
-            sleep 20
-          done
-          if [ "$verified" != "true" ]; then
-            python scripts/check_production_freshness.py --base-url https://plate.hk --fail-on-drift
-            python scripts/check_market_production.py --base-url https://plate.hk --allow-expired
-          fi
+      - name: Verify publication
+        id: verify_publication
+        if: ${{ steps.repair_lease.outputs.run == 'true' && github.event.inputs.deploy != 'false' && github.event.inputs.dry_run != 'true' }}
+        run: bash scripts/verify_published_update.sh 6
 
       - name: Acknowledge verified repair
-        if: ${{ success() && steps.repair_lease.outputs.run == 'true' && github.event.inputs.deploy != 'false' && github.event.inputs.dry_run != 'true' }}
-        env:
-          REFRESH_CONTROL_TOKEN: ${{ secrets.REFRESH_CONTROL_TOKEN }}
-        run: node scripts/refresh_control.mjs ack
-
-      - name: Release failed or dry-run repair lease
-        if: ${{ always() && steps.repair_lease.outputs.run == 'true' && (failure() || github.event.inputs.deploy == 'false' || github.event.inputs.dry_run == 'true') }}
+        if: steps.verify_publication.outcome == 'success'
         env:
           REFRESH_CONTROL_TOKEN: ${{ secrets.REFRESH_CONTROL_TOKEN }}
           REFRESH_PROBE_ID: ${{ steps.repair_lease.outputs.probe_id }}
+          REFRESH_SCOPE: ${{ steps.repair_lease.outputs.scope }}
+        run: node scripts/refresh_control.mjs ack
+
+      - name: Release failed or dry-run repair lease
+        if: ${{ always() && steps.repair_lease.outputs.cleanup_probe_id != '' && (failure() || github.event.inputs.deploy == 'false' || github.event.inputs.dry_run == 'true') }}
+        env:
+          REFRESH_CONTROL_TOKEN: ${{ secrets.REFRESH_CONTROL_TOKEN }}
+          REFRESH_PROBE_ID: ${{ steps.repair_lease.outputs.cleanup_probe_id }}
         run: node scripts/refresh_control.mjs release
 
       - name: Write summary

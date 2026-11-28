@@ -1,14 +1,63 @@
 window.createPlateIndexDataFlow = function createPlateIndexDataFlow({
   normalizePlate,
+  validSearchKey,
   t,
-  withTimeout,
-  composeAuctionKey,
-  buildAuctionsByDateMap,
+  isLnyMeta,
   render,
-  updateIssueTotal,
-  applyLanguage,
-  buildIssueOptions,
+  renderPagination,
+  updateIssueView,
+  refreshIssuePanel,
+  rememberSearchQuery,
+  onResultsInvalidated = () => {},
+  datasetKeys,
+  qEl,
+  issueEl,
+  sortEl,
+  matchModeEl,
+  statusEl,
+  pageSize,
 }) {
+  const { composeAuctionKey, issueLookupKey, issueShardPath, validIssueId } = window.PlateAuctionDatasets;
+  const { withRequestDeadline } = window.PlateRequestDeadline;
+  const { lastResultPage, loadResultPage, readResultRows } = window.PlateAuctionResultPage;
+  const { EVENT_FEED_TIMEOUT_MS, readAuctionEventFeed } = window.PlateAuctionEventFeed;
+  let activeDataset = createDatasetSession("all");
+  let activeFilterRequest = null;
+  let eventFeed = null;
+  let currentPage = 1;
+  let pagination = Object.freeze({ page: 1, totalPages: null, canGoPrevious: false, canGoNext: false });
+  let issueResult = null;
+
+  function createDatasetSession(key) {
+    return {
+      key,
+      controller: new AbortController(),
+      manifest: { generated_at: null, total_rows: 0, issue_count: 0, issues: [], top_amount_hkd: null },
+      manifestReady: false,
+      lastUpdatedDate: null,
+      issueKeys: [],
+      issueMeta: new Map(),
+      auctionMeta: new Map(),
+      issues: new Map(),
+    };
+  }
+
+  function indexIssues(session) {
+    for (const row of session.manifest.issues) {
+      const key = issueLookupKey(session.key, row);
+      if (!key) continue;
+      session.issueKeys.push(key);
+      // Preserve the first manifest row for issue navigation and display fallbacks.
+      if (!session.issueMeta.has(key)) session.issueMeta.set(key, row);
+
+      const previous = session.auctionMeta.get(key);
+      session.auctionMeta.set(key, {
+        ...previous,
+        ...row,
+        is_lny: isLnyMeta(previous) || isLnyMeta(row),
+      });
+    }
+  }
   function parseDatasetGeneratedAt(value) {
     if (typeof value !== "string" || !value.trim()) return null;
     const raw = value.trim();
@@ -29,16 +78,47 @@ window.createPlateIndexDataFlow = function createPlateIndexDataFlow({
   }
 
   function cancelActiveFilterRequest() {
-    if (!activeFilterRequestController) return;
-    try {
-      activeFilterRequestController.abort();
-    } catch {}
-    activeFilterRequestController = null;
+    activeFilterRequest?.abort();
+    activeFilterRequest = null;
+    onResultsInvalidated();
+    publishPagination(pagination.page, pagination.totalPages, false);
+    if (issueResult !== null) {
+      issueResult = null;
+      refreshIssuePanel();
+    }
   }
 
-  function isAbortError(err) {
-    const msg = String(err && err.message ? err.message : err || "").toLowerCase();
-    return err?.name === "AbortError" || msg.includes("abort");
+  function resetResultsPage() {
+    currentPage = 1;
+  }
+
+  function publishPagination(page, totalPages, enabled) {
+    pagination = Object.freeze({
+      page,
+      totalPages,
+      canGoPrevious: enabled && page > 1,
+      canGoNext: enabled && page < totalPages,
+    });
+    renderPagination(pagination);
+  }
+
+  function renderResultPage({ rows, total, totalPages, selectedIssue = "", q = "" }) {
+    issueResult = selectedIssue ? Object.freeze({
+      dataset: activeDataset.key, issue: selectedIssue, q, total, totalPages, page: currentPage,
+    }) : null;
+    publishPagination(currentPage, totalPages, true);
+    updateIssueView(selectedIssue);
+    const mode = selectedIssue
+      ? t("modeIssue")(total.toLocaleString(), currentPage, totalPages)
+      : t("modeAll")(currentPage, totalPages);
+    render(rows, total, mode);
+  }
+
+  function changeResultsPage(step) {
+    const canNavigate = step < 0 ? pagination.canGoPrevious : pagination.canGoNext;
+    if (!canNavigate) return;
+    currentPage = pagination.page + step;
+    return applyFilters({ resetPage: false });
   }
 
   function isExactPlateMatch(row, q) {
@@ -48,70 +128,12 @@ window.createPlateIndexDataFlow = function createPlateIndexDataFlow({
     return s === q || d === q;
   }
 
-  function setSearchProgress(loaded, totalIssues) {
-    if (!totalIssues || loaded < 0) {
-      searchProgressEl.classList.remove("visible");
-      return;
-    }
-    const pct = Math.max(0, Math.min(100, Math.round((loaded / totalIssues) * 100)));
-    searchProgressEl.classList.add("visible");
-    searchProgressBarEl.value = pct;
-    searchProgressTextEl.textContent = t("searchProgress")(loaded, totalIssues);
-  }
-
-  function duplicateKeyForRow(row) {
-    const normalized = normalizePlate(row?.single_line || row?.double_line);
-    const amount = row?.amount_hkd == null ? null : Number(row.amount_hkd);
-    if (row?.date_precision === "day" && row?.auction_date) {
-      return JSON.stringify([normalized, amount, String(row.auction_date)]);
-    }
-    return JSON.stringify([normalized, amount]);
-  }
-
-  async function loadAllTvrmLegacyOverlapKeys() {
-    if (allTvrmLegacyOverlapKeys) return allTvrmLegacyOverlapKeys;
-    if (loadingAllTvrmLegacyOverlapKeys) return loadingAllTvrmLegacyOverlapKeys;
-    loadingAllTvrmLegacyOverlapKeys = fetchJsonStrict(`./data/all.tvrm_legacy_overlap.json`, { cache: "force-cache" })
-      .then((obj) => {
-        allTvrmLegacyOverlapKeys = {
-          coarseKeys: new Set(Array.isArray(obj?.keys) ? obj.keys : []),
-          exactKeys: new Set(Array.isArray(obj?.exact_keys) ? obj.exact_keys : []),
-          rowsToDrop: Number(obj?.rows_to_drop || 0),
-        };
-        loadingAllTvrmLegacyOverlapKeys = null;
-        return allTvrmLegacyOverlapKeys;
-      })
-      .catch((err) => {
-        loadingAllTvrmLegacyOverlapKeys = null;
-        throw err;
-      });
-    return loadingAllTvrmLegacyOverlapKeys;
-  }
-
-  function dedupeAllRows(rows, overlapInfo = allTvrmLegacyOverlapKeys) {
-    if (!overlapInfo) return rows;
-    return (rows || []).filter((row) => {
-      if (row?.dataset_key !== "tvrm_legacy") return true;
-      const bucket = row?.date_precision === "day" ? overlapInfo.exactKeys : overlapInfo.coarseKeys;
-      return !bucket?.has(duplicateKeyForRow(row));
-    });
-  }
-
-  const API_STATE = { available: false, checked: false, basePath: "" };
-  let allDatasetSummaryPromise = null;
-  let allAmountDescPresetPromise = null;
-
   function isFileMode() {
     try {
       return typeof location !== "undefined" && location.protocol === "file:";
     } catch {
       return false;
     }
-  }
-
-  async function resolveApiBase() {
-    if (!API_STATE.basePath) API_STATE.basePath = "./api";
-    return API_STATE.basePath;
   }
 
   function isOfflineNow() {
@@ -122,70 +144,81 @@ window.createPlateIndexDataFlow = function createPlateIndexDataFlow({
     }
   }
 
-  async function detectServerApi() {
-    if (API_STATE.checked) return API_STATE.available;
+  async function readAssetJson(url, options) {
+    const response = await fetch(url, options);
+    if (!response.ok) throw new Error(`HTTP ${response.status} from ${url}`);
+    const text = await response.text();
+    try {
+      return JSON.parse(text);
+    } catch {
+      const snippet = text.slice(0, 32).replace(/\s+/g, " ");
+      throw new Error(`Invalid JSON from ${url}: ${snippet}`);
+    }
+  }
+
+  async function loadEventFeed() {
     if (isFileMode()) {
-      API_STATE.available = true;
-      API_STATE.checked = true;
-      return true;
+      eventFeed = { events: [] };
+      return;
     }
-    if (isOfflineNow()) {
-      API_STATE.available = false;
-      return false;
+    try {
+      eventFeed = await withRequestDeadline(null, EVENT_FEED_TIMEOUT_MS, signal =>
+        readAuctionEventFeed("./data/events.json", { signal }),
+      );
+    } catch {
+      eventFeed = { events: [] };
     }
-    API_STATE.checked = true;
-    API_STATE.available = true;
-    return API_STATE.available;
+  }
+
+  async function loadStaticIssueRows(dataset, base, offline, readManifest, key, signal) {
+    if (!key) return [];
+    const canonical = validIssueId(dataset, key);
+    const matchesIssue = row => canonical
+      ? issueLookupKey(dataset, row) === key
+      : String(row?.auction_key || "") === key || String(row?.auction_date || "") === key;
+    if (offline?.presetAmountDesc) return offline.presetAmountDesc.filter(matchesIssue);
+
+    const manifest = await readManifest();
+    const issue = (manifest.issues || []).find(matchesIssue);
+    const file = issue && String(issue.file || (canonical ? issueShardPath(dataset, key) : ""));
+    if (!file) return [];
+    const rows = await readAssetJson(`${base}/${file}`, { cache: "force-cache", signal });
+    return Array.isArray(rows) ? rows : [];
   }
 
   async function staticApiJson(endpoint, params, signal) {
-    const dataset = params.get("dataset") || currentDataset || "all";
+    const dataset = params.get("dataset") || "all";
     const base = `./api/v1/${dataset}`;
     const offlineRoot = typeof window !== "undefined" ? window.PLATE_INDEX_OFFLINE_DATA : null;
     const offline = isFileMode()
       ? offlineRoot?.datasets?.[dataset]
       : null;
     if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+    const session = activeDataset.key === dataset ? activeDataset : null;
+    const readManifest = () => session?.manifestReady ? session.manifest
+      : offline?.manifest || readAssetJson(`${base}/issues.manifest.json`, { cache: "force-cache", signal });
+    const readIssueRows = key => loadStaticIssueRows(dataset, base, offline, readManifest, key, signal);
 
     if (endpoint === "issues") {
-      if (offline?.manifest) return offline.manifest;
-      return await fetchJsonStrict(`${base}/issues.manifest.json`, { cache: "force-cache", signal });
+      return readManifest();
     }
 
     if (endpoint === "issue") {
-      const key = params.get("auction_date") || "";
-      if (!key) return { rows: [] };
-      if (offline?.presetAmountDesc) {
-        const rows = offline.presetAmountDesc.filter((row) => (
-          String(row.auction_key || "") === key
-          || String(row.auction_date || "") === key
-        ));
-        return { rows };
-      }
-      const manifestPayload = await fetchJsonStrict(`${base}/issues.manifest.json`, { cache: "force-cache", signal });
-      const meta = (manifestPayload.issues || []).find((issue) => (
-        String(issue.auction_key || "") === key
-        || String(issue.auction_date || "") === key
-      ));
-      const file = String(meta?.file || "");
-      if (!file) return { rows: [] };
-      const rows = await fetchJsonStrict(`${base}/${file}`, { cache: "force-cache", signal });
-      return { rows: Array.isArray(rows) ? rows : [] };
+      return { rows: await readIssueRows(params.get("auction_date")) };
     }
 
     if (endpoint === "results") {
       const sortMode = params.get("sort") || "amount_desc";
       const page = Math.max(1, Number(params.get("page") || 1));
       const requestedPageSize = Math.max(1, Number(params.get("page_size") || pageSize));
-      const manifestPayload = offline?.manifest
-        || await fetchJsonStrict(`${base}/issues.manifest.json`, { cache: "force-cache", signal });
+      const manifestPayload = await readManifest();
       let rows = [];
       if (offline?.presetAmountDesc) {
         rows = sortRows(offline.presetAmountDesc, sortMode);
       } else if (sortMode === "amount_desc") {
-        rows = await fetchJsonStrict(`${base}/preset.amount_desc.top1000.json`, { cache: "force-cache", signal });
+        rows = await readAssetJson(`${base}/preset.amount_desc.top1000.json`, { cache: "force-cache", signal });
       } else if (dataset !== "all") {
-        rows = await fetchJsonStrict(`${base}/results.slim.json`, { cache: "force-cache", signal });
+        rows = await readAssetJson(`${base}/results.slim.json`, { cache: "force-cache", signal });
         rows = sortRows(Array.isArray(rows) ? rows : [], sortMode);
       }
       const total = Number(manifestPayload.total_rows || rows.length || 0);
@@ -203,19 +236,22 @@ window.createPlateIndexDataFlow = function createPlateIndexDataFlow({
       const sortMode = params.get("sort") || "amount_desc";
       const page = Math.max(1, Number(params.get("page") || 1));
       const requestedPageSize = Math.max(1, Number(params.get("page_size") || pageSize));
-      const manifestPayload = offline?.manifest
-        || await fetchJsonStrict(`${base}/issues.manifest.json`, { cache: "force-cache", signal });
-      const sourceRows = offline?.presetAmountDesc
-        || await fetchJsonStrict(`${base}/preset.amount_desc.top1000.json`, { cache: "force-cache", signal });
+      const issue = params.get("issue");
+      const exact = params.get("mode") === "exact";
+      const sourceRows = issue
+        ? await readIssueRows(issue)
+        : offline?.presetAmountDesc
+          || await readAssetJson(`${base}/preset.amount_desc.top1000.json`, { cache: "force-cache", signal });
       const rows = sortRows((Array.isArray(sourceRows) ? sourceRows : []).filter((row) => {
         if (!q) return true;
+        if (exact) return isExactPlateMatch(row, q);
         return normalizePlate(row.single_line).includes(q) || normalizePlate(row.double_line).includes(q);
       }), sortMode, q);
       const start = (page - 1) * requestedPageSize;
       return {
         page,
         page_size: requestedPageSize,
-        total: rows.length || Number(manifestPayload.total_rows || 0),
+        total: rows.length,
         rows: rows.slice(start, start + requestedPageSize),
       };
     }
@@ -223,12 +259,19 @@ window.createPlateIndexDataFlow = function createPlateIndexDataFlow({
     throw new Error(`Unsupported static API endpoint: ${endpoint}`);
   }
 
-  async function fetchApiJson(endpoint, params, signal) {
-    if (isFileMode()) {
-      return await staticApiJson(endpoint, params, signal);
-    }
-    const apiBase = (await resolveApiBase()) || "./api";
-    const resp = await fetch(`${apiBase}/${endpoint}?${params.toString()}`, { cache: "no-store", signal });
+  function fetchApiJson(endpoint, params, signal) {
+    const timeoutMs = endpoint === "issue" ? 12000 : 15000;
+    return withRequestDeadline(signal, timeoutMs, async requestSignal => {
+      if (isFileMode()) return staticApiJson(endpoint, params, requestSignal);
+      const response = await fetch(`./api/${endpoint}?${params.toString()}`, {
+        cache: "no-store",
+        signal: requestSignal,
+      });
+      return readApiResponse(response);
+    });
+  }
+
+  async function readApiResponse(resp) {
     if (!resp.ok) {
       const retryAfter = Number(resp.headers.get("Retry-After") || 0) || 0;
       const contentType = String(resp.headers.get("Content-Type") || "").toLowerCase();
@@ -252,45 +295,6 @@ window.createPlateIndexDataFlow = function createPlateIndexDataFlow({
     return await resp.json();
   }
 
-  async function loadAllDatasetSummary() {
-    if (allDatasetSummaryPromise) return allDatasetSummaryPromise;
-    allDatasetSummaryPromise = fetchJsonStrict("./api/v1/index.json", { cache: "force-cache" })
-      .then((payload) => {
-        const datasets = payload?.datasets || {};
-        if (datasets.all) {
-          return {
-            totalRows: Number(datasets.all.total_rows || 0),
-            issueCount: Number(datasets.all.issue_count || 0),
-          };
-        }
-        const childKeys = Array.isArray(DATASETS.all?.children) ? DATASETS.all.children : [];
-        let totalRows = 0;
-        let issueCount = 0;
-        for (const key of childKeys) {
-          const meta = datasets[key] || {};
-          totalRows += Number(meta.total_rows || 0);
-          issueCount += Number(meta.issue_count || 0);
-        }
-        return { totalRows, issueCount };
-      })
-      .catch((err) => {
-        allDatasetSummaryPromise = null;
-        throw err;
-      });
-    return allDatasetSummaryPromise;
-  }
-
-  async function loadAllAmountDescPresetRows() {
-    if (allAmountDescPresetPromise) return allAmountDescPresetPromise;
-    allAmountDescPresetPromise = fetchJsonStrict("./data/all.preset.amount_desc.top1000.json", { cache: "force-cache" })
-      .then((rows) => (Array.isArray(rows) ? rows : []))
-      .catch((err) => {
-        allAmountDescPresetPromise = null;
-        throw err;
-      });
-    return allAmountDescPresetPromise;
-  }
-
   function readableApiError(err) {
     if ((err?.status === 429 || err?.code === "rate_limited")) {
       return t("apiRateLimited")(Number(err?.retryAfter || 0) || 0);
@@ -301,11 +305,11 @@ window.createPlateIndexDataFlow = function createPlateIndexDataFlow({
     return err?.message || String(err);
   }
 
-  async function apiSearch({ dataset, q, issue, sortMode, page, pageSize, signal }) {
+  async function apiSearch({ dataset, q, issue, matchMode, sortMode, page, pageSize, signal }) {
     const params = new URLSearchParams();
     params.set("dataset", dataset);
     params.set("q", q);
-    if (document.querySelector("#matchMode")?.value === "exact") params.set("mode", "exact");
+    if (matchMode === "exact") params.set("mode", "exact");
     if (issue) params.set("issue", issue);
     params.set("sort", sortMode);
     params.set("page", String(page));
@@ -350,20 +354,10 @@ window.createPlateIndexDataFlow = function createPlateIndexDataFlow({
     });
   }
 
-  async function apiAllResultsMerged({ sortMode, page, pageSize, signal }) {
-    return apiResults({
-      dataset: "all",
-      sortMode,
-      page,
-      pageSize,
-      signal,
-    });
-  }
-
-  async function apiIssues(dataset) {
+  async function apiIssues(dataset, signal) {
     const params = new URLSearchParams();
     params.set("dataset", dataset);
-    return await fetchApiJson("issues", params);
+    return await fetchApiJson("issues", params, signal);
   }
 
   async function apiIssue(dataset, auctionDate, signal) {
@@ -373,283 +367,181 @@ window.createPlateIndexDataFlow = function createPlateIndexDataFlow({
     return await fetchApiJson("issue", params, signal);
   }
 
-  function getLoadedRowsCount() {
-    let count = 0;
-    for (const rows of loadedIssues.values()) count += rows.length;
-    return count;
-  }
-
-  async function loadIssue(dateIso) {
-    if (!dateIso) return [];
-    if (failedIssues.has(dateIso)) return [];
-    if (loadedIssues.has(dateIso)) return loadedIssues.get(dateIso);
-    if (loadingIssues.has(dateIso)) {
-      const pending = loadingIssues.get(dateIso);
-      try {
-        return await withTimeout(pending, 12000, "issue load timeout");
-      } catch {
-        failedIssues.add(dateIso);
-        loadingIssues.delete(dateIso);
-        loadedIssues.set(dateIso, []);
-        return [];
-      }
-    }
-
-    const p = withTimeout(apiIssue(currentDataset, dateIso), 12000, "issue api timeout")
-      .then((payload) => {
-        const rows = Array.isArray(payload?.rows) ? payload.rows : [];
-        const taggedRows = rows.map((row) => ({
-          ...row,
-          dataset_key: row.dataset_key || currentDataset,
-          auction_key:
-            row.auction_key
-            || (
-              currentDataset === "all"
-                ? composeAuctionKey(row.dataset_key || currentDataset, row.auction_date)
-                : row.auction_date
-            ),
-        }));
-        loadedIssues.set(dateIso, taggedRows);
-        loadingIssues.delete(dateIso);
-        return taggedRows;
-      })
-      .catch(() => {
-        loadingIssues.delete(dateIso);
-        failedIssues.add(dateIso);
-        loadedIssues.set(dateIso, []);
-        return [];
+  async function loadIssue(issueKey, { retryFailed = false } = {}) {
+    if (!issueKey) return [];
+    const session = activeDataset;
+    let issue = session.issues.get(issueKey);
+    if (!issue || (retryFailed && issue.failed)) {
+      issue = { rows: undefined, failed: false };
+      issue.pending = fetchIssueRows(session, issueKey).then((rows) => {
+        issue.rows = rows;
+        return rows;
+      }, error => {
+        issue.failed = true;
+        throw error;
       });
-    loadingIssues.set(dateIso, p);
-    return p;
-  }
-
-  async function ensureLoadedForAllPage(pageNo) {
-    const need = pageNo * pageSize;
-    if (getLoadedRowsCount() >= need) return;
-    for (const dateIso of issueDatesDesc) {
-      if (getLoadedRowsCount() >= need) break;
-      await loadIssue(dateIso);
+      session.issues.set(issueKey, issue);
+    }
+    try {
+      const rows = await issue.pending;
+      return session === activeDataset ? rows : [];
+    } catch (error) {
+      if (session !== activeDataset) return [];
+      throw error;
     }
   }
 
-  function preloadNextPageShard() {
-    const q = normalizePlate(qEl.value);
-    const selectedIssue = issueEl.value || "";
-    const sortMode = sortEl.value;
-    if (selectedIssue) return;
-    if (q) return;
-    if (sortMode !== "date_desc") return;
-    ensureLoadedForAllPage(currentPage + 1).catch(() => {});
+  async function fetchIssueRows(session, issueKey) {
+    const { key, controller } = session;
+    const rows = readResultRows(await apiIssue(key, issueKey, controller.signal));
+    return rows.map((row) => {
+      const datasetKey = row.dataset_key || key;
+      return {
+        ...row,
+        dataset_key: datasetKey,
+        auction_key: row.auction_key || (
+          key === "all" ? composeAuctionKey(datasetKey, row.auction_date) : row.auction_date
+        ),
+      };
+    });
   }
 
-  async function ensureAllIssuesLoaded(version, progressFn) {
-    let scanned = 0;
-    for (const dateIso of issueDatesDesc) {
-      await loadIssue(dateIso);
-      scanned += 1;
-      if (progressFn) progressFn(scanned, issueDatesDesc.length);
-      if (version !== renderVersion) return false;
-    }
-    return true;
-  }
-
-  async function applyFilters({ resetPage = true } = {}) {
-    const version = ++renderVersion;
+  async function applyFilters({ resetPage = true, retryFailedIssue = false } = {}) {
+    const session = activeDataset;
+    const { key: dataset } = session;
     const startedAt = performance.now();
     const q = normalizePlate(qEl.value);
     const selectedIssue = issueEl.value || "";
     const sortMode = sortEl.value;
+    const matchMode = matchModeEl.value === "exact" ? "exact" : "contains";
     cancelActiveFilterRequest();
-    const requestController = new AbortController();
-    activeFilterRequestController = requestController;
-    if (!q || selectedIssue) cancelActiveSearchWorker();
-    setSearchProgress(-1, 0);
-    if (resetPage) currentPage = 1;
+    if (resetPage) resetResultsPage();
+    const page = currentPage;
 
-    if (q && !/^[A-HJ-NPR-Z0-9]{1,16}$/.test(q)) {
+    if (q && !validSearchKey(q)) {
+      updateIssueView(selectedIssue);
       render([], 0, "", { state: "invalid", message: t("invalidQuery") });
-      bottomPrevEl.disabled = bottomNextEl.disabled = true;
       return;
     }
-    const serverApiOk = await detectServerApi();
-    if (version !== renderVersion) return;
-    if (!serverApiOk) {
-      const offlineMsg = isOfflineNow() ? t("apiSearchOfflineFallback") : t("apiSearchUnavailable");
-      statusEl.textContent = offlineMsg;
-      bottomPrevEl.textContent = t("prevPage");
-      bottomNextEl.textContent = t("nextPage");
-      bottomPrevEl.disabled = true;
-      bottomNextEl.disabled = true;
-      bottomInfoEl.textContent = t("bottomAll")(1, 1);
-      updateIssueTotal(selectedIssue || "");
-      window.PlateAnalytics?.lookupError?.({plate:q, dataset:currentDataset, issue:selectedIssue, action:'main_lookup', page_number:currentPage, error_kind:'api_unavailable'});
-      render([], 0, "", { state: "error", message: offlineMsg });
-      return;
-    }
-
-    statusEl.textContent = t("loading");
-
+    const request = new AbortController();
+    activeFilterRequest = request;
+    const { signal } = request;
     try {
-      if (q) {
-        const res = await apiSearch({
-          dataset: currentDataset,
-          q,
-          issue: selectedIssue || "",
-          sortMode,
-          page: currentPage,
-          pageSize,
-          signal: requestController.signal,
+      statusEl.textContent = t("loading");
+
+      if (q || !selectedIssue) {
+        const read = q
+          ? page => apiSearch({ dataset, q, issue: selectedIssue, matchMode, sortMode, page, pageSize, signal })
+          : page => apiResults({ dataset, sortMode, page, pageSize, signal });
+        const result = await loadResultPage(read, {
+          page, pageSize, signal, fallbackTotal: q ? 0 : session.manifest.total_rows,
         });
-        if (version !== renderVersion) return;
-
-        const total = Number(res.total || 0);
-        const totalPages = Math.max(1, Math.ceil(total / pageSize));
-        if (currentPage > totalPages && total > 0) {
-          currentPage = totalPages;
-          if (activeFilterRequestController === requestController) activeFilterRequestController = null;
-          await applyFilters({ resetPage: false });
-          return;
-        }
-
-        bottomPrevEl.textContent = t("prevPage");
-        bottomNextEl.textContent = t("nextPage");
-        bottomPrevEl.disabled = currentPage <= 1;
-        bottomNextEl.disabled = currentPage >= totalPages;
-        bottomInfoEl.textContent = t("bottomAll")(currentPage, totalPages);
-        updateIssueTotal(selectedIssue || "");
-        render(
-          sortRows(res.rows || [], sortMode, q),
+        if (signal.aborted) return;
+        const { rows, total, totalPages } = result;
+        currentPage = result.page;
+        renderResultPage({
+          rows: q ? sortRows(rows, sortMode, q) : rows,
           total,
-          selectedIssue ? t("modeIssue")(total.toLocaleString(), currentPage, totalPages) : t("modeAll")(currentPage, totalPages)
-        );
+          totalPages,
+          selectedIssue,
+          q,
+        });
+        if (!q) return;
         statusEl.textContent = t("statusFmt")(
-          Number(manifest.total_rows || 0).toLocaleString(),
+          Number(session.manifest.total_rows || 0).toLocaleString(),
           total.toLocaleString(),
           ""
         );
+        const exactMatch = rows.some(row => isExactPlateMatch(row, q));
         window.PlateAnalytics?.track("search_complete", {plate: q, result_count: total, duration_ms: performance.now()-startedAt,
-          exact_match: (res.rows || []).some(row => isExactPlateMatch(row, q)), dataset: currentDataset, page_number: currentPage});
+          exact_match: exactMatch, dataset, page_number: currentPage});
         window.PlateAnalytics?.lookup?.({plate:q, result_count:total, duration_ms:performance.now()-startedAt,
-          exact_match:(res.rows || []).some(row => isExactPlateMatch(row,q)), dataset:currentDataset,
+          exact_match:exactMatch, dataset,
           issue:selectedIssue, action:'main_lookup', page_number:currentPage,
-          match_mode:document.querySelector('#matchMode')?.value === 'exact' ? 'exact' : 'contains'});
+          match_mode: matchMode});
         rememberSearchQuery(q);
-        if (activeFilterRequestController === requestController) activeFilterRequestController = null;
         return;
       }
 
-      if (!selectedIssue) {
-        const res =
-          currentDataset === "all"
-            ? await apiAllResultsMerged({
-                sortMode,
-                page: currentPage,
-                pageSize,
-                signal: requestController.signal,
-              })
-            : await apiResults({
-                dataset: currentDataset,
-                sortMode,
-                page: currentPage,
-                pageSize,
-                signal: requestController.signal,
-              });
-        if (version !== renderVersion) return;
-
-        const total = Number(res.total || manifest.total_rows || 0);
-        const totalPages = Math.max(1, Math.ceil(total / pageSize));
-        if (currentPage > totalPages && total > 0) {
-          currentPage = totalPages;
-          if (activeFilterRequestController === requestController) activeFilterRequestController = null;
-          await applyFilters({ resetPage: false });
-          return;
-        }
-
-        bottomPrevEl.textContent = t("prevPage");
-        bottomNextEl.textContent = t("nextPage");
-        bottomPrevEl.disabled = currentPage <= 1;
-        bottomNextEl.disabled = currentPage >= totalPages;
-        bottomInfoEl.textContent = t("bottomAll")(currentPage, totalPages);
-        updateIssueTotal("");
-        render(res.rows || [], total, t("modeAll")(currentPage, totalPages));
-        if (activeFilterRequestController === requestController) activeFilterRequestController = null;
-        return;
-      }
-
-      await loadIssue(selectedIssue);
-      if (version !== renderVersion) return;
-      let out = loadedIssues.get(selectedIssue) || [];
-      out = sortRows(out, sortMode, q);
+      const rows = await loadIssue(selectedIssue, { retryFailed: retryFailedIssue });
+      if (signal.aborted) return;
+      const out = sortRows(rows, sortMode);
       const totalCount = out.length;
-      const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-      if (currentPage > totalPages) currentPage = totalPages;
+      const totalPages = lastResultPage(totalCount, pageSize);
+      currentPage = Math.min(page, totalPages);
       const start = (currentPage - 1) * pageSize;
       const pageRows = out.slice(start, start + pageSize);
-      bottomPrevEl.textContent = t("prevPage");
-      bottomNextEl.textContent = t("nextPage");
-      bottomPrevEl.disabled = currentPage <= 1;
-      bottomNextEl.disabled = currentPage >= totalPages;
-      bottomInfoEl.textContent = t("bottomAll")(currentPage, totalPages);
-      updateIssueTotal(selectedIssue);
-      render(pageRows, totalCount, t("modeIssue")(totalCount.toLocaleString(), currentPage, totalPages));
-      if (activeFilterRequestController === requestController) activeFilterRequestController = null;
+      renderResultPage({ rows: pageRows, total: totalCount, totalPages, selectedIssue });
     } catch (err) {
-      if (activeFilterRequestController === requestController) activeFilterRequestController = null;
-      if (isAbortError(err)) return;
-      if (version !== renderVersion) return;
-      bottomPrevEl.textContent = t("prevPage");
-      bottomNextEl.textContent = t("nextPage");
-      bottomPrevEl.disabled = true;
-      bottomNextEl.disabled = true;
-      bottomInfoEl.textContent = t("bottomAll")(1, 1);
-      updateIssueTotal(selectedIssue || "");
-      window.PlateAnalytics?.track("search_error", {dataset: currentDataset, error_kind: "request_failed"});
-      window.PlateAnalytics?.lookupError?.({plate:q, dataset:currentDataset, issue:selectedIssue, action:'main_lookup', page_number:currentPage, error_kind:'request_failed'});
-      render([], 0, "", { state: "error", message: t("searchFailed") });
+      if (signal.aborted || err?.name === "AbortError") return;
+      // A Service Worker can fulfill a hosted request while the browser is offline.
+      const offline = !isFileMode() && isOfflineNow();
+      const message = t(offline ? "searchOffline" : "searchFailed");
+      const errorKind = offline ? "api_unavailable" : "request_failed";
+      statusEl.textContent = message;
+      publishPagination(1, 1, false);
+      updateIssueView(selectedIssue || "");
+      window.PlateAnalytics?.track("search_error", {dataset, error_kind: errorKind});
+      window.PlateAnalytics?.lookupError?.({plate:q, dataset, issue:selectedIssue, action:'main_lookup', page_number:page, error_kind:errorKind});
+      render([], 0, "", { state: "error", message });
+    } finally {
+      if (activeFilterRequest === request) activeFilterRequest = null;
     }
   }
 
   async function loadDataset(datasetKey) {
-    currentDataset = datasetKey in DATASETS ? datasetKey : "all";
-    localStorage.setItem("dataset", currentDataset);
+    const previous = activeDataset;
+    const key = datasetKeys.includes(datasetKey) ? datasetKey : "all";
+    const session = createDatasetSession(key);
+    activeDataset = session;
+    previous.controller.abort();
+    cancelActiveFilterRequest();
 
-    manifest = { generated_at: null, total_rows: 0, issue_count: 0, issues: [], top_amount_hkd: null };
-    lastUpdatedDate = null;
-    auctionsByDate = {};
-    loadedIssues.clear();
-    loadingIssues.clear();
-    failedIssues.clear();
-    presetAmountDescRows = [];
-    issueDatesDesc = [];
-    currentPage = 1;
+    resetResultsPage();
     issueEl.value = "";
-    issueTotalEl.textContent = "";
+    updateIssueView("");
 
-    if (currentDataset === "tvrm_legacy" && !allTvrmLegacyOverlapKeys) {
-      try {
-        await loadAllTvrmLegacyOverlapKeys();
-      } catch {}
+    try {
+      const payload = await apiIssues(key, session.controller.signal);
+      if (session !== activeDataset) return false;
+      const lastUpdatedDate = parseDatasetGeneratedAt(payload.generated_at);
+      session.lastUpdatedDate = lastUpdatedDate;
+      session.manifest = {
+        generated_at: lastUpdatedDate ? payload.generated_at.trim() : null,
+        total_rows: Number(payload.total_rows || 0),
+        issue_count: Number(payload.issue_count || 0),
+        issues: Array.isArray(payload.issues) ? payload.issues : [],
+        top_amount_hkd: payload.top_amount_hkd == null ? null : Number(payload.top_amount_hkd),
+        top_result_status: payload.top_result_status || "unknown",
+      };
+      indexIssues(session);
+      session.manifestReady = true;
+      return true;
+    } catch (error) {
+      if (session !== activeDataset) return false;
+      throw error;
     }
-
-    const payload = await apiIssues(currentDataset);
-    lastUpdatedDate = parseDatasetGeneratedAt(payload.generated_at);
-    manifest = {
-      generated_at: lastUpdatedDate ? payload.generated_at.trim() : null,
-      total_rows: Number(payload.total_rows || 0),
-      issue_count: Number(payload.issue_count || 0),
-      issues: Array.isArray(payload.issues) ? payload.issues : [],
-      top_amount_hkd: payload.top_amount_hkd == null ? null : Number(payload.top_amount_hkd),
-      top_result_status: payload.top_result_status || "unknown",
-    };
-    auctionsByDate = buildAuctionsByDateMap(payload.issues || []);
   }
 
   return {
     cancelActiveFilterRequest,
+    resetResultsPage,
+    getCurrentPage: () => currentPage,
+    getPagination: () => pagination,
+    getIssueResult: () => issueResult,
+    previousPage: () => changeResultsPage(-1),
+    nextPage: () => changeResultsPage(1),
     loadIssue,
     applyFilters,
     loadDataset,
-    preloadNextPageShard,
-    ensureAllIssuesLoaded,
+    loadEventFeed,
+    getEventFeed: () => eventFeed,
+    getCurrentDataset: () => activeDataset.key,
+    getManifest: () => activeDataset.manifest,
+    getLastUpdatedDate: () => activeDataset.lastUpdatedDate,
+    getAuctionMeta: (key) => activeDataset.auctionMeta.get(key),
+    getIssueDatesDesc: () => activeDataset.issueKeys,
+    getIssueRows: (key) => activeDataset.issues.get(key)?.rows,
+    getIssueMeta: (key) => activeDataset.issueMeta.get(key) ?? null,
   };
 };

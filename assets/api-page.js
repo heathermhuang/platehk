@@ -1,3 +1,8 @@
+      const datasetTags = window.PlateAuctionDatasets.DATASET_KEYS.map((key) => `<code>${key}</code>`);
+      function datasetList(separator, lastSeparator) {
+        return datasetTags.slice(0, -1).join(separator) + lastSeparator + datasetTags.at(-1);
+      }
+
       const I18N = {
         zh: {
           pageTitle: "API 文檔 | Plate.hk",
@@ -14,7 +19,7 @@
             <div class="box">
               <div><code>GET https://plate.hk/api/search?dataset=all&amp;q=88&amp;page=1&amp;page_size=20&amp;sort=amount_desc</code></div>
             </div>
-            <p><code>dataset</code> 可用 <code>all</code>、<code>pvrm</code>、<code>tvrm_physical</code>、<code>tvrm_eauction</code> 或 <code>tvrm_legacy</code>；<code>q</code> 是車牌搜尋字串。回應包含 <code>total</code>、分頁資料及每筆拍賣紀錄。</p>
+            <p><code>dataset</code> 可用 ${datasetList("、", " 或 ")}；<code>q</code> 是車牌搜尋字串。回應包含 <code>total</code>、分頁資料及每筆拍賣紀錄。</p>
             <p><code>curl -G 'https://plate.hk/api/search' --data-urlencode 'dataset=all' --data-urlencode 'q=88' --data-urlencode 'page_size=20'</code></p>
             <h2>搜尋回應格式</h2>
             <p>結果陣列的欄位名稱是 <code>rows</code>，不是 <code>results</code>。以下是穩定的頂層格式；每一列可包含 <code>dataset_key</code>、<code>auction_date</code>、<code>single_line</code>、<code>double_line</code>、<code>amount_hkd</code> 及 <code>pdf_url</code>。</p>
@@ -106,7 +111,7 @@ for (const row of payload.rows) console.log(row.single_line, row.amount_hkd, row
             <div class="box">
               <div><code>GET https://plate.hk/api/search?dataset=all&amp;q=88&amp;page=1&amp;page_size=20&amp;sort=amount_desc</code></div>
             </div>
-            <p><code>dataset</code> accepts <code>all</code>, <code>pvrm</code>, <code>tvrm_physical</code>, <code>tvrm_eauction</code>, or <code>tvrm_legacy</code>; <code>q</code> is the plate query. The response includes <code>total</code>, paging fields, and auction-result rows.</p>
+            <p><code>dataset</code> accepts ${datasetList(", ", ", or ")}; <code>q</code> is the plate query. The response includes <code>total</code>, paging fields, and auction-result rows.</p>
             <p><code>curl -G 'https://plate.hk/api/search' --data-urlencode 'dataset=all' --data-urlencode 'q=88' --data-urlencode 'page_size=20'</code></p>
             <h2>Search response contract</h2>
             <p>The result array is named <code>rows</code>, not <code>results</code>. This is the stable top-level shape; each row can include <code>dataset_key</code>, <code>auction_date</code>, <code>single_line</code>, <code>double_line</code>, <code>amount_hkd</code>, and <code>pdf_url</code>.</p>

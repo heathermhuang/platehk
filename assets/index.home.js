@@ -1,11 +1,15 @@
 window.createPlateIndexHomeViews = function createPlateIndexHomeViews(deps) {
+  const { HK_TIMEZONE, isEstimatedAuctionEvent, pvrmRegistrationWindow, readAuctionEventRange, trustedAuctionEventUrl } =
+    window.PlateAuctionEventRange;
   const {
     escapeHtml,
     t,
     datasetLabelForKey,
     issueLabelForDate,
     normalizePlate,
-    DATASETS,
+    getMatchMode,
+    datasetKeys,
+    datasetCount,
     datasetGuideEl,
     issueGuideEl,
     homeShelfEl,
@@ -69,7 +73,7 @@ window.createPlateIndexHomeViews = function createPlateIndexHomeViews(deps) {
     const facts = [];
     if (currentDataset === "all") {
       facts.push({ k: t("factVisibleRows"), v: Number(manifest.total_rows || 0).toLocaleString() });
-      facts.push({ k: t("factDatasets"), v: String((DATASETS.all?.children || []).length) });
+      facts.push({ k: t("factDatasets"), v: String(datasetCount) });
       return facts;
     }
     if (currentDataset === "tvrm_legacy") {
@@ -102,7 +106,6 @@ window.createPlateIndexHomeViews = function createPlateIndexHomeViews(deps) {
 
   function renderDatasetSwitcher() {
     const currentDataset = getCurrentDataset();
-    const keys = ["all", "pvrm", "tvrm_physical", "tvrm_eauction", "tvrm_legacy"];
     return `
       <div class="dataset-switcher">
         <div class="dataset-switcher-head">
@@ -110,7 +113,7 @@ window.createPlateIndexHomeViews = function createPlateIndexHomeViews(deps) {
           <div class="dataset-switcher-note">${escapeHtml(t("datasetSwitchNote"))}</div>
         </div>
         <div class="dataset-switcher-grid">
-          ${keys
+          ${datasetKeys
             .map((key) => {
               const active = key === currentDataset;
               return `
@@ -200,38 +203,6 @@ window.createPlateIndexHomeViews = function createPlateIndexHomeViews(deps) {
     `;
   }
 
-  function hkBoundaryMs(year, monthIndex, day, hour = 0, minute = 0) {
-    return Date.UTC(year, monthIndex, day, hour - 8, minute);
-  }
-
-  function hkDateParts(nowMs) {
-    const parts = new Intl.DateTimeFormat("en-CA", {
-      timeZone: "Asia/Hong_Kong",
-      year: "numeric",
-      month: "numeric",
-      day: "numeric",
-    }).formatToParts(new Date(nowMs));
-    const out = {};
-    for (const part of parts) {
-      if (part.type !== "literal") out[part.type] = Number(part.value);
-    }
-    return out;
-  }
-
-  function pvrmRegistrationWindow(nowMs) {
-    const { year } = hkDateParts(nowMs);
-    const months = [0, 4, 8];
-    for (const y of [year, year + 1]) {
-      for (const monthIndex of months) {
-        const lastDay = new Date(Date.UTC(y, monthIndex + 1, 0)).getUTCDate();
-        const startMs = hkBoundaryMs(y, monthIndex, 1);
-        const endMs = hkBoundaryMs(y, monthIndex, lastDay, 23, 59);
-        if (nowMs <= endMs) return { startMs, endMs };
-      }
-    }
-    return { startMs: hkBoundaryMs(year + 1, 0, 1), endMs: hkBoundaryMs(year + 1, 0, 31, 23, 59) };
-  }
-
   function agendaStatus(item, nowMs) {
     if (nowMs < item.startMs) return { label: t("auctionAgendaStatusUpcoming"), className: "upcoming" };
     if (nowMs <= item.endMs) return { label: item.registrationWindow ? (getCurrentLang() === "en" ? "Typical application window" : "一般申請月份") : t("auctionAgendaStatusOpen"), className: "open" };
@@ -240,7 +211,7 @@ window.createPlateIndexHomeViews = function createPlateIndexHomeViews(deps) {
 
   function formatAgendaDate(ms, includeTime = false) {
     const options = {
-      timeZone: "Asia/Hong_Kong",
+      timeZone: HK_TIMEZONE,
       year: "numeric",
       month: "short",
       day: "numeric",
@@ -309,24 +280,15 @@ window.createPlateIndexHomeViews = function createPlateIndexHomeViews(deps) {
     return null;
   }
 
-  function parseEventMs(value) {
-    const ms = Date.parse(value || "");
-    return Number.isFinite(ms) ? ms : null;
-  }
-
   function agendaItemFromEvent(event, currentLang, official) {
     const copy = agendaCopyForType(event && event.type);
     if (!copy) return null;
-    const startMs = parseEventMs(event.start_at);
-    const endMs = parseEventMs(event.end_at);
-    if (startMs == null || endMs == null) return null;
+    const range = readAuctionEventRange(event);
+    if (!range) return null;
     const langSuffix = currentLang === "zh" ? "zh" : "en";
-    const detailsHref =
-      event[`source_url_${langSuffix}`]
-      || event[`source_page_url_${langSuffix}`]
-      || official.vrm;
-    const sourcePageHref = event[`source_page_url_${langSuffix}`] || official.vrm;
-    const actionHref = event[`action_url_${langSuffix}`] || "";
+    const sourcePageHref = trustedAuctionEventUrl(event[`source_page_url_${langSuffix}`]) || official.vrm;
+    const detailsHref = trustedAuctionEventUrl(event[`source_url_${langSuffix}`]) || sourcePageHref;
+    const actionHref = trustedAuctionEventUrl(event[`action_url_${langSuffix}`]);
     const links = [];
     const addLink = (text, href) => {
       if (!href || links.some((link) => link.href === href)) return;
@@ -350,9 +312,8 @@ window.createPlateIndexHomeViews = function createPlateIndexHomeViews(deps) {
     }
     return {
       ...copy,
-      registrationWindow: event.type === "pvrm_registration" && event.meta?.source === "computed_recurring_window_from_td_main_page",
-      startMs,
-      endMs,
+      registrationWindow: event.type === "pvrm_registration" && isEstimatedAuctionEvent(event),
+      ...range,
       rangeText: event[`date_label_${langSuffix}`] || "",
       links,
     };
@@ -620,7 +581,7 @@ window.createPlateIndexHomeViews = function createPlateIndexHomeViews(deps) {
       chips.push(`${t("resultsChipRows")}: ${countText}`);
     }
 
-    if (q && !selectedIssue) title = t(document.querySelector("#matchMode")?.value === "exact" ? "resultsTitleQuery" : "resultsTitlePartialQuery")(q);
+    if (q && !selectedIssue) title = t(getMatchMode() === "exact" ? "resultsTitleQuery" : "resultsTitlePartialQuery")(q);
     resultsContextEl.hidden = false;
     resultsContextEl.innerHTML = `
       <div class="results-context-main">

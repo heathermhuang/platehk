@@ -10,7 +10,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from auction_outcomes import LABELS, enrich_sources, raw_status
-from build_auction_result_pages import load_rounds
+from verified_auction_rounds import load_verified_rounds
+from verify_data_integrity import verify_dataset
 
 
 class AuctionOutcomeTests(unittest.TestCase):
@@ -26,11 +27,16 @@ class AuctionOutcomeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)
             (base / "issues").mkdir()
+            original_day, verified_day = "2026-01-01", "2026-02-01"
             rows = [{"single_line": "AA 88", "auction_date": day, "amount_hkd": 5000}
-                    for day in ("2026-01-01", "2026-02-01")]
+                    for day in (original_day, verified_day)]
             (base / "results.slim.json").write_text(json.dumps(rows))
             (base / "results.json").write_text(json.dumps([{**rows[0], "amount_raw": "5,000"}]))
-            (base / "issues.manifest.json").write_text(json.dumps({"issues": [{"auction_date": day} for day in ("2026-01-01", "2026-02-01")]}))
+            issues = [{"auction_date": day, "file": f"issues/{day}.json"} for day in (original_day, verified_day)]
+            (base / "issues.manifest.json").write_text(json.dumps({"issue_count": len(issues), "issues": issues}))
+            auctions_path = base / "auctions.json"
+            summaries = [{"auction_date": original_day, "entry_count": count} for count in (1, 0)]
+            auctions_path.write_text(json.dumps([*summaries, {"auction_date": verified_day, "entry_count": 1}]))
             rounds = [{"dataset": "pvrm", "id": "pvrm-2026-02-01", "start_date": "2026-02-01",
                        "source_url": "https://www.td.gov.hk/result.pdf", "rows": [
                            {"mark": "AA 88", "status": "special_fee", "amount_hkd": 5000, "page": 1},
@@ -40,17 +46,28 @@ class AuctionOutcomeTests(unittest.TestCase):
             actual = json.loads(first)
             self.assertEqual([r["result_status"] for r in actual], ["sold", "assigned_special_fee", "unsold"])
             self.assertIsNone(actual[-1]["amount_hkd"])
+            self.assertEqual(actual[-1]["pdf_url"], rounds[0]["source_url"])
+            self.assertEqual(actual[-1]["page"], 1)
+            summaries_after = auctions_path.read_bytes()
+            self.assertEqual(json.loads(summaries_after), [*summaries, {"auction_date": verified_day, "entry_count": 2}])
+            self.assertEqual(verify_dataset(base, "pvrm"), 0)
             enrich_sources(base, rounds)
             self.assertEqual(first, (base / "results.slim.json").read_bytes())
+            self.assertEqual(summaries_after, auctions_path.read_bytes())
+            auctions_path.write_text(json.dumps([*summaries, {"auction_date": verified_day, "entry_count": 1}]))
+            self.assertEqual(verify_dataset(base, "pvrm"), 1)
             rounds[0]["rows"][0]["amount_hkd"] = 10000
             with self.assertRaisesRegex(ValueError, "conflicts"):
                 enrich_sources(base, rounds)
 
     def test_all_verified_handout_rows_survive_in_each_public_dataset(self):
-        for auction in load_rounds():
+        for auction in load_verified_rounds():
             dataset = auction["dataset"]
             base = ROOT / "api/v1" / dataset
             rows = json.loads((base / "issues" / f"{auction['start_date']}.json").read_text())
+            summaries = json.loads((base / "auctions.json").read_text())
+            counts = [item["entry_count"] for item in summaries if item["auction_date"] == auction["start_date"]]
+            self.assertEqual(counts, [len(rows)], auction["id"])
             by_mark = {r["single_line"].replace(" ", ""): r for r in rows}
             for expected in auction["rows"]:
                 row = by_mark[expected["mark"].replace(" ", "")]
@@ -72,7 +89,8 @@ class AuctionOutcomeTests(unittest.TestCase):
     def test_static_english_answers_do_not_reuse_chinese_outcome_labels(self):
         from bs4 import BeautifulSoup
         import build_popular_plate_pages as pages
-        entry = pages.build_plate_data()[0]
+        entries, _ = pages.build_plate_data()
+        entry = entries[0]
         doc = BeautifulSoup(pages.render_page({entry["plate_norm"]: entry}, entry, []), "html.parser")
         english = " ".join(node.get_text() for node in doc.select('[data-lang-only="en"]'))
         for labels in LABELS.values():

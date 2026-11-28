@@ -4,6 +4,13 @@ import html
 import json
 from pathlib import Path
 
+if __package__:
+    from .auction_datasets import DATASET_KEYS
+    from .auction_event_rules import is_estimated_auction_event
+else:
+    from auction_datasets import DATASET_KEYS
+    from auction_event_rules import is_estimated_auction_event
+
 ROOT = Path(__file__).resolve().parents[1]
 PAGES = {
  'prices': ('香港車牌價錢查詢', 'Hong Kong plate price history'),
@@ -13,6 +20,25 @@ PAGES = {
  'plate': ('車牌紀錄及相似成交', 'Plate history and comparable sales'),
  'shortlist': ('我的車牌清單及比較', 'My plate shortlist and comparison'),
 }
+
+DATASET_LABELS = {
+    "all": ("全部資料集", "All datasets"),
+    "pvrm": ("PVRM", None),
+    "tvrm_physical": ("TVRM 實體拍賣", "TVRM physical"),
+    "tvrm_eauction": ("拍牌易", "E-auction"),
+    "tvrm_legacy": ("1973–2006", None),
+}
+
+
+def dataset_options():
+    options = []
+    for key in DATASET_KEYS:
+        zh, en = DATASET_LABELS[key]
+        label = html.escape(zh)
+        localized = f' data-copy-zh="{label}" data-copy-en="{html.escape(en)}"' if en else ""
+        options.append(f'<option value="{html.escape(key)}"{localized}>{label}</option>')
+    return "".join(options)
+
 
 def bilingual(zh, en, tag='p'):
  return f'<{tag} data-lang-only="zh">{zh}</{tag}><{tag} data-lang-only="en" hidden>{en}</{tag}>'
@@ -63,7 +89,7 @@ def body_for(page):
   for event in events:
    zh,en=titles.get(event['type'],('官方活動','Official event'))
    url=event.get('action_url_en') or event.get('source_url_en') or ''
-   estimated = event.get('meta',{}).get('source') == 'computed_recurring_window_from_td_main_page'
+   estimated = is_estimated_auction_event(event)
    start, end, kind = (html.escape(event[key], quote=True) for key in ('start_at', 'end_at', 'type'))
    out+=f'<section class="decision-event" data-calendar-start="{start}" data-calendar-end="{end}" data-calendar-type="{kind}" data-calendar-estimated="{str(estimated).lower()}">'+bilingual(zh,en,'h2')
    out+='<p class="calendar-event-state" hidden></p>'+bilingual(html.escape(event.get('date_label_zh','')),html.escape(event.get('date_label_en','')))
@@ -71,7 +97,7 @@ def body_for(page):
    out+=link(url,'官方詳情','Official details')+f' <button type="button" data-calendar="{html.escape(event["id"],quote=True)}">'+bilingual('加入日曆','Add to calendar','span')+'</button><p class="calendar-reminder decision-note" hidden></p></section>'
   return out+'<p id="calendarStatus" role="status"></p>'+link('/?sort=date_desc','最新拍賣結果','Latest auction results')
  if page=='discover':
-  return r'''<p class="decision-note" data-lang-only="zh">按預算查閱歷史拍賣金額及結果。</p><p class="decision-note" data-lang-only="en" hidden>Browse historical auction amounts and outcomes by budget.</p>
+  return f'''<p class="decision-note" data-lang-only="zh">按預算查閱歷史拍賣金額及結果。</p><p class="decision-note" data-lang-only="en" hidden>Browse historical auction amounts and outcomes by budget.</p>
 <div class="decision-actions" role="group" aria-label="預算例子" data-label-zh="預算例子" data-label-en="Budget examples"><button type="button" data-budget="5000">HK$5,000</button><button type="button" data-budget="20000">HK$20,000</button><button type="button" data-budget="100000">HK$100,000</button></div>
 <div id="discoveryFeedback" class="discovery-feedback">
   <p id="discoveryStatus" role="status"></p>
@@ -86,7 +112,7 @@ def body_for(page):
 <label><span data-lang-only="zh">字首</span><span data-lang-only="en" hidden>Prefix</span><input name="prefix" maxlength="8"></label><label><span data-lang-only="zh">尾數</span><span data-lang-only="en" hidden>Suffix</span><input name="suffix" maxlength="8"></label>
 <label><span data-lang-only="zh">數字個數</span><span data-lang-only="en" hidden>Number of digits</span><input name="digits" type="number" min="0" max="8" step="1"></label>
 <label><span data-lang-only="zh">日期由（不含粗略年份）</span><span data-lang-only="en" hidden>Date from (excludes coarse years)</span><input name="from" type="date"></label><label><span data-lang-only="zh">日期至</span><span data-lang-only="en" hidden>Date to</span><input name="to" type="date"></label>
-<label><span data-lang-only="zh">資料集</span><span data-lang-only="en" hidden>Dataset</span><select name="dataset"><option value="all" data-copy-zh="全部資料集" data-copy-en="All datasets">全部資料集</option><option value="pvrm">PVRM</option><option value="tvrm_physical" data-copy-zh="TVRM 實體拍賣" data-copy-en="TVRM physical">TVRM 實體拍賣</option><option value="tvrm_eauction" data-copy-zh="拍牌易" data-copy-en="E-auction">拍牌易</option><option value="tvrm_legacy">1973–2006</option></select></label>
+<label><span data-lang-only="zh">資料集</span><span data-lang-only="en" hidden>Dataset</span><select name="dataset">{dataset_options()}</select></label>
 </div></details><div class="decision-actions"><button type="submit"><span data-lang-only="zh">套用篩選</span><span data-lang-only="en" hidden>Apply filters</span></button><button type="reset"><span data-lang-only="zh">清除篩選</span><span data-lang-only="en" hidden>Reset filters</span></button></div></form>
 <p id="queryHelp"></p>
 <p class="decision-note" data-lang-only="zh">金額可能包括特別費用或未核實結果；請核對標示。歷史金額不代表現時估價或可用狀態。</p>
@@ -108,7 +134,7 @@ def render(page):
  <body data-info-page="{page}" data-decision-page="{page}" data-title-zh="{zh} | Plate.hk" data-title-en="{en} | Plate.hk"><div data-info-shell-header></div><main id="main-content" class="decision-main">{bilingual(zh,en,'h1')}
  <nav class="decision-actions" aria-label="Decision tools">{link('/prices.html','價格資料說明','Price guide')} {link('/availability.html','官方可用號碼及申請','Official availability and applications')}</nav>
  {body_for(page)}<p id="decisionNotice" role="status"></p></main><div data-info-shell-footer></div>
- <script src="/assets/info-locale.js?v=20260825-01"></script><script src="/assets/info-shell.js?v=20260928-01"></script><script type="module" src="/assets/decision.js?v=20261114-01"></script></body></html>'''
+ <script src="/assets/info-locale.js?v=20260825-01"></script><script src="/assets/info-shell.js?v=20260928-01"></script><script type="module" src="/assets/decision.js?v=20261128-19"></script></body></html>'''
 
 def build(target=ROOT):
  for page in PAGES:(target/f'{page}.html').write_text(render(page),encoding='utf-8')

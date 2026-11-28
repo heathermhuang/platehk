@@ -1,7 +1,9 @@
 window.createPlateIndexStateFlow = function createPlateIndexStateFlow({
+  resultSort,
   normalizePlate,
-  t,
+  normalizePlateInput,
   qEl,
+  matchModeEl,
   datasetEl,
   issueEl,
   sortEl,
@@ -13,24 +15,15 @@ window.createPlateIndexStateFlow = function createPlateIndexStateFlow({
   setCurrentLang,
   getCurrentDataset,
   cancelActiveFilterRequest,
-  resetSearchSession,
-  setCurrentPage,
   onError,
 }) {
+  const { defaultValue: defaultSort, options: sortOptions } = resultSort;
   let searchDebounceTimer = null;
 
   function clearSearchDebounce() {
-    if (!searchDebounceTimer) return;
+    if (searchDebounceTimer === null) return;
     clearTimeout(searchDebounceTimer);
     searchDebounceTimer = null;
-  }
-
-  function normalizeLiveQueryValue(value) {
-    return String(value || "")
-      .normalize("NFKC")
-      .toUpperCase()
-      .replace(/I/g, "1")
-      .replace(/O/g, "0");
   }
 
   function buildStateSearch({ dataset, issue, q, sort, lang } = {}) {
@@ -39,16 +32,17 @@ window.createPlateIndexStateFlow = function createPlateIndexStateFlow({
     const nextDataset = dataset || getCurrentDataset() || "all";
     const nextIssue = issue != null ? issue : (issueEl.value || "");
     const nextQuery = q != null ? normalizePlate(q) : normalizePlate(qEl.value);
-    const nextSort = sort || sortEl.value || "amount_desc";
+    const nextSort = sort || sortEl.value || defaultSort;
     if (nextLang === "zh" || nextLang === "en") params.set("lang", nextLang);
     if (nextDataset && nextDataset !== "all") params.set("d", nextDataset);
     if (nextIssue) params.set("issue", nextIssue);
-    if (nextQuery) { params.set("q", nextQuery); params.set("mode", document.querySelector("#matchMode")?.value === "exact" ? "exact" : "contains"); }
-    if (nextSort && nextSort !== "amount_desc") params.set("sort", nextSort);
+    if (nextQuery) { params.set("q", nextQuery); params.set("mode", matchModeEl.value === "exact" ? "exact" : "contains"); }
+    if (nextSort !== defaultSort) params.set("sort", nextSort);
     return params.toString();
   }
 
   function updateUrlState(nextState = {}) {
+    if (location.protocol === "file:") return;
     const search = buildStateSearch(nextState);
     const next = search ? `${location.pathname}?${search}` : location.pathname;
     history.replaceState({}, "", next);
@@ -60,22 +54,20 @@ window.createPlateIndexStateFlow = function createPlateIndexStateFlow({
     const dataset = params.get("d") || "all";
     const issue = params.get("issue") || "";
     const q = normalizePlate(params.get("q") || "");
-    const sort = params.get("sort") || "amount_desc";
+    const sort = params.get("sort");
     return {
       lang: lang === "en" || lang === "zh" ? lang : "",
       dataset,
       issue,
       q,
-      sort: ["date_desc", "amount_desc", "amount_asc", "plate_asc"].includes(sort) ? sort : "amount_desc",
+      mode: params.get("mode") === "exact" ? "exact" : "contains",
+      sort: sortOptions.some(({ value }) => value === sort) ? sort : defaultSort,
     };
   }
 
-  function runFilterRefresh(applyFilters, { resetPage = true, nextUrlState = null } = {}) {
+  function runFilterRefresh(applyFilters, { resetPage = true, nextUrlState } = {}) {
     clearSearchDebounce();
-    cancelActiveFilterRequest();
-    resetSearchSession();
-    if (nextUrlState) updateUrlState(nextUrlState);
-    else updateUrlState();
+    updateUrlState(nextUrlState);
     return applyFilters({ resetPage }).catch((err) => {
       onError(err);
     });
@@ -85,6 +77,7 @@ window.createPlateIndexStateFlow = function createPlateIndexStateFlow({
     applyFilters,
     switchDataset,
     applyLanguage,
+    syncResultHeadings,
     clearSearchHistory,
     renderSearchAssist,
     getRenderedTotalCount,
@@ -105,70 +98,53 @@ window.createPlateIndexStateFlow = function createPlateIndexStateFlow({
       if (!historyBtn) return;
       ev.preventDefault();
       qEl.value = historyBtn.getAttribute("data-history-query") || "";
-      runFilterRefresh(applyFilters, { resetPage: true });
+      runFilterRefresh(applyFilters);
     });
 
     qEl.addEventListener("input", () => {
-      const normalized = normalizeLiveQueryValue(qEl.value);
+      const normalized = normalizePlateInput(qEl.value);
       if (normalized !== qEl.value) qEl.value = normalized;
       clearSearchDebounce();
       cancelActiveFilterRequest();
       searchDebounceTimer = setTimeout(() => {
         searchDebounceTimer = null;
-        resetSearchSession();
-        updateUrlState();
-        applyFilters({ resetPage: true }).catch((err) => {
-          onError(err);
-        });
+        runFilterRefresh(applyFilters);
       }, 250);
     });
 
-    issueEl.addEventListener("change", () => {
-      runFilterRefresh(applyFilters, { resetPage: true });
-    });
-
+    for (const control of [matchModeEl, issueEl]) {
+      control.addEventListener("change", () => runFilterRefresh(applyFilters));
+    }
     sortEl.addEventListener("change", () => {
-      runFilterRefresh(applyFilters, { resetPage: true });
+      syncResultHeadings();
+      runFilterRefresh(applyFilters);
     });
 
     datasetEl.addEventListener("change", () => {
       clearSearchDebounce();
-      cancelActiveFilterRequest();
       switchDataset(datasetEl.value).catch((err) => {
         onError(err);
       });
     });
 
-    function setLang(newLang, updateUrl = true) {
+    function setLang(newLang) {
       if (newLang !== "en" && newLang !== "zh") return;
       if (getCurrentLang() === newLang) return;
+      const resetPage = searchDebounceTimer !== null;
       setCurrentLang(newLang);
       applyLanguage();
-      applyFilters({ resetPage: false }).catch((err) => {
-        onError(err);
-      });
-      if (updateUrl) {
-        updateUrlState({ lang: newLang });
-      }
+      runFilterRefresh(applyFilters, { resetPage, nextUrlState: { lang: newLang } });
     }
 
     langZhEl.addEventListener("click", () => setLang("zh"));
     langEnEl.addEventListener("click", () => setLang("en"));
 
     resetEl.addEventListener("click", () => {
-      clearSearchDebounce();
-      cancelActiveFilterRequest();
       qEl.value = "";
-      const match = document.querySelector("#matchMode");
-      if (match) match.value = "contains";
+      matchModeEl.value = "contains";
       issueEl.value = "";
-      sortEl.value = "amount_desc";
-      setCurrentPage(1);
-      resetSearchSession();
-      updateUrlState({ q: "", issue: "", sort: "amount_desc" });
-      applyFilters({ resetPage: true }).catch((err) => {
-        onError(err);
-      });
+      sortEl.value = defaultSort;
+      sortEl.dispatchEvent(new Event("change", { bubbles: true }));
     });
   }
 

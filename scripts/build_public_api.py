@@ -2,23 +2,23 @@
 from __future__ import annotations
 
 import json
-import shutil
-import subprocess
 from pathlib import Path
+
+try:
+    from asset_copy import copy_file_bytes
+    from auction_datasets import DATASET_KEYS, dataset_directory
+    from public_result_exports import RESULTS_MANIFEST_FILENAME, flat_result_manifest, result_export
+except ModuleNotFoundError as error:
+    if error.name not in {"asset_copy", "auction_datasets", "public_result_exports"}:
+        raise
+    from scripts.asset_copy import copy_file_bytes
+    from scripts.auction_datasets import DATASET_KEYS, dataset_directory
+    from scripts.public_result_exports import RESULTS_MANIFEST_FILENAME, flat_result_manifest, result_export
 
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
 API = ROOT / "api" / "v1"
-
-
-DATASETS = {
-    "all": DATA / "all",
-    "pvrm": DATA,
-    "tvrm_physical": DATA / "tvrm_physical",
-    "tvrm_eauction": DATA / "tvrm_eauction",
-    "tvrm_legacy": DATA / "tvrm_legacy",
-}
 
 
 def _read_json(p: Path):
@@ -30,29 +30,8 @@ def _write_json(p: Path, obj) -> None:
     p.write_text(json.dumps(obj, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
 
-def _copy(src: Path, dst: Path) -> None:
-    dst.parent.mkdir(parents=True, exist_ok=True)
-    if dst.exists():
-        dst.unlink()
-    try:
-        subprocess.run(
-            ["cp", "-c", str(src), str(dst)],
-            check=True,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            timeout=10,
-        )
-        return
-    except subprocess.TimeoutExpired as exc:
-        raise RuntimeError(f"Timed out clone-copying {src}; the file may be cloud-evicted.") from exc
-    except (OSError, subprocess.CalledProcessError):
-        pass
-    with src.open("rb") as fsrc, dst.open("wb") as fdst:
-        shutil.copyfileobj(fsrc, fdst, length=1024 * 1024)
-
-
 def build() -> int:
-    all_manifest = _read_json(DATASETS["all"] / "issues.manifest.json")
+    all_manifest = _read_json(dataset_directory(DATA, "all") / "issues.manifest.json")
     dataset_generated_at = str(all_manifest.get("generated_at") or "").strip()
     index = {
         "version": "v1",
@@ -67,7 +46,8 @@ def build() -> int:
     }
 
     # Build a stable API tree that mirrors the existing data files.
-    for key, base in DATASETS.items():
+    for key in DATASET_KEYS:
+        base = dataset_directory(DATA, key)
         out = API / key
         out.mkdir(parents=True, exist_ok=True)
 
@@ -79,33 +59,20 @@ def build() -> int:
         expected_root_files = {
             "issues.manifest.json",
             "auctions.json",
-            "results.chunks.json",
+            RESULTS_MANIFEST_FILENAME,
             "results.slim.json",
             "preset.amount_desc.top1000.json",
         }
 
         # Copy core files
-        _copy(base / "issues.manifest.json", out / "issues.manifest.json")
-        _copy(base / "auctions.json", out / "auctions.json")
-        _copy(base / "results.slim.json", out / "results.slim.json")
-        _copy(base / "preset.amount_desc.top1000.json", out / "preset.amount_desc.top1000.json")
+        copy_file_bytes(base / "issues.manifest.json", out / "issues.manifest.json")
+        copy_file_bytes(base / "auctions.json", out / "auctions.json")
+        copy_file_bytes(base / "results.slim.json", out / "results.slim.json")
+        copy_file_bytes(base / "preset.amount_desc.top1000.json", out / "preset.amount_desc.top1000.json")
         total_rows = int(manifest.get("total_rows") or 0)
-        _write_json(out / "results.chunks.json", {
-            "schema_version": 1,
-            "format": "json-array-chunks",
-            "dataset": key,
-            "total_rows": total_rows,
-            "chunk_rows": total_rows,
-            "chunks": ([{
-                "file": "results.slim.json",
-                "count": total_rows,
-                "start": 0,
-                "end": total_rows - 1,
-            }] if total_rows else []),
-            "sort_indexes": {},
-        })
+        _write_json(out / RESULTS_MANIFEST_FILENAME, flat_result_manifest(key, total_rows))
         if (base / "plates.json").exists():
-            _copy(base / "plates.json", out / "plates.json")
+            copy_file_bytes(base / "plates.json", out / "plates.json")
             expected_root_files.add("plates.json")
         elif (out / "plates.json").exists():
             (out / "plates.json").unlink()
@@ -126,11 +93,12 @@ def build() -> int:
             dst = out / f
             if src.exists():
                 expected_issue_files.add(dst.name)
-                _copy(src, dst)
+                copy_file_bytes(src, dst)
         for stale in issues_out.glob("*.json"):
             if stale.name not in expected_issue_files:
                 stale.unlink()
 
+        export = result_export(key)
         index["datasets"][key] = {
             "base": f"/api/v1/{key}",
             "issue_count": int(manifest.get("issue_count") or 0),
@@ -138,14 +106,11 @@ def build() -> int:
             "latest_issue": latest_issue.get("auction_date"),
             "latest_issue_key": latest_issue.get(issue_key_field) or latest_issue.get("auction_date"),
             "issue_key_field": issue_key_field,
-            "results_export": {
-                "format": "json-array-chunks",
-                "manifest": f"/api/v1/{key}/results.chunks.json",
-            },
+            "results_export": export,
             "files": {
                 "issues_manifest": f"/api/v1/{key}/issues.manifest.json",
                 "auctions": f"/api/v1/{key}/auctions.json",
-                "results_chunks_manifest": f"/api/v1/{key}/results.chunks.json",
+                "results_chunks_manifest": export["manifest"],
                 "preset_amount_desc_top1000": f"/api/v1/{key}/preset.amount_desc.top1000.json",
                 "issue_shard_template": (
                     f"/api/v1/{key}/issues/{{auction_key}}.json"

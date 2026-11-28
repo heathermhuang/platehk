@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import sys
 import json
+import subprocess
 import tempfile
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 
@@ -14,12 +16,111 @@ import build_dataset
 import build_events
 import build_tvrm_dataset
 import merge_tvrm_exact_workbook
+from auction_event_rules import HK_TZ, pvrm_recurring_window
+from tvrm_source_inventory import iter_tvrm_source_entries, select_tvrm_source_files
 
 BASE = 'https://www.td.gov.hk'
 ROOT = '/tc/public_services/vehicle_registration_mark_n/ar/'
 
 
 class TdSourceMigrationTests(unittest.TestCase):
+    def test_browser_and_generator_agree_at_hong_kong_window_boundaries(self):
+        instants = [
+            int(datetime(year, month, 1, tzinfo=HK_TZ).timestamp() * 1000) + delta
+            for year in range(2024, 2031)
+            for month in range(1, 13)
+            for delta in (-60_000, -30_000, -1001, -1000, -1, 0, 1, 30_000)
+        ]
+        browser = subprocess.run(
+            ["node", "--input-type=module", "-e", """
+import { readFileSync } from 'node:fs';
+import { pvrmRegistrationWindow } from './assets/auction-event-range.mjs';
+console.log(JSON.stringify(JSON.parse(readFileSync(0, 'utf8')).map(pvrmRegistrationWindow)));
+"""],
+            cwd=Path(__file__).resolve().parents[1], input=json.dumps(instants),
+            capture_output=True, check=True, text=True, timeout=15,
+        )
+        expected = []
+        for now in instants:
+            start, end = pvrm_recurring_window(datetime.fromtimestamp(now / 1000, timezone.utc))
+            expected.append({"startMs": int(start.timestamp() * 1000), "endMs": int(end.timestamp() * 1000)})
+        self.assertEqual(json.loads(browser.stdout), expected)
+
+    def test_calendar_parser_failure_preserves_the_previous_feed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            published = Path(directory) / "events.json"
+            previous = b'{"events":[{"id":"previous-auction"}]}\n'
+            published.write_bytes(previous)
+            with patch.object(build_events, "DATA_PATH", published), \
+                    patch.object(build_events, "request_html", return_value="<html></html>"), \
+                    patch.object(build_events, "scrape_coming_auction_events", side_effect=ValueError("invalid dates")):
+                with self.assertRaisesRegex(ValueError, "invalid dates"):
+                    build_events.main()
+            self.assertEqual(published.read_bytes(), previous)
+
+    def test_calendar_rejects_a_reversed_authoritative_window(self):
+        html = """
+        <table><tr><td>22 October noon to 8 October noon 2026</td>
+        <td><a href="https://e-auction.td.gov.hk/en">E-Auction</a></td></tr></table>
+        """
+        with patch.object(build_events, "request_html", side_effect=[html, "<html></html>"]):
+            with self.assertRaisesRegex(ValueError, "Invalid auction event range for tvrm_eauction"):
+                build_events.build_events(build_events.hk_datetime(2026, 10, 1))
+
+    def test_calendar_rejects_conflicting_windows_with_the_same_identifier(self):
+        html = """
+        <table><tr><td>3 December noon to 7 December noon 2026</td>
+        <td><a href="https://e-auction.td.gov.hk/en">E-Auction</a></td></tr>
+        <tr><td>3 December noon to 8 December noon 2026</td></tr></table>
+        """
+        with patch.object(build_events, "request_html", side_effect=[html, "<html></html>"]):
+            with self.assertRaisesRegex(ValueError, "Conflicting auction event identity"):
+                build_events.build_events(build_events.hk_datetime(2026, 11, 30))
+
+    def test_successful_calendar_generation_replaces_a_truncated_feed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            published = Path(directory) / "events.json"
+            published.write_bytes(b'{"events":')
+            with patch.object(build_events, "DATA_PATH", published), \
+                    patch.object(build_events, "request_html", return_value="<html></html>"):
+                self.assertEqual(build_events.main(), 0)
+                first = published.read_bytes()
+                payload = json.loads(first)
+                self.assertEqual([event["type"] for event in payload["events"]], ["pvrm_registration"])
+                payload["generated_at"] = "2099-01-01T00:00:00Z"
+                with patch.object(build_events, "build_events", return_value=payload):
+                    self.assertEqual(build_events.main(), 0)
+            self.assertEqual(published.read_bytes(), first)
+            self.assertEqual(list(published.parent.iterdir()), [published])
+
+    def test_source_file_priority_prefers_an_existing_then_a_dated_filename(self):
+        candidates = [
+            ("2019-missing.pdf", "source-a"),
+            ("1970-01-01_known.pdf", "source-a"),
+            ("2026-z.pdf", "source-b"),
+            ("1970-01-01_another.pdf", "source-b"),
+            ("2026-a.pdf", "source-b"),
+            ("1970-01-01_missing.pdf", "source-c"),
+            ("2018-missing.pdf", "source-c"),
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            pdf_dir = Path(directory)
+            for filename in ("1970-01-01_known.pdf", "2026-z.pdf", "1970-01-01_another.pdf", "2026-a.pdf"):
+                (pdf_dir / filename).touch()
+            selected = {"source-a": "1970-01-01_known.pdf", "source-b": "2026-a.pdf"}
+            self.assertEqual(select_tvrm_source_files(candidates, pdf_dir), selected)
+            self.assertEqual(
+                select_tvrm_source_files(candidates, pdf_dir, include_missing=True),
+                {**selected, "source-c": "2018-missing.pdf"},
+            )
+
+    def test_source_tsv_preserves_the_previous_legacy_column_policy(self):
+        inventory = " filename.pdf\t source \tcolumn\nignored\n\t\n"
+        self.assertEqual(list(iter_tvrm_source_entries(inventory)),
+                         [(" filename.pdf", " source \tcolumn"), ("", "")])
+        self.assertEqual(list(iter_tvrm_source_entries(inventory, legacy_columns=True)),
+                         [(" filename.pdf", " source ")])
+
     def test_migrated_pvrm_metadata_preserves_old_mixed_tvrm_inputs(self):
         repo = Path(__file__).resolve().parents[1]
         old = [
@@ -30,7 +131,7 @@ class TdSourceMigrationTests(unittest.TestCase):
         sources = dict(line.split('\t', 1)[::-1] for line in (repo / 'data/tvrm_physical/sources.tsv').read_text().splitlines())
         counts = []
 
-        def build_one(kind, pdfs, out_dir, *, lny_url_set, pvrm_date_by_url):
+        def build_one(kind, pdfs, out_dir, *, lny_url_set, pvrm_date_by_url, on_parse):
             if kind == 'physical':
                 for pdf in pdfs:
                     path = repo / 'data/tvrm_physical/pdfs' / sources[pdf.pdf_url]
@@ -81,7 +182,7 @@ class TdSourceMigrationTests(unittest.TestCase):
             (base / 'urls.all.txt').write_text(url)
             (data / 'tvrm_eauction').mkdir()
             contexts = []
-            def capture(kind, pdfs, out_dir, *, lny_url_set, pvrm_date_by_url):
+            def capture(kind, pdfs, out_dir, *, lny_url_set, pvrm_date_by_url, on_parse):
                 if kind == 'physical':
                     contexts.append(lny_url_set)
             with patch.object(build_tvrm_dataset, 'DATA_DIR', data), \
@@ -126,6 +227,26 @@ class TdSourceMigrationTests(unittest.TestCase):
         online = [x for x in items if x['type'] == 'tvrm_eauction']
         self.assertEqual(online[1]['start_at'], '2026-10-22T12:00:00+08:00')
         self.assertIn('10月22日', online[1]['date_label_zh'])
+
+    def test_calendar_matches_localized_rows_by_time_range_across_tables(self):
+        def table(text, lang):
+            return f'<table><tr><td>{text}</td><td><a href="https://e-auction.td.gov.hk/{lang}">E-Auction</a></td></tr></table>'
+
+        early = "2026年10月8日中午12時至12日中午12時 第一輪"
+        later = "2026年10月22日中午至10月26日中午 第二輪"
+        en = (
+            table("8 October noon to 12 October noon 2026", "en")
+            + table("22 October noon to 26 October noon 2026", "en")
+            + table("5 November noon to 9 November noon 2026", "en")
+        )
+        zh = table(later, "tc") + table("非日程列", "tc") + table(early, "tc")
+        events = build_events.scrape_coming_auction_events(
+            build_events.hk_datetime(2026, 10, 1), BeautifulSoup(en, "html.parser"), BeautifulSoup(zh, "html.parser"),
+        )
+        self.assertEqual(
+            [event["date_label_zh"] for event in events],
+            [early + " E-Auction", later + " E-Auction", "2026年11月5日中午12時至2026年11月9日中午12時"],
+        )
 
 
 if __name__ == '__main__':

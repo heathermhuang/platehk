@@ -1,7 +1,10 @@
+import { boundedRead, boundedText, discardBody } from "./http.mjs";
+
 // Public result downloads used by TD's E-Auction history page. No account is used.
 export const HISTORY_URL = 'https://e-auction.td.gov.hk/en/auctions/history';
 const QUEUE_HOST = 'roomq-ticket-issuer-lrc3oohpsa-df.a.run.app';
 const MAX_BYTES = 8 * 1024 * 1024;
+const RESPONSE_TOO_LARGE = 'eauction_response_too_large';
 const validDate = value => /^20\d{2}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0,10) === value;
 export function resultReference(value) {
   try {
@@ -28,17 +31,8 @@ export function historyEntries(html) {
   if (!entries.size || entries.size>12 || new Set([...entries.values()].map(item=>item.date)).size !== entries.size) throw Error('eauction_history_unverified');
   return [...entries.values()].sort((a,b)=>b.date.localeCompare(a.date));
 }
-export async function limitedRead(response, limit=MAX_BYTES) {
-  if (Number(response.headers.get('content-length') || 0)>limit) {await response.body?.cancel();throw Error('eauction_response_too_large');}
-  const reader=response.body?.getReader();
-  if (!reader) return new Uint8Array();
-  const chunks=[];let size=0;
-  try {
-    for (;;) {const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>limit)throw Error('eauction_response_too_large');chunks.push(value);}
-  } finally {await reader.cancel().catch(()=>{});}
-  const bytes=new Uint8Array(size);let offset=0;
-  for (const chunk of chunks) {bytes.set(chunk,offset);offset+=chunk.length;}
-  return bytes;
+export function limitedRead(response, limit=MAX_BYTES) {
+  return boundedRead(response, limit, RESPONSE_TOO_LARGE);
 }
 export function decodeDownload(bytes) {
   // React Flight text chunks use a hexadecimal UTF-8 byte length, not a newline.
@@ -86,19 +80,19 @@ export function createEauctionClient(fetcher=fetch) {
       }
       cookies.set(url.hostname,jar);
       if (response.status>=300 && response.status<400) {
-        const next=response.headers.get('location');await response.body?.cancel().catch(()=>{});
+        const next=response.headers.get('location');await discardBody(response);
         if (!next) throw Error('eauction_invalid_redirect');
         if (method!=='GET') throw Error('eauction_download_redirect');
         url=new URL(next,url);continue;
       }
-      if (!response.ok) {await response.body?.cancel().catch(()=>{});throw Error(`eauction_http_${response.status}`);}
+      if (!response.ok) {await discardBody(response);throw Error(`eauction_http_${response.status}`);}
       return response;
     }
     throw Error('eauction_redirect_limit');
   }
   async function list() {
     if (!listing) {
-      const html=new TextDecoder().decode(await limitedRead(await request(HISTORY_URL),2*1024*1024));
+      const html=await boundedText(await request(HISTORY_URL),2*1024*1024,RESPONSE_TOO_LARGE);
       const entries=historyEntries(html);
       const scripts=[...html.matchAll(/<script\b[^>]*src="([^"<>]+)"/g)].map(match=>match[1]).filter(path=>/^\/_next\/static\/chunks\/app\/%5Blang%5D\/auctions\/history\/page-[a-f0-9]+\.js$/.test(path));
       if (scripts.length!==1) throw Error('eauction_download_action_unverified');
@@ -112,7 +106,7 @@ export function createEauctionClient(fetcher=fetch) {
     const entries=await list(), item=entries.find(entry=>entry.url===canonical);
     if (!item) throw Error('eauction_result_not_listed');
     if (!action) {
-      const script=new TextDecoder().decode(await limitedRead(await request(listing.script),1024*1024));
+      const script=await boundedText(await request(listing.script),1024*1024,RESPONSE_TOO_LARGE);
       const actions=[...script.matchAll(/,\w+=\(0,\w+\.\$\)\("([a-f0-9]{40,64})"\)/g)].map(match=>match[1]);
       if (actions.length!==1) throw Error('eauction_download_action_unverified');
       action=actions[0];

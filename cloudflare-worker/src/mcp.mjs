@@ -1,105 +1,12 @@
+import { CHILD_DATASETS, DATASET_KEYS } from "../../assets/auction-datasets.mjs";
+import { createAuctionTools, readAuctionToolResponse } from "../../assets/auction-tools.mjs";
 import { handleApiRequest } from "./api.mjs";
-import { ApiError, readBoundedText } from "./lib.mjs";
+import { ApiError, readBoundedText } from "./http.mjs";
 
 const MCP_PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26"];
 const MCP_SERVER_VERSION = "2026.4.18";
 
-function mcpToolDefinitions() {
-  return [
-    {
-      name: "platehk_list_datasets",
-      description: "List the public Plate.hk datasets and machine-readable API entrypoints.",
-      inputSchema: {
-        type: "object",
-        properties: {},
-        additionalProperties: false,
-      },
-      annotations: { readOnlyHint: true },
-    },
-    {
-      name: "platehk_search",
-      description: "Search Hong Kong plate auction history across Plate.hk public datasets.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          dataset: {
-            type: "string",
-            enum: ["all", "pvrm", "tvrm_physical", "tvrm_eauction", "tvrm_legacy"],
-            description: "Dataset to search. Use all for the aggregate public view.",
-          },
-          q: {
-            type: "string",
-            description: "Plate query such as 88, HK1, or L1BERTY.",
-          },
-          issue: {
-            type: "string",
-            description: "Optional auction date filter in YYYY-MM-DD format.",
-          },
-          sort: {
-            type: "string",
-            enum: ["amount_desc", "amount_asc", "date_desc", "plate_asc"],
-            description: "Sort order for results.",
-          },
-          mode: {
-            type: "string",
-            enum: ["", "exact_prefix"],
-            description: "Optional search mode.",
-          },
-          page: {
-            type: "integer",
-            minimum: 1,
-            description: "1-based page number.",
-          },
-          page_size: {
-            type: "integer",
-            minimum: 1,
-            maximum: 200,
-            description: "Number of rows to return.",
-          },
-        },
-        required: ["q"],
-        additionalProperties: false,
-      },
-      annotations: { readOnlyHint: true },
-    },
-    {
-      name: "platehk_list_issues",
-      description: "List auction issues for a Plate.hk dataset.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          dataset: {
-            type: "string",
-            enum: ["pvrm", "tvrm_physical", "tvrm_eauction", "tvrm_legacy"],
-          },
-        },
-        required: ["dataset"],
-        additionalProperties: false,
-      },
-      annotations: { readOnlyHint: true },
-    },
-    {
-      name: "platehk_get_issue",
-      description: "Fetch the full row set for a specific auction issue.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          dataset: {
-            type: "string",
-            enum: ["pvrm", "tvrm_physical", "tvrm_eauction", "tvrm_legacy"],
-          },
-          auction_date: {
-            type: "string",
-            description: "Auction date in YYYY-MM-DD format.",
-          },
-        },
-        required: ["dataset", "auction_date"],
-        additionalProperties: false,
-      },
-      annotations: { readOnlyHint: true },
-    },
-  ];
-}
+const auctionTools = createAuctionTools(DATASET_KEYS, CHILD_DATASETS);
 
 function mcpCorsHeaders(extraHeaders = {}) {
   return {
@@ -167,7 +74,7 @@ function buildInitializeResult(protocolVersion) {
 
 export function buildMcpServerCard(request) {
   const origin = new URL(request.url).origin;
-  const tools = mcpToolDefinitions();
+  const tools = auctionTools.map(({ definition }) => definition);
   return {
     $schema: "https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json",
     name: "hk.plate/public-data",
@@ -199,66 +106,28 @@ export function buildMcpServerCard(request) {
   };
 }
 
-async function callApiJson(request, env, ctx, path, params = {}) {
-  const url = new URL(path, request.url);
-  for (const [key, value] of Object.entries(params)) {
-    if (value === undefined || value === null || value === "") continue;
-    url.searchParams.set(key, String(value));
-  }
+async function callApiJson(request, env, url) {
   const headers = new Headers({
     accept: "application/json",
     "user-agent": request.headers.get("user-agent") || "platehk-mcp-server",
   });
   const forwardedIp = request.headers.get("cf-connecting-ip") || request.headers.get("x-forwarded-for");
   if (forwardedIp) headers.set("cf-connecting-ip", forwardedIp);
-  const response = await handleApiRequest(new Request(url.toString(), { method: "GET", headers }), env, ctx);
-  let payload = null;
-  try {
-    payload = await response.json();
-  } catch {
-    payload = null;
-  }
-  if (!response.ok) {
-    const message = payload && payload.error ? String(payload.error) : `request_failed_${response.status}`;
-    throw new Error(message);
-  }
-  return payload;
+  const response = await handleApiRequest(new Request(url, { method: "GET", headers }), env);
+  return readAuctionToolResponse(response);
 }
 
 function stringifyToolPayload(payload) {
   return JSON.stringify(payload, null, 2);
 }
 
-async function executeTool(request, env, ctx, name, args) {
-  if (name === "platehk_list_datasets") {
-    return callApiJson(request, env, ctx, "/api/v1/index.json");
-  }
-  if (name === "platehk_search") {
-    return callApiJson(request, env, ctx, "/api/search", {
-      dataset: args.dataset || "all",
-      q: args.q,
-      issue: args.issue || "",
-      sort: args.sort || "amount_desc",
-      mode: args.mode || "",
-      page: args.page || 1,
-      page_size: args.page_size || 20,
-    });
-  }
-  if (name === "platehk_list_issues") {
-    return callApiJson(request, env, ctx, "/api/issues", {
-      dataset: args.dataset,
-    });
-  }
-  if (name === "platehk_get_issue") {
-    return callApiJson(request, env, ctx, "/api/issue", {
-      dataset: args.dataset,
-      auction_date: args.auction_date,
-    });
-  }
-  throw new Error("unknown_tool");
+async function executeTool(request, env, name, args) {
+  const tool = auctionTools.find(({ definition }) => definition.name === name);
+  if (!tool) throw new Error("unknown_tool");
+  return callApiJson(request, env, tool.url(request.url, args));
 }
 
-export async function handleMcpRequest(request, env, ctx) {
+export async function handleMcpRequest(request, env) {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: mcpCorsHeaders() });
   }
@@ -294,7 +163,7 @@ export async function handleMcpRequest(request, env, ctx) {
     return jsonRpcResponse(id, {}, 200);
   }
   if (method === "tools/list") {
-    return jsonRpcResponse(id, { tools: mcpToolDefinitions() }, 200);
+    return jsonRpcResponse(id, { tools: auctionTools.map(({ definition }) => definition) }, 200);
   }
   if (method === "tools/call") {
     const toolName = String(params.name || "");
@@ -303,7 +172,7 @@ export async function handleMcpRequest(request, env, ctx) {
       : {};
     if (!toolName) return jsonRpcError(id, -32602, "Tool name is required", 400);
     try {
-      const payload = await executeTool(request, env, ctx, toolName, args);
+      const payload = await executeTool(request, env, toolName, args);
       return jsonRpcResponse(id, {
         content: [
           {

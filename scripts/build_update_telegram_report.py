@@ -3,9 +3,17 @@ from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+
+try:
+    from auction_datasets import compose_auction_key
+except ModuleNotFoundError as error:
+    if error.name != "auction_datasets":
+        raise
+    from scripts.auction_datasets import compose_auction_key
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -17,6 +25,17 @@ DATASET_LABELS = {
 }
 REPORT_DATASETS = ("pvrm", "tvrm_physical", "tvrm_eauction")
 MAX_LIST_ITEMS = 8
+DEPLOYMENT_LABELS = {
+    "deployed": "deployed",
+    "skipped": "no deploy needed",
+    "disabled": "disabled",
+    "replay": "historical replay",
+}
+VERIFICATION_LABELS = {
+    "publication": "current",
+    "checkout": "current checkout files verified",
+    "pending": "verification pending",
+}
 
 
 def load_json(path: Path) -> Any:
@@ -36,10 +55,18 @@ def _bool(value: str | bool) -> bool:
     return str(value).strip().lower() in {"1", "true", "yes", "on"}
 
 
-def capture_snapshot(root: Path = ROOT) -> dict[str, Any]:
-    index = load_json(root / "api" / "v1" / "index.json")
-    events_payload = load_json(root / "data" / "events.json")
-    manifest = load_json(root / "api" / "v1" / "all" / "issues.manifest.json")
+def capture_snapshot(root: Path = ROOT, *, revision: str | None = None) -> dict[str, Any]:
+    def read_output(relative: str) -> Any:
+        if revision is None:
+            return load_json(root / relative)
+        return json.loads(subprocess.check_output(
+            ["git", "show", "--no-ext-diff", "--end-of-options", f"{revision}:{relative}"],
+            cwd=root, encoding="utf-8",
+        ))
+
+    index = read_output("api/v1/index.json")
+    events_payload = read_output("data/events.json")
+    manifest = read_output("api/v1/all/issues.manifest.json")
 
     datasets: dict[str, dict[str, Any]] = {}
     for key, value in (index.get("datasets") or {}).items():
@@ -71,9 +98,7 @@ def capture_snapshot(root: Path = ROOT) -> dict[str, Any]:
             continue
         dataset_key = str(item.get("dataset_key") or "")
         auction_date = str(item.get("auction_date") or "")
-        issue_key = str(item.get("auction_key") or "")
-        if not issue_key and dataset_key and auction_date:
-            issue_key = f"{dataset_key}::{auction_date}"
+        issue_key = str(item.get("auction_key") or compose_auction_key(dataset_key, auction_date))
         if not issue_key:
             continue
         issues[issue_key] = {
@@ -153,8 +178,8 @@ def format_report(
     *,
     generated_changed: bool,
     committed: bool,
-    deploy_enabled: bool,
-    drift_before: bool,
+    deployment: str,
+    verification: str,
     mode: str,
     commit_sha: str,
 ) -> str:
@@ -226,15 +251,6 @@ def format_report(
         if item.get("latest_issue"):
             latest_parts.append(f"{item['label']} {item['latest_issue']}")
 
-    deployed = deploy_enabled and (generated_changed or drift_before)
-    production_current = deploy_enabled or (not generated_changed and not drift_before)
-    if deployed:
-        deploy_status = "deployed"
-    elif deploy_enabled:
-        deploy_status = "no deploy needed"
-    else:
-        deploy_status = "disabled"
-
     lines.extend(
         [
             "",
@@ -248,8 +264,8 @@ def format_report(
         [
             f"Generated changes: {'yes' if generated_changed else 'no'}",
             f"Commit: {commit_sha[:7] if committed and commit_sha else 'none'}",
-            f"Cloudflare: {deploy_status}",
-            f"Production: {'current' if production_current else 'not deployed'}",
+            f"Cloudflare: {DEPLOYMENT_LABELS[deployment]}",
+            f"Production: {VERIFICATION_LABELS[verification]}",
             f"Mode: {mode or 'incremental'}",
         ]
     )
@@ -262,16 +278,18 @@ def parse_args() -> argparse.Namespace:
 
     snapshot_parser = subparsers.add_parser("snapshot", help="Capture current generated database metadata.")
     snapshot_parser.add_argument("--root", default=str(ROOT))
+    snapshot_parser.add_argument("--revision", help="Read generated files from this Git revision.")
     snapshot_parser.add_argument("--output", required=True)
 
     report_parser = subparsers.add_parser("report", help="Compare a prior snapshot with current generated data.")
     report_parser.add_argument("--root", default=str(ROOT))
+    report_parser.add_argument("--revision", help="Read the report's after-snapshot from this Git revision.")
     report_parser.add_argument("--before", required=True)
     report_parser.add_argument("--output", required=True)
     report_parser.add_argument("--generated-changed", default="false")
     report_parser.add_argument("--committed", default="false")
-    report_parser.add_argument("--deploy-enabled", default="true")
-    report_parser.add_argument("--drift-before", default="false")
+    report_parser.add_argument("--deployment", choices=DEPLOYMENT_LABELS, required=True)
+    report_parser.add_argument("--verification", choices=VERIFICATION_LABELS, required=True)
     report_parser.add_argument("--mode", default="incremental")
     report_parser.add_argument("--commit-sha", default="")
     return parser.parse_args()
@@ -284,18 +302,19 @@ def main() -> int:
     output.parent.mkdir(parents=True, exist_ok=True)
 
     if args.command == "snapshot":
-        output.write_text(json.dumps(capture_snapshot(root), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        snapshot = capture_snapshot(root, revision=args.revision)
+        output.write_text(json.dumps(snapshot, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         print(f"Captured PlateHK update snapshot: {output}")
         return 0
 
     before = load_json(Path(args.before))
-    after = capture_snapshot(root)
+    after = capture_snapshot(root, revision=args.revision)
     report = format_report(
         build_delta(before, after),
         generated_changed=_bool(args.generated_changed),
         committed=_bool(args.committed),
-        deploy_enabled=_bool(args.deploy_enabled),
-        drift_before=_bool(args.drift_before),
+        deployment=args.deployment,
+        verification=args.verification,
         mode=args.mode,
         commit_sha=args.commit_sha,
     )

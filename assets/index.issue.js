@@ -2,11 +2,10 @@ window.createPlateIndexIssueFlow = function createPlateIndexIssueFlow({
   t,
   escapeHtml,
   normalizePlate,
-  normalizePdfUrl,
-  computeIssueTotal,
+  sourceLinks,
   datasetLabelForKey,
   issueLabelForDate,
-  updateIssueTotal,
+  loadIssue,
   loadDataset,
   applyLanguage,
   applyFilters,
@@ -15,41 +14,100 @@ window.createPlateIndexIssueFlow = function createPlateIndexIssueFlow({
   buildStateSearch,
   updateUrlState,
   clearSearchDebounce,
-  resetSearchSession,
   qEl,
   datasetEl,
   issueEl,
-  sortEl,
   statusEl,
   issuePanelEl,
+  issueTotalEl,
   getCurrentDataset,
   getIssueDatesDesc,
-  getAuctionsByDate,
-  getLoadedIssues,
-  getCurrentPage,
-  setCurrentPage,
-  getPageSize,
+  getAuctionMeta,
+  getIssueRows,
+  getIssueResult,
+  resetResultsPage,
 }) {
+  let proceedsView = null;
+
   function currentIssueIndex(selectedIssue) {
     return getIssueDatesDesc().indexOf(selectedIssue);
   }
 
-  function currentIssueSourceHref(selectedIssue) {
-    const meta = getAuctionsByDate()[selectedIssue];
-    if (!meta) return "";
-    return normalizePdfUrl(meta.source_url || meta.pdf_url || "");
+  function formatProceeds(amount) {
+    return amount === null ? "HK$-" : `HK$${amount.toLocaleString("en-HK")}`;
   }
 
-  function currentIssueTotalMetricText(selectedIssue) {
-    if (!selectedIssue) return "HK$-";
-    const meta = getAuctionsByDate()[selectedIssue];
-    let amount = meta?.total_sale_proceeds_hkd;
-    if (amount == null) {
-      const rows = getLoadedIssues().get(selectedIssue) || [];
-      amount = computeIssueTotal(rows);
+  function calculateProceeds(rows) {
+    let total = 0;
+    let hasAmount = false;
+    for (const row of rows) {
+      const storedAmount = row.amount_hkd;
+      if (storedAmount == null) continue;
+      const amount = Number(storedAmount);
+      if (!Number.isFinite(amount)) return null;
+      total += amount;
+      hasAmount = true;
     }
-    if (amount == null) return "HK$-";
-    return `HK$${Number(amount).toLocaleString("en-HK")}`;
+    return hasAmount && Number.isFinite(total) ? total : null;
+  }
+
+  function issueProceeds(meta, rows) {
+    if (meta?.total_sale_proceeds_hkd != null) {
+      const amount = Number(meta.total_sale_proceeds_hkd);
+      return Number.isFinite(amount) ? { amount, kind: "published" } : { amount: null, kind: "unavailable" };
+    }
+    if (!rows && meta) return { amount: null, kind: "pending" };
+    const amount = calculateProceeds(rows || []);
+    return { amount, kind: amount === null ? "unavailable" : "computed" };
+  }
+
+  function renderProceeds(view) {
+    if (!view?.meta) {
+      issueTotalEl.textContent = "";
+      return;
+    }
+    let label = t("totalProceedsLabel");
+    if (view.dataset === "tvrm_physical") label = t("totalProceedsLabelPhysical");
+    if (view.dataset === "tvrm_eauction") label = t("totalProceedsLabelEauction");
+    if (view.dataset === "tvrm_legacy") label = t("totalProceedsLabelLegacy");
+    const { amount, kind } = view.proceeds;
+    if (amount === null) {
+      const status = kind === "pending" ? t("totalProceedsCalculating") : t("totalProceedsUnavailable");
+      issueTotalEl.textContent = `${label}：${status}`;
+      return;
+    }
+    const { href, kind: sourceKind } = view.source;
+    const linkText = t(sourceKind === "workbook" ? "fromSourceFile" : "fromPdf");
+    const link = href ? ` <a href="${escapeHtml(href)}" target="_blank" rel="noopener">${escapeHtml(linkText)}</a>` : "";
+    const suffix = kind === "computed" ? ` ${escapeHtml(t("totalProceedsComputed"))}` : "";
+    issueTotalEl.innerHTML = `${escapeHtml(label)}：<strong>${formatProceeds(amount)}</strong>${suffix}${link}`;
+  }
+
+  function publishIssueView(view) {
+    proceedsView = view;
+    renderProceeds(view);
+    renderIssuePanel({ selectedIssue: view?.issue || "" });
+  }
+
+  async function resolveIssueProceeds(pending) {
+    const rows = await loadIssue(pending.issue).catch(() => []);
+    if (proceedsView !== pending || pending.dataset !== getCurrentDataset() || pending.issue !== issueEl.value) return;
+    publishIssueView({ ...pending, proceeds: issueProceeds(pending.meta, rows) });
+  }
+
+  function updateIssueView(selectedIssue = "") {
+    if (!selectedIssue) {
+      publishIssueView(null);
+      return;
+    }
+    const dataset = getCurrentDataset();
+    const meta = getAuctionMeta(selectedIssue);
+    const view = {
+      dataset, issue: selectedIssue, meta, source: sourceLinks.forIssue(meta),
+      proceeds: issueProceeds(meta, getIssueRows(selectedIssue)),
+    };
+    publishIssueView(view);
+    if (view.proceeds.kind === "pending") resolveIssueProceeds(view);
   }
 
   function issueSummaryText(selectedIssue, totalCount, q = "") {
@@ -75,7 +133,7 @@ window.createPlateIndexIssueFlow = function createPlateIndexIssueFlow({
     }
   }
 
-  function renderIssuePanel({ selectedIssue = "", totalCount = 0, q = normalizePlate(qEl.value) } = {}) {
+  function renderIssuePanel({ selectedIssue = "" } = {}) {
     if (!selectedIssue || getCurrentDataset() === "all") {
       document.body.classList.remove("issue-mode-active");
       issuePanelEl.hidden = true;
@@ -87,13 +145,22 @@ window.createPlateIndexIssueFlow = function createPlateIndexIssueFlow({
     const idx = currentIssueIndex(selectedIssue);
     const prevIssue = idx >= 0 && idx + 1 < issueDatesDesc.length ? issueDatesDesc[idx + 1] : "";
     const nextIssue = idx > 0 ? issueDatesDesc[idx - 1] : "";
-    const sourceHref = currentIssueSourceHref(selectedIssue);
     const label = issueLabelForDate(selectedIssue);
-    const rawIssueCount = Number(getIssueMeta(selectedIssue)?.count || totalCount || 0);
-    const issueCount = rawIssueCount.toLocaleString();
-    const visibleCount = Number(totalCount || rawIssueCount || 0).toLocaleString();
-    const pageLabel = `${getCurrentPage()} / ${Math.max(1, Math.ceil((rawIssueCount || 1) / getPageSize()))}`;
     const currentDataset = getCurrentDataset();
+    const q = normalizePlate(qEl.value);
+    const committed = getIssueResult();
+    const result = committed?.dataset === currentDataset && committed.issue === selectedIssue && committed.q === q
+      ? committed
+      : null;
+    const rawIssueCount = Number(getIssueMeta(selectedIssue)?.count ?? result?.total ?? 0);
+    const issueCount = rawIssueCount.toLocaleString();
+    const visibleCount = result ? result.total.toLocaleString() : "-";
+    const pageLabel = result ? `${result.page} / ${result.totalPages}` : "-";
+    const currentView = proceedsView?.dataset === currentDataset && proceedsView.issue === selectedIssue
+      ? proceedsView
+      : null;
+    const source = currentView?.source ?? sourceLinks.forIssue(getAuctionMeta(selectedIssue));
+    const proceeds = currentView?.proceeds.amount ?? null;
     const badges = [
       currentDataset === "tvrm_legacy" ? t("issuePanelBadgeLegacy") : t("issuePanelBadgeIssue"),
       q ? t("issuePanelBadgeFiltered") : "",
@@ -105,13 +172,13 @@ window.createPlateIndexIssueFlow = function createPlateIndexIssueFlow({
           <div class="issue-kicker">${escapeHtml(t("issuePanelKicker"))}</div>
           <div class="issue-title">${escapeHtml(label)}</div>
           <div class="issue-subtitle">${escapeHtml(datasetLabelForKey(currentDataset))}</div>
-          <div class="issue-summary">${escapeHtml(issueSummaryText(selectedIssue, totalCount, q))}</div>
+          <div class="issue-summary">${escapeHtml(issueSummaryText(selectedIssue, result?.total ?? 0, result ? q : ""))}</div>
           <div class="issue-badges">
             ${badges.map((badge) => `<span class="badge">${escapeHtml(badge)}</span>`).join("")}
           </div>
         </div>
         <div class="issue-actions">
-          ${sourceHref ? `<a class="issue-link-btn" href="${sourceHref}" target="_blank" rel="noopener">${escapeHtml(t("issuePanelSource"))}</a>` : ""}
+          ${source.href ? `<a class="issue-link-btn" href="${escapeHtml(source.href)}" target="_blank" rel="noopener">${escapeHtml(t("issuePanelSource"))}</a>` : ""}
           <button class="issue-link-btn" type="button" id="copyIssueLinkBtn">${escapeHtml(t("issuePanelShare"))}</button>
           <a class="issue-link-btn secondary" href="${issueViewHref("", currentDataset)}" id="issueBackLink">${escapeHtml(t("issuePanelBack"))}</a>
         </div>
@@ -121,7 +188,7 @@ window.createPlateIndexIssueFlow = function createPlateIndexIssueFlow({
         <div class="fact"><div class="k">${escapeHtml(t("issuePanelVisible"))}</div><div class="v">${escapeHtml(visibleCount)}</div></div>
         <div class="fact"><div class="k">${escapeHtml(t("issuePanelPage"))}</div><div class="v">${escapeHtml(pageLabel)}</div></div>
         <div class="fact"><div class="k">${escapeHtml(t("issuePanelDataset"))}</div><div class="v">${escapeHtml(datasetLabelForKey(currentDataset))}</div></div>
-        <div class="fact"><div class="k">${escapeHtml(t("issuePanelTotal"))}</div><div class="v">${escapeHtml(currentIssueTotalMetricText(selectedIssue))}</div></div>
+        <div class="fact"><div class="k">${escapeHtml(t("issuePanelTotal"))}</div><div class="v">${escapeHtml(formatProceeds(proceeds))}</div></div>
       </div>
       <div class="issue-nav">
         <div class="issue-nav-group">
@@ -159,19 +226,18 @@ window.createPlateIndexIssueFlow = function createPlateIndexIssueFlow({
   async function openIssueByKey(datasetKey, issueKey) {
     if (!datasetKey || !issueKey) return;
     clearSearchDebounce();
-    resetSearchSession();
     qEl.value = "";
-    setCurrentPage(1);
+    resetResultsPage();
     statusEl.textContent = t("loading");
     if (getCurrentDataset() !== datasetKey) {
       datasetEl.value = datasetKey;
-      await loadDataset(datasetKey);
+      if (!(await loadDataset(datasetKey))) return;
       applyLanguage();
     } else {
       buildIssueOptions();
     }
     issueEl.value = issueKey;
-    updateIssueTotal(issueKey);
+    updateIssueView(issueKey);
     updateUrlState({ dataset: datasetKey, issue: issueKey, q: "" });
     await applyFilters({ resetPage: true });
   }
@@ -185,9 +251,8 @@ window.createPlateIndexIssueFlow = function createPlateIndexIssueFlow({
   async function switchDataset(datasetKey, { preserveQuery = true } = {}) {
     clearSearchDebounce();
     statusEl.textContent = t("loading");
-    resetSearchSession();
     datasetEl.value = datasetKey;
-    await loadDataset(datasetKey);
+    if (!(await loadDataset(datasetKey))) return;
     applyLanguage();
     if (!preserveQuery) qEl.value = "";
     updateUrlState({ dataset: datasetKey, issue: "", q: preserveQuery ? normalizePlate(qEl.value) : "" });
@@ -196,11 +261,10 @@ window.createPlateIndexIssueFlow = function createPlateIndexIssueFlow({
 
   async function clearIssueSelection({ preserveQuery = true } = {}) {
     clearSearchDebounce();
-    resetSearchSession();
     if (!preserveQuery) qEl.value = "";
     issueEl.value = "";
-    setCurrentPage(1);
-    updateIssueTotal("");
+    resetResultsPage();
+    updateIssueView("");
     updateUrlState({ issue: "", q: preserveQuery ? normalizePlate(qEl.value) : "" });
     await applyFilters({ resetPage: true });
   }
@@ -208,8 +272,7 @@ window.createPlateIndexIssueFlow = function createPlateIndexIssueFlow({
   return {
     issueSummaryText,
     renderIssuePanel,
-    buildStateSearch,
-    updateUrlState,
+    updateIssueView,
     issueTargetForRow,
     issueHrefForRow,
     openIssueByKey,

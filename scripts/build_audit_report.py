@@ -11,11 +11,13 @@ except ModuleNotFoundError as error:
     if error.name != "auction_outcomes":
         raise
     from scripts.auction_outcomes import status
-from build_auction_result_pages import load_rounds
+from auction_datasets import CHILD_DATASETS, dataset_directory
+from verified_auction_rounds import load_verified_rounds
 from datetime import date
 from pathlib import Path
 from typing import Optional
 from urllib.parse import unquote, urlsplit
+from tvrm_source_inventory import iter_tvrm_source_entries
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -83,19 +85,14 @@ def _tvrm_plate_ok(plate: str) -> bool:
     return False
 
 
-def _parse_sources_tsv(p: Path) -> dict[str, str]:
-    # filename<TAB>url
-    out: dict[str, str] = {}
-    if not p.exists():
-        return out
-    for line in p.read_text(encoding="utf-8", errors="replace").splitlines():
-        if not line.strip():
-            continue
-        parts = line.split("\t")
-        if len(parts) < 2:
-            continue
-        out[parts[1].strip()] = parts[0].strip()
-    return out
+def _parse_sources_tsv(path: Path) -> dict[str, str]:
+    if not path.exists():
+        return {}
+    inventory_text = path.read_text(encoding="utf-8", errors="replace")
+    return {
+        url.strip(): filename.strip()
+        for filename, url in iter_tvrm_source_entries(inventory_text, legacy_columns=True)
+    }
 
 
 def _url_basename(url: str) -> str:
@@ -332,14 +329,14 @@ def build() -> int:
             "rows_total": len(rows),
         }
 
-    audit_tvrm_dataset("tvrm_physical", DATA / "tvrm_physical")
-    audit_tvrm_dataset("tvrm_eauction", DATA / "tvrm_eauction")
-    audit_tvrm_dataset("tvrm_legacy", DATA / "tvrm_legacy")
+    for key in CHILD_DATASETS:
+        if key != "pvrm":
+            audit_tvrm_dataset(key, dataset_directory(DATA, key))
 
-    rounds = load_rounds()
+    rounds = load_verified_rounds()
     coverage = {}
-    for key, base in [("pvrm", DATA), ("tvrm_physical", DATA / "tvrm_physical"),
-                      ("tvrm_eauction", DATA / "tvrm_eauction"), ("tvrm_legacy", DATA / "tvrm_legacy")]:
+    for key in CHILD_DATASETS:
+        base = dataset_directory(DATA, key)
         rows = _read_json(base / "results.slim.json")
         verified = [r for r in rounds if r["dataset"] == key]
         coverage[key] = {"outcomes": dict(Counter(status(row) for row in rows)),

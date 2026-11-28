@@ -3,7 +3,13 @@ import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import worker from '../cloudflare-worker/src/index.mjs';
 import { handleApiRequest } from '../cloudflare-worker/src/api.mjs';
-import { issueVisionSessionToken, requireVisionSessionToken, cheapHashHex, getOAuthJwksDocument, httpPostJson } from '../cloudflare-worker/src/lib.mjs';
+import {
+  issueVisionSessionToken,
+  requireVisionSessionToken,
+  cheapHashHex,
+  getOAuthJwksDocument,
+} from '../cloudflare-worker/src/vision-auth.mjs';
+import { configureOpenAiVision } from '../cloudflare-worker/src/vision-openai.mjs';
 import { SOURCE_PATHS } from '../scripts/deploy_refresh_worker.mjs';
 
 const env = { APP_SECURITY_TOKEN_SECRET: 'fixture-only-signing-key-at-least-32-bytes' };
@@ -67,13 +73,17 @@ test('unauthenticated browser OCR never consumes the upload stream', async () =>
 test('OpenAI credentials are sent only to the canonical Responses endpoint with redirects disabled', async () => {
   const original = globalThis.fetch;
   let calls = 0;
-  globalThis.fetch = async (url, options) => { calls++; assert.equal(String(url), 'https://api.openai.com/v1/responses'); assert.equal(options.redirect, 'error'); return Response.json({ output_text: 'fixture' }); };
+  globalThis.fetch = async (url, options) => { calls++; assert.equal(String(url), 'https://api.openai.com/v1/responses'); assert.equal(options.redirect, 'manual'); return Response.json({ output_text: 'fixture' }); };
   try {
-    for (const url of ['https://evil.test/responses','https://api.openai.com.evil.test/v1/responses','https://user@api.openai.com/v1/responses','https://api.openai.com/v1/responses?redirect=evil']) {
-      await assert.rejects(httpPostJson({ OPENAI_API_KEY: 'fixture' }, url, {}), error => error.code === 'vision_not_configured');
+    for (const base of ['https://another.test/v1', 'https://api.openai.com.another.test/v1',
+      'https://user@api.openai.com/v1', 'https://api.openai.com/v1?extra=1', 'https://[invalid']) {
+      const provider = configureOpenAiVision({ OPENAI_API_KEY: 'fixture', OPENAI_BASE_URL: base });
+      await assert.rejects(provider.infer({}, 7000, new AbortController().signal), { code: 'vision_not_configured', status: 503 });
     }
     assert.equal(calls, 0);
-    assert.equal((await httpPostJson({ OPENAI_API_KEY: 'fixture' }, 'https://api.openai.com/v1/responses', {})).status, 200);
+    assert.equal(configureOpenAiVision({ OPENAI_API_KEY: 'fixture', OPENAI_BASE_URL: 'http://api.openai.com/v1' }), null);
+    const provider = configureOpenAiVision({ OPENAI_API_KEY: 'fixture', OPENAI_BASE_URL: 'https://API.OPENAI.COM:443/v1///' });
+    assert.equal(await provider.infer({}, 7000, new AbortController().signal), 'fixture');
     assert.equal(calls, 1);
   } finally { globalThis.fetch = original; }
 });

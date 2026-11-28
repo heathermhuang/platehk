@@ -5,7 +5,7 @@ This project now has a full Cloudflare Workers runtime for the public site:
 - `/api/*` dynamic routes are served by the Worker
 - public data is served from `api/v1/*` static assets
 - search uses canonical bounded indexes; results use issue shards and sorted dataset chunks
-- OCR remains server-side and calls OpenAI from the Worker
+- OCR runs server-side through Workers AI or the configured OpenAI adapter
 - protected OCR now also has OAuth 2.0 discovery and token issuance for machine clients
 - worker now exposes a minimal streamable HTTP MCP endpoint at `/mcp`
 
@@ -16,7 +16,9 @@ The old hosted runtime is no longer part of the repository.
 - Worker router:
   - `cloudflare-worker/src/index.mjs`
   - `cloudflare-worker/src/api.mjs`
-  - `cloudflare-worker/src/lib.mjs`
+  - `cloudflare-worker/src/auction-api.mjs`, `market-signal.mjs`, `vision-api.mjs`, and `oauth-api.mjs` own endpoint handling
+  - `cloudflare-worker/src/http.mjs` owns shared HTTP transport
+  - `cloudflare-worker/src/vision-auth.mjs` owns OCR credential issuance, verification, and discovery
 - Wrangler config:
   - `wrangler.jsonc`
 - Cloudflare publish build:
@@ -29,7 +31,7 @@ The old hosted runtime is no longer part of the repository.
 - Cloudflare Workers Static Assets serve the public frontend and static data.
 - Worker handles dynamic API routes under `/api/*`.
 - Search is built from canonical bounded indexes. Results use presets for the first amount-ranked pages, issue shards for date order, and sorted result chunks for other paginated sorts.
-- OCR stays server-side and calls OpenAI from the Worker.
+- OCR uses Workers AI or the configured OpenAI Responses adapter from the Worker.
 - Machine clients can discover auth at `/.well-known/oauth-authorization-server` and obtain bearer tokens from `/api/oauth/token`.
 - OAuth Protected Resource Metadata is published at `/.well-known/oauth-protected-resource`.
 - MCP discovery is published at `/.well-known/mcp/server-card.json` and `/.well-known/mcp-server-card`.
@@ -46,8 +48,18 @@ The old hosted runtime is no longer part of the repository.
 - `api/openapi.yaml`
 - `robots.txt`, `sitemap.xml`, `llms.txt`, `sw.js`
 
-Output directory:
-- `.tmp/cloudflare-public`
+The default output at `.tmp/cloudflare-public` points to the latest successful
+build. A failed build leaves that generation available. Managed deploy and
+Playwright commands use a private build for the lifetime of the process.
+`scripts/run_local.sh` pins the latest successful build so a rebuild does not
+change the assets behind a running server.
+
+For a manual check against the last complete build, pin it while Wrangler reads
+it:
+
+```bash
+python3 scripts/build_cloudflare_public.py --reuse -- npx wrangler deploy --dry-run
+```
 
 ## Worker env and bindings
 
@@ -56,6 +68,18 @@ Required for browser OCR:
 
 Required only for the OpenAI provider:
 - `OPENAI_API_KEY` (native Workers AI uses the `AI` binding)
+
+Wrangler selects `workers_ai` for this deployment. The Worker supplies the
+default models. Use `CLOUDFLARE_VISION_MODEL` to override the native model or
+`OPENAI_VISION_MODEL` to override the OpenAI model. The Node launcher passes
+environment overrides through to the Worker.
+
+`OPENAI_TIMEOUT_SECONDS` is the shared OCR timeout setting for both providers.
+The default is 20 seconds and the minimum is five seconds. Workers AI caps
+each attempt at 20 seconds and the total retry window at 30 seconds.
+The legacy `OPENAI_BASE_URL` setting accepts equivalent spellings of
+`https://api.openai.com/v1`. The adapter sends every OpenAI request to
+`https://api.openai.com/v1/responses` with redirects disabled.
 
 Optional OAuth configuration:
 - `OAUTH_CLIENTS_JSON`

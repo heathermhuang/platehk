@@ -27,6 +27,7 @@ The current public UI uses a flat Ledger visual system: compact auction-record t
 ## Project docs
 
 - Contribution guide: [CONTRIBUTING.md](./CONTRIBUTING.md)
+- Architecture and ownership: [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md)
 - Security posture: [SECURITY.md](./SECURITY.md)
 - Maintainer update workflow: [UPDATE.md](./UPDATE.md)
 - Cloudflare Worker handover: [CLOUDFLARE_WORKERS_HANDOVER.md](./CLOUDFLARE_WORKERS_HANDOVER.md)
@@ -133,7 +134,7 @@ Open [http://127.0.0.1:8080](http://127.0.0.1:8080), then stop the server with:
 | Check Cloudflare Worker secrets | `npm run cf:secrets:check` |
 | Deploy Cloudflare Worker | `npm run cf:deploy` |
 | Deploy Cloudflare Worker from CI | `npm run cf:deploy:ci` |
-| Build release archive | `./scripts/package_release.sh` |
+| Build release archive | `./scripts/package_release.sh` includes static pages, verified auction results and their Atom feeds. Local private market inputs stay outside the archive. |
 | Fast release smoke check | `./scripts/release_ready.sh --fast` |
 
 ## Architecture
@@ -260,16 +261,7 @@ Plate.hk is built from Hong Kong Transport Department publications and bundled l
 When new auction records are published, rebuild the generated artifacts before opening a PR:
 
 ```bash
-python3 scripts/build_dataset.py
-python3 scripts/build_tvrm_dataset.py
-python3 scripts/build_tvrm_legacy_dataset.py
-python3 scripts/build_all_results_preset.py
-python3 scripts/build_all_search_index.py
-python3 scripts/build_hot_search_cache.py
-python3 scripts/build_popular_plate_pages.py
-python3 scripts/build_public_api.py
-python3 scripts/build_audit_report.py
-python3 scripts/verify_data_integrity.py
+bash scripts/build_site.sh
 ```
 
 For the contributor workflow, review [CONTRIBUTING.md](./CONTRIBUTING.md).

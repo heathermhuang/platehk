@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-import build_all_dataset
+from legacy_auction_overlap import load_legacy_overlaps
 import build_events
 import build_dataset
 import build_tvrm_dataset
@@ -119,9 +119,13 @@ class SecurityRemediationTests(unittest.TestCase):
     def test_coarse_combined_records_cannot_be_deduplicated_by_plate_and_price_alone(self):
         historic = {'auction_date': '1980-01-01', 'year_range': '1980-1989', 'date_precision': 'year_range', 'single_line': 'AB 123', 'amount_hkd': 1000}
         recent = {**historic, 'auction_date': '2020-01-01', 'date_precision': 'day'}
-        with patch.object(build_all_dataset, 'load_json', side_effect=[[recent], [], [historic]]):
-            exact_keys, coarse_keys, dropped = build_all_dataset.load_legacy_overlap_lookup()
-        self.assertEqual((exact_keys, coarse_keys, dropped), (set(), set(), 0))
+        with tempfile.TemporaryDirectory() as directory:
+            data = Path(directory)
+            for dataset, rows in (('tvrm_physical', [recent]), ('tvrm_eauction', []), ('tvrm_legacy', [historic])):
+                results = data / dataset / 'results.slim.json'
+                results.parent.mkdir()
+                results.write_text(json.dumps(rows))
+            self.assertEqual(load_legacy_overlaps(data), (set(), []))
 
     def test_workflows_gate_secret_using_jobs_on_main_and_trusted_issue_sender(self):
         repair = (ROOT / '.github/workflows/cloud-llm-repair.yml').read_text()
@@ -135,7 +139,10 @@ class SecurityRemediationTests(unittest.TestCase):
         self.assertIn('COLLABORATOR', issue)
         scripts = json.loads((ROOT / 'package.json').read_text())['scripts']
         for key in ['cf:deploy', 'cf:deploy:ci', 'cf:deploy:official']:
-            self.assertIn('npm run cf:secrets:check && wrangler deploy', scripts[key])
+            preflight, deploy = scripts[key].split(' && ', 1)
+            self.assertEqual(preflight, 'npm run cf:secrets:check')
+            self.assertTrue(deploy.startswith('python3 scripts/build_cloudflare_public.py --require-market-snapshot'))
+            self.assertTrue(deploy.endswith(' -- wrangler deploy'))
 
 
 if __name__ == '__main__':

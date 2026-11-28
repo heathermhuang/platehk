@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -88,6 +89,48 @@ class CloudflareSecretCheckTests(unittest.TestCase):
 
         self.assertNotIn("APP_SECURITY_TOKEN_SECRET", result["names"])
         self.assertEqual(result["missing"], ["APP_SECURITY_TOKEN_SECRET"])
+
+    @unittest.skipUnless(shutil.which("node"), "node is not available")
+    def test_custom_jsonc_requirements_apply_to_table_fallback(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "worker.jsonc"
+            path.write_text(
+                '{"name":"fixture","secrets":{/* Required by the Worker */"required":["FIXTURE_TOKEN"]}}',
+                encoding="utf-8",
+            )
+            result = subprocess.run(
+                ["node", "--input-type=module", "--eval",
+                 "import {readRequiredSecrets, missingRequiredSecrets} "
+                 "from './scripts/check_cloudflare_worker_secrets.mjs';"
+                 "const names = readRequiredSecrets(process.argv[1]);"
+                 "console.log(JSON.stringify([names, missingRequiredSecrets('Name\\nFIXTURE_TOKEN', names)]));",
+                 str(path)],
+                cwd=ROOT, check=True, capture_output=True, text=True, timeout=10,
+            )
+        self.assertEqual(json.loads(result.stdout), [["FIXTURE_TOKEN"], []])
+
+    @unittest.skipUnless(shutil.which("node"), "node is not available")
+    def test_cli_lists_secrets_for_the_same_config_that_defines_requirements(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            binary = Path(directory) / "wrangler-fixture"
+            binary.write_text(r"""#!/bin/sh
+printf '%s
+' "$@" > "$FIXTURE_ARGS"
+printf '%s
+' "$FIXTURE_NAMES"
+""", encoding="utf-8")
+            binary.chmod(0o755)
+            args = Path(directory) / "args"
+            config = ROOT / "wrangler.jsonc"
+            names = json.loads(config.read_text())["secrets"]["required"]
+            result = subprocess.run(
+                ["node", str(SCRIPT)], cwd=directory, capture_output=True, text=True, timeout=10,
+                env={**os.environ, "WRANGLER_BIN": str(binary), "FIXTURE_ARGS": str(args),
+                     "FIXTURE_NAMES": json.dumps([{"name": name} for name in names])},
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(args.read_text().splitlines(),
+                             ["secret", "list", "--format", "json", "--config", str(config)])
 
 
 if __name__ == "__main__":

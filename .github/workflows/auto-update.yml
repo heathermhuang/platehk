@@ -116,15 +116,20 @@ jobs:
         if: steps.plan.outputs.run == 'true'
         run: npm ci
 
+      - name: Resolve PDF parser cache version
+        id: pdf_cache_version
+        if: steps.plan.outputs.run == 'true' && steps.plan.outputs.scope == 'official'
+        run: python scripts/auction_parser_versions.py >> "$GITHUB_OUTPUT"
+
       - name: Restore content-addressed PDF parsing cache
         if: steps.plan.outputs.run == 'true' && steps.plan.outputs.scope == 'official'
         id: pdf_cache
         uses: actions/cache/restore@v4
         with:
           path: .tmp/pdf-parse-cache
-          key: platehk-pdf-v1-${{ runner.os }}-${{ hashFiles('scripts/build_dataset.py', 'scripts/build_tvrm_dataset.py', 'scripts/lny_mixed_parser.py', 'scripts/parse_tvrm_pdfs.py', 'scripts/pdf_parse_cache.py', 'requirements.txt') }}-${{ github.run_id }}
+          key: platehk-pdf-v1-${{ runner.os }}-${{ steps.pdf_cache_version.outputs.sha }}-${{ github.run_id }}
           restore-keys: |
-            platehk-pdf-v1-${{ runner.os }}-${{ hashFiles('scripts/build_dataset.py', 'scripts/build_tvrm_dataset.py', 'scripts/lny_mixed_parser.py', 'scripts/parse_tvrm_pdfs.py', 'scripts/pdf_parse_cache.py', 'requirements.txt') }}-
+            platehk-pdf-v1-${{ runner.os }}-${{ steps.pdf_cache_version.outputs.sha }}-
 
       - name: Snapshot database before update
         if: steps.plan.outputs.run == 'true'
@@ -150,6 +155,8 @@ jobs:
 
       - name: Refresh observer-verified changed PDF inputs
         if: steps.plan.outputs.run == 'true' && steps.plan.outputs.scope == 'official'
+        env:
+          REFRESH_PROBE_ID: ${{ steps.plan.outputs.probe_id }}
         run: python scripts/refresh_sources.py apply
 
       - name: Run updater
@@ -161,6 +168,8 @@ jobs:
 
       - name: Build actual parsed-input catalog
         if: steps.plan.outputs.run == 'true' && steps.plan.outputs.scope == 'official'
+        env:
+          REFRESH_PROBE_ID: ${{ steps.plan.outputs.probe_id }}
         run: python scripts/refresh_sources.py catalog
 
       # Only qualified parser results are cached. A later test or deployment
@@ -201,40 +210,36 @@ jobs:
           echo "committed=true" >> "$GITHUB_OUTPUT"
 
       - name: Deploy daily market snapshot to Cloudflare
+        id: deploy_market
         if: steps.plan.outputs.run == 'true' && steps.plan.outputs.scope == 'market' && env.DEPLOY_ENABLED == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: npm run cf:deploy:ci
 
       - name: Deploy official data using the previous complete market snapshot
+        id: deploy_official
         if: steps.plan.outputs.run == 'true' && steps.plan.outputs.scope != 'market' && env.DEPLOY_ENABLED == 'true' && (steps.changes.outputs.changed == 'true' || inputs.force || inputs.mode == 'full')
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: npm run cf:deploy:official
 
-      - name: Verify production after deploy
+      - name: Verify publication
+        id: verify_publication
         if: steps.plan.outputs.run == 'true' && env.DEPLOY_ENABLED == 'true'
         run: |
-          verified=false
-          for attempt in 1 2 3 4 5; do
-            if python scripts/check_production_freshness.py --base-url https://plate.hk --fail-on-drift \
-              && python scripts/check_market_production.py --base-url https://plate.hk --allow-expired; then
-              verified=true
-              break
-            fi
-            sleep 20
-          done
-          test "$verified" = true
+          bash scripts/verify_published_update.sh 5
           node scripts/check_agent_registration.mjs https://plate.hk
 
       - name: Acknowledge verified publication
-        if: steps.plan.outputs.run == 'true' && env.DEPLOY_ENABLED == 'true'
+        if: steps.verify_publication.outcome == 'success'
         env:
           REFRESH_CONTROL_TOKEN: ${{ secrets.REFRESH_CONTROL_TOKEN }}
+          REFRESH_PROBE_ID: ${{ steps.plan.outputs.probe_id }}
+          REFRESH_SCOPE: ${{ steps.plan.outputs.scope }}
         run: node scripts/refresh_control.mjs ack
 
       - name: Build Telegram update report
-        if: steps.plan.outputs.run == 'true' && env.DEPLOY_ENABLED == 'true' && (github.event_name == 'schedule' || inputs.notify)
+        if: steps.verify_publication.outcome == 'success' && (github.event_name == 'schedule' || inputs.notify)
         id: telegram_report
         continue-on-error: true
         run: |
@@ -243,7 +248,8 @@ jobs:
             --output "$RUNNER_TEMP/platehk-update-report.txt" \
             --generated-changed "${{ steps.changes.outputs.changed || 'false' }}" \
             --committed "${{ steps.commit.outputs.committed || 'false' }}" \
-            --deploy-enabled true --drift-before false \
+            --deployment "${{ (steps.deploy_market.outcome == 'success' || steps.deploy_official.outcome == 'success') && 'deployed' || 'skipped' }}" \
+            --verification publication \
             --mode "${{ steps.plan.outputs.scope }}" --commit-sha "$(git rev-parse HEAD)"
 
       - name: Send Telegram update report
@@ -257,10 +263,10 @@ jobs:
         run: python scripts/notify_telegram.py send --text-file "$RUNNER_TEMP/platehk-update-report.txt" --link-env TELEGRAM_LINK --link-label "View update run"
 
       - name: Release failed or dry-run lease
-        if: always() && steps.plan.outputs.run == 'true' && (failure() || env.DEPLOY_ENABLED != 'true')
+        if: always() && steps.plan.outputs.cleanup_probe_id != '' && (failure() || env.DEPLOY_ENABLED != 'true')
         env:
           REFRESH_CONTROL_TOKEN: ${{ secrets.REFRESH_CONTROL_TOKEN }}
-          REFRESH_PROBE_ID: ${{ steps.plan.outputs.probe_id }}
+          REFRESH_PROBE_ID: ${{ steps.plan.outputs.cleanup_probe_id }}
         run: node scripts/refresh_control.mjs release
 
       - name: Write summary

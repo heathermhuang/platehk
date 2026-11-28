@@ -1,6 +1,9 @@
 (() => {
   const page = document.body?.dataset.infoPage || "";
   const footerOnly = document.currentScript?.hasAttribute("data-footer-only");
+  if (footerOnly && location.protocol === "file:") return;
+  const topbar = footerOnly ? document.querySelector("[data-site-navigation]") : null;
+  const activePage = topbar?.dataset.siteNavigation ?? page;
   const currentLanguage = () => (location.pathname.startsWith("/auction-results/en/") || new URLSearchParams(location.search).get("lang") === "en") ? "en" : "zh";
   const COPY = {
     zh: {
@@ -9,6 +12,8 @@
       brandSubtitle: "香港車牌拍賣資料庫",
       languageLabel: "語言",
       navLabel: "資料頁導覽",
+      topbarLabels: { search: "主要導覽", camera: "主要工具" },
+      more: "更多",
       nav: { prices: "查歷史成交價", discover: "按預算找車牌", availability: "官方可用號碼及申請", archive: "已核對結果", auctions: "日程", shortlist: "收藏", search: "拍賣紀錄", camera: "相機搜尋", plates: "熱門車牌", about: "資料說明", audit: "資料審核", api: "開發者" },
       intro: "獨立整理香港運輸署公開車牌拍賣紀錄。資料有差異時，以官方來源為準。",
       groups: { data: "資料", developers: "開發者", legal: "政策與聯絡" },
@@ -20,6 +25,8 @@
       brandSubtitle: "Vehicle Registration Marks Database",
       languageLabel: "Language",
       navLabel: "Information page navigation",
+      topbarLabels: { search: "Primary navigation", camera: "Primary tools" },
+      more: "More",
       nav: { prices: "Historical prices", discover: "Discover by budget", availability: "Official availability and applications", archive: "Verified results", auctions: "Auctions", shortlist: "Shortlist", search: "Records", camera: "Search by camera", plates: "Popular plates", about: "Data guide", audit: "Data audit", api: "Developers" },
       intro: "An independent index of public Hong Kong plate-auction records. Official sources prevail.",
       groups: { data: "Data", developers: "Developers", legal: "Legal & Contact" },
@@ -43,19 +50,64 @@
   const moreItems = [ {key:"prices",path:"/prices.html"}, {key:"discover",path:"/discover.html"},
     {key:"availability",path:"/availability.html"}, {key:"plates",path:"/plates/index.html"}, {key:"camera",path:"/camera.html"},
     {key:"about",path:"/about.html"}, {key:"audit",path:"/audit.html"}, {key:"api",path:"/api.html"} ];
+
+  function createNavigation() {
+    const nav = document.createElement("nav");
+    nav.className = topbar ? "info-nav ux-task-nav" : "info-nav";
+    const more = document.createElement("details");
+    more.className = "site-more";
+    const summary = document.createElement("summary");
+    const menu = document.createElement("div");
+    const links = [];
+    function appendLinks(parent, items) {
+      for (const { key, path } of items) {
+        const anchor = document.createElement("a");
+        if (key === activePage) anchor.setAttribute("aria-current", "page");
+        parent.append(anchor);
+        links.push({ key, path, anchor });
+      }
+    }
+
+    appendLinks(nav, navItems);
+    appendLinks(menu, moreItems);
+    more.append(summary, menu);
+    nav.append(more);
+    document.addEventListener("pointerdown", (event) => {
+      if (more.open && !more.contains(event.target)) more.open = false;
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && more.open) {
+        more.open = false;
+        summary.focus();
+      }
+    });
+
+    return {
+      element: nav,
+      localize(lang) {
+        const copy = COPY[lang];
+        nav.setAttribute("aria-label", (topbar && copy.topbarLabels[activePage]) || copy.navLabel);
+        summary.textContent = copy.more;
+        for (const { key, path, anchor } of links) {
+          anchor.href = withLanguage(path, lang);
+          anchor.textContent = copy.nav[key];
+        }
+      },
+    };
+  }
+
+  const navigation = topbar || !footerOnly ? createNavigation() : null;
+  if (topbar) {
+    topbar.append(navigation.element);
+    for (const fallback of document.querySelectorAll("[data-site-navigation-fallback]")) fallback.hidden = true;
+  }
   const headerHost = document.querySelector("[data-info-shell-header]") || document.createElement("div");
   if (!footerOnly && !headerHost.isConnected) document.body.prepend(headerHost);
   const footerHost = document.querySelector("[data-info-shell-footer]") || document.createElement("div");
   if (!footerHost.isConnected) document.body.append(footerHost);
 
   function setLanguage(next) {
-    const url = new URL(location.href);
-    if(url.pathname.startsWith("/auction-results/")) {
-      url.pathname=url.pathname.replace('/auction-results/en/','/auction-results/');
-      if(next==='en')url.pathname=url.pathname.replace('/auction-results/','/auction-results/en/');
-      url.searchParams.delete('lang');
-    } else url.searchParams.set("lang", next);
-    location.assign(`${url.pathname}${url.search}${url.hash}`);
+    location.assign(withLanguage(location.href, next) + location.hash);
   }
 
   function renderShell() {
@@ -63,6 +115,7 @@
     const t = COPY[lang];
     const htmlLang = lang === "en" ? "en" : "zh-HK";
     if (document.documentElement.lang !== htmlLang) document.documentElement.lang = htmlLang;
+    navigation?.localize(lang);
     const navHasCurrent = [...navItems,...moreItems].some((item) => item.key === page);
     const footerCurrent = (key) => !navHasCurrent && key === page ? ' aria-current="page"' : "";
     if (!footerOnly) headerHost.innerHTML = `
@@ -73,14 +126,12 @@
           <span><strong>Plate.hk</strong><small>${t.brandSubtitle}</small></span>
         </a>
         <div class="info-header-actions">
-          <nav class="info-nav" aria-label="${t.navLabel}">
-            ${navItems.map((item) => `<a href="${withLanguage(item.path, lang)}"${item.key === page ? ' aria-current="page"' : ""}>${t.nav[item.key]}</a>`).join("")}<details class="site-more"><summary>${lang==='en'?'More':'更多'}</summary><div>${moreItems.map(item=>`<a href="${withLanguage(item.path,lang)}"${item.key===page?' aria-current="page"':''}>${t.nav[item.key]}</a>`).join('')}</div></details>
-          </nav>
           <div class="lang-toggle info-lang-toggle" role="group" aria-label="${t.languageLabel}">
             ${page==='archive' ? `<a class="info-lang-option" href="${withLanguage(location.pathname,'zh') + location.hash}" hreflang="zh-HK" aria-label="繁體中文"${lang==='zh'?' aria-current="true"':''}>繁</a><a class="info-lang-option" href="${withLanguage(location.pathname,'en') + location.hash}" hreflang="en" aria-label="English"${lang==='en'?' aria-current="true"':''}>EN</a>` : `<button id="infoLangZh" type="button" aria-pressed="${lang === "zh"}">繁</button><button id="infoLangEn" type="button" aria-pressed="${lang === "en"}">EN</button>`}
           </div>
         </div>
       </header>`;
+    if (!footerOnly) headerHost.querySelector(".info-lang-toggle").before(navigation.element);
     footerHost.innerHTML = `
       <footer class="info-site-footer">
         <div class="info-footer-intro">

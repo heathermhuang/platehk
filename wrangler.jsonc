@@ -3,7 +3,7 @@
   "name": "platehk",
   "main": "cloudflare-worker/src/index.mjs",
   "compatibility_date": "2026-03-24",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_flags": ["nodejs_compat", "enable_request_signal"],
   "routes": [
     {
       "pattern": "plate.hk/*",
@@ -30,11 +30,7 @@
   "migrations": [{ "tag": "agent-registration-v1", "new_sqlite_classes": ["AgentRegistrationStore"] }],
   "vars": {
     "VISION_PROVIDER": "workers_ai",
-    "CLOUDFLARE_VISION_MODEL": "@cf/qwen/qwen3.8-27b",
     "APP_ENV": "production",
-    "OPENAI_BASE_URL": "https://api.openai.com/v1",
-    "OPENAI_VISION_MODEL": "gpt-4.1-mini",
-    "OPENAI_TIMEOUT_SECONDS": "20",
     "CONTACT_UNLOCK_ENABLED": "true",
     "CONTACT_UNLOCK_PRICE_ID": "price_1UPrhCRbZoeMqjs2ADiuEoMy",
     "INTRODUCTION_SERVICE_URL": "",

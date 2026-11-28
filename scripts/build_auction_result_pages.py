@@ -9,16 +9,16 @@ import xml.etree.ElementTree as ET
 from collections import Counter
 from datetime import date
 from pathlib import Path
-from urllib.parse import urlencode, urlparse
-try:
+from urllib.parse import urlencode
+
+if __package__:
+    from .auction_outcomes import LABELS as OUTCOME_LABELS
+    from .verified_auction_rounds import HANDOUT_STATUSES, load_verified_rounds
+else:
     from auction_outcomes import LABELS as OUTCOME_LABELS
-except ModuleNotFoundError as error:
-    if error.name != "auction_outcomes":
-        raise
-    from scripts.auction_outcomes import LABELS as OUTCOME_LABELS
+    from verified_auction_rounds import HANDOUT_STATUSES, load_verified_rounds
 
 ROOT = Path(__file__).resolve().parents[1]
-CONFIG = ROOT / 'config' / 'auction_result_pages.json'
 SITE = 'https://plate.hk'
 ATOM = 'http://www.w3.org/2005/Atom'
 LABELS = {
@@ -26,57 +26,14 @@ LABELS = {
     'tvrm_physical': ('傳統車牌實體拍賣', 'Traditional physical auction'),
     'tvrm_eauction': ('拍牌易網上拍賣', 'Online auction'),
 }
-STATUS = {key: OUTCOME_LABELS['assigned_special_fee' if key == 'special_fee' else key] for key in ('sold', 'special_fee', 'unsold')}
-
-
-def load_rounds() -> list[dict]:
-    payload = json.loads(CONFIG.read_text(encoding='utf-8'))
-    if payload['schema_version'] != 1:
-        raise ValueError('Unsupported auction page schema')
-    rounds = payload['rounds']
-    if not rounds or len({r['id'] for r in rounds}) != len(rounds):
-        raise ValueError('Missing or duplicate auction rounds')
-    for r in rounds:
-        if r['dataset'] not in LABELS or r['id'] != f"{r['dataset']}-{r['start_date']}":
-            raise ValueError('Invalid auction identity')
-        if date.fromisoformat(r['start_date']) > date.fromisoformat(r['end_date']):
-            raise ValueError('Reversed auction date range')
-        if date.fromisoformat(r['verified_on']) < date.fromisoformat(r['end_date']):
-            raise ValueError('Verification predates auction end')
-        url = urlparse(r['source_url'])
-        if url.scheme != 'https' or url.hostname != 'www.td.gov.hk' or not url.path.lower().endswith('.pdf'):
-            raise ValueError('An official Transport Department result PDF is required')
-        if not re.fullmatch(r'[a-f0-9]{64}', r['source_sha256']):
-            raise ValueError('Missing source document hash')
-        rows = r['rows']
-        if not rows or len({re.sub(r'\s+', '', row['mark']) for row in rows}) != len(rows):
-            raise ValueError('Missing or duplicate marks')
-        for row in rows:
-            if not re.fullmatch(r'[A-Z0-9 ]{1,16}', row['mark']) or row['status'] not in STATUS:
-                raise ValueError('Invalid mark or disposition')
-            if type(row['page']) is not int or not 1 <= row['page'] <= r['source_pages']:
-                raise ValueError('Invalid source page')
-            if type(row['special_mark']) is not bool:
-                raise ValueError('Invalid special-mark flag')
-            amount = row['amount_hkd']
-            if row['status'] == 'unsold':
-                if amount is not None:
-                    raise ValueError('An unsold mark cannot have a sale amount')
-            elif type(amount) is not int or amount <= 0:
-                raise ValueError('A priced result must have a positive HKD amount')
-            if row['status'] == 'special_fee' and amount != (5000 if r['dataset'] == 'pvrm' else 1000):
-                raise ValueError('Special fee differs from the verified handout footnote')
-        if sum(row['amount_hkd'] or 0 for row in rows) != r['official_proceeds_hkd']:
-            raise ValueError(f"Source proceeds do not reconcile: {r['id']}")
-    return sorted(rounds, key=lambda r: (r['start_date'], r['dataset']), reverse=True)
+STATUS = {key: OUTCOME_LABELS['assigned_special_fee' if key == 'special_fee' else key] for key in HANDOUT_STATUSES}
 
 
 def public_path(r: dict | None = None, lang: str = 'zh') -> str:
     return f"/auction-results/{'en/' if lang == 'en' else ''}{r['id'] if r else 'index'}.html"
 
 
-def sitemap_entries() -> list[dict]:
-    rounds = load_rounds()
+def sitemap_entries(rounds: list[dict]) -> list[dict[str, str]]:
     entries = []
     for lang in ('zh', 'en'):
         entries.append({'href': public_path(lang=lang), 'lastmod': max(r['verified_on'] for r in rounds)})
@@ -120,10 +77,9 @@ def feed_path(lang: str = 'zh') -> str:
     return f"/auction-results/{'en/' if lang == 'en' else ''}feed.xml"
 
 
-def render_feed(lang: str) -> str:
+def render_feed(lang: str, rounds: list[dict]) -> str:
     """Keep entry identities and verification dates stable across routine builds."""
     ET.register_namespace('', ATOM)
-    rounds = load_rounds()
     root = ET.Element(f'{{{ATOM}}}feed', {'{http://www.w3.org/XML/1998/namespace}lang': 'en' if lang == 'en' else 'zh-HK'})
     def add(parent, name, value=None, **attrs):
         node = ET.SubElement(parent, f'{{{ATOM}}}{name}', attrs)
@@ -166,7 +122,7 @@ def feed_controls(lang: str) -> str:
 <p class="auction-source-note">{choose('訂閱由你的閱讀器管理；開啟或複製連結不代表已完成訂閱。此訂閱只涵蓋本目錄已核對的場次，更新日期為資料核對日。', 'Your reader manages the subscription; opening or copying the link does not complete it. The feed covers this curated archive, and entry update dates identify verification dates.', lang)}</p></section>'''
 
 
-def shell(r: dict | None, lang: str, heading: str, description: str, body: str, schema: list[dict]) -> str:
+def shell(r: dict | None, lang: str, heading: str, description: str, body: str, schema: list[dict], modified: str) -> str:
     canonical = SITE + public_path(r, lang)
     alternates = ''.join(f'<link rel="alternate" hreflang="{code}" href="{SITE}{public_path(r, language)}">' for code, language in [('zh-HK', 'zh'), ('en', 'en')])
     legacy = '?lang=en' if lang == 'en' else ''
@@ -178,7 +134,7 @@ def shell(r: dict | None, lang: str, heading: str, description: str, body: str, 
     ])
     graph = [{'@type': 'WebPage' if r else 'CollectionPage', '@id': canonical + '#page', 'url': canonical,
               'name': heading, 'description': description, 'inLanguage': 'en' if lang == 'en' else 'zh-HK',
-              'dateModified': r['verified_on'] if r else max(x['verified_on'] for x in load_rounds()),
+              'dateModified': modified,
               'isPartOf': {'@id': SITE + '/#website'}, **({'isBasedOn': r['source_url']} if r else {})},
              {'@type': 'BreadcrumbList', 'itemListElement': [
                  {'@type': 'ListItem', 'position': 1, 'name': 'Plate.hk', 'item': SITE + '/'},
@@ -209,7 +165,7 @@ def shell(r: dict | None, lang: str, heading: str, description: str, body: str, 
 <script src="/assets/info-shell.js?v=20261010-01"></script><script defer src="/assets/growth.js?v=20260929-01"></script></body></html>\n'''
 
 
-def render_round(r: dict, lang: str) -> str:
+def render_round(r: dict, lang: str, rounds: list[dict]) -> str:
     counts = Counter(row['status'] for row in r['rows'])
     sold = sorted((row for row in r['rows'] if row['status'] == 'sold'), key=lambda row: (-row['amount_hkd'], row['mark']))
     top = sold[0] if sold else None
@@ -248,7 +204,7 @@ def render_round(r: dict, lang: str) -> str:
         online = '<p>' + choose(f'本場涵蓋 {date_label(r, lang)}。搜尋索引以 {r["start_date"]}（開始日）為期數鍵，不代表各號碼的成交日或付款日。', f'This round covers {date_label(r, lang)}. The search index uses {r["start_date"]}, the opening date, as its issue key; it is not an individual mark’s sale or payment date.', lang) + '</p>'
     limits = choose('這是歷史官方結果，不是現時估值、車主資料或可用／放售狀態。一般搜尋保留本目錄已核對的結果標示；其他歷史資料可能未核實或未收錄未售出號碼。請核對完整手冊。如有差異，以運輸署原始文件為準。', 'These are historical official results, not current valuations, owner records or availability/listing status. The general index preserves outcomes from these verified rounds. Other historical outcomes may be unverified and other unsold marks may be absent; check the complete handout. The original Transport Department document prevails if anything differs.', lang)
     reconciliation = choose(f"拍賣售出金額合計 {money(sale_total)} ＋ 特別費用 {money(fee_total)} ＝ 官方公布款項 {money(r['official_proceeds_hkd'])}。", f"Auction-sale subtotal {money(sale_total)} + special fees {money(fee_total)} = official published proceeds {money(r['official_proceeds_hkd'])}.", lang)
-    siblings = ' '.join(link(public_path(other, lang), title(other, lang)) for other in load_rounds() if other['id'] != r['id'])
+    siblings = ' '.join(link(public_path(other, lang), title(other, lang)) for other in rounds if other['id'] != r['id'])
     headings = [choose('號碼', 'Mark', lang), choose('本場結果', 'Round outcome', lang), choose('金額（港元）', 'Amount (HKD)', lang), choose('來源與查詢', 'Source and lookup', lang)]
     body = f'''<nav class="lookup-shortcuts round-navigation" aria-label="{choose('本場拍賣導覽', 'Round navigation', lang)}">{link('#complete-results', choose('完整結果', 'Complete results', lang))}{link('#round-summary', choose('本場摘要', 'Round summary', lang))}{source}</nav>
 <p>{choose('拍賣日期', 'Auction dates', lang)}: <time datetime="{r['start_date']}">{date_label(r, lang)}</time> · {choose('來源核對日期', 'Source verified', lang)}: <time datetime="{r['verified_on']}">{r['verified_on']}</time></p>
@@ -258,11 +214,10 @@ def render_round(r: dict, lang: str) -> str:
 <section aria-labelledby="top-sales"><h2 id="top-sales">{choose('最高五筆拍賣成交', 'Five highest auction sales', lang)}</h2><ol class="auction-top">{top_items}</ol></section>
 <section aria-labelledby="read-results"><h2 id="read-results">{choose('如何理解本場結果？', 'How to read this round', lang)}</h2><p>{interpretation}</p><p>{reconciliation}</p>{online}<p>{limits}</p></section>
 <section><h2>{choose('其他已核對拍賣場次', 'Other verified rounds', lang)}</h2><div class="auction-related">{siblings}</div><p>{link(public_path(lang=lang), choose('返回結果目錄', 'Back to results archive', lang))}</p></section>'''
-    return shell(r, lang, title(r, lang), description, body, [])
+    return shell(r, lang, title(r, lang), description, body, [], r['verified_on'])
 
 
-def render_index(lang: str) -> str:
-    rounds = load_rounds()
+def render_index(lang: str, rounds: list[dict]) -> str:
     heading = choose('香港車牌拍賣結果目錄', 'Hong Kong plate auction results archive', lang)
     description = choose('已核對官方手冊的香港車牌拍賣結果：完整號碼、成交金額、特別費用分配及未售出標示。', 'Source-verified Hong Kong plate auction results with complete mark tables, sale amounts, special-fee allocations and unsold labels.', lang)
     cards = []
@@ -278,18 +233,19 @@ def render_index(lang: str) -> str:
     body = f'<p class="auction-summary">{description}</p><p>{scope}</p><p>{newest} · {link("#updates", choose("訂閱新結果", "Follow new results", lang))}</p><div class="auction-rounds">{"".join(cards)}</div>{feed_controls(lang)}<section><h2>{choose("結果與價錢的限制", "Result and price limitations", lang)}</h2><p>{limits}</p>{link("/prices.html" + ("?lang=en" if lang == "en" else ""), choose("查詢車牌歷史價格", "Look up a plate’s price history", lang))}</section>'
     schema = [{'@type': 'ItemList', 'numberOfItems': len(rounds), 'itemListElement': [
         {'@type': 'ListItem', 'position': i, 'name': title(r, lang), 'url': SITE + public_path(r, lang)} for i, r in enumerate(rounds, 1)]}]
-    return shell(None, lang, heading, description, body, schema)
+    return shell(None, lang, heading, description, body, schema, max(r['verified_on'] for r in rounds))
 
 
-def build(target: Path = ROOT) -> None:
-    rounds = load_rounds()
+def build(target: Path = ROOT) -> list[dict[str, str]]:
+    rounds = load_verified_rounds()
     for lang in ('zh', 'en'):
-        pages = [(None, render_index(lang)), *((r, render_round(r, lang)) for r in rounds)]
+        pages = [(None, render_index(lang, rounds)), *((r, render_round(r, lang, rounds)) for r in rounds)]
         for r, page in pages:
             path = target / public_path(r, lang).lstrip('/')
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(page, encoding='utf-8')
-        (target / feed_path(lang).lstrip('/')).write_text(render_feed(lang), encoding='utf-8')
+        (target / feed_path(lang).lstrip('/')).write_text(render_feed(lang, rounds), encoding='utf-8')
+    return sitemap_entries(rounds)
 
 
 if __name__ == '__main__':

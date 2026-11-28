@@ -33,11 +33,19 @@ def prepare(root: Path, evidence: Path) -> dict:
     # Imported only in the trusted pre-model job; copied validation code needs no
     # repository imports after a generated patch has been applied.
     from auto_heal_update import classify
+    from freshness_evidence import FRESHNESS_TARGETS
 
     passed, log = check_candidate(root / CANDIDATE)
     if passed:
         raise ValueError("Drill fixture must fail before model execution")
-    freshness = {"status": "current", "results": [], "synthetic_drill": True}
+    freshness = {
+        "status": "current",
+        "results": [
+            {"name": name, "path": relative, "status": "current", "matches": True}
+            for name, relative in FRESHNESS_TARGETS.items()
+        ],
+        "synthetic_drill": True,
+    }
     rules = json.loads((root / ".github/autoheal/rules.json").read_text())
     plan = classify(log, freshness, rules)
     if (plan["classification"], plan["status"], plan["action"]) != (

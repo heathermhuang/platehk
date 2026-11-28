@@ -20,20 +20,35 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from trusted_sources import MARKET_HOSTS, read_source
 import urllib.robotparser
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+try:
+    from market_snapshot_files import MARKET_SNAPSHOT_PATH, market_contacts_path
+    from market_snapshot_policy import (
+        MARKET_SOURCE, MARKET_SCHEMA_VERSION, OFFER_FIELDS,
+        DEFAULT_FRESH_HOURS, MINIMUM_FRESH_HOURS, MAXIMUM_FRESH_HOURS,
+    )
+    from trusted_sources import MARKET_HOSTS, read_source
+except ModuleNotFoundError as error:
+    if error.name not in {"market_snapshot_files", "market_snapshot_policy", "trusted_sources"}:
+        raise
+    from scripts.market_snapshot_files import MARKET_SNAPSHOT_PATH, market_contacts_path
+    from scripts.market_snapshot_policy import (
+        MARKET_SOURCE, MARKET_SCHEMA_VERSION, OFFER_FIELDS,
+        DEFAULT_FRESH_HOURS, MINIMUM_FRESH_HOURS, MAXIMUM_FRESH_HOURS,
+    )
+    from scripts.trusted_sources import MARKET_HOSTS, read_source
+
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_OUTPUT = ROOT / "data" / "market" / "28car.active.json"
+DEFAULT_OUTPUT = ROOT / MARKET_SNAPSHOT_PATH
 LISTING_URL = "https://m.28car.com/num_lst.php?h_f_do=1"
 ROBOTS_URL = "https://m.28car.com/robots.txt"
 DETAIL_URL = "https://m.28car.com/num_dsp.php?h_vid={vid}&h_url_dsp_src=%2Fnum_lst.php&h_vw=1&h_f_do=1"
 USER_AGENT = "PlateHKMarketSignalBot/1.0 (+https://plate.hk/terms.html)"
-SCHEMA_VERSION = 1
 
 RECORD_RE = re.compile(
     r"<!--\s*Record\s+\d+\s*-->(.*?)(?=<!--\s*Record\s+\d+\s*-->|\Z)",
@@ -149,7 +164,7 @@ def parse_advertised_whatsapp(block: str) -> str | None:
 def build_contact_payload(fetched: list[ListingSignal], payload: dict[str, Any]) -> dict[str, Any]:
     """A separate private file; do not mix contacts into public market signals."""
     return {
-        'schema_version': 1, 'source': '28car',
+        'schema_version': MARKET_SCHEMA_VERSION, 'source': MARKET_SOURCE,
         'scraped_at': payload['scraped_at'],
         'fresh_for_hours': payload['fresh_for_hours'], 'coverage': payload['coverage'],
         'contacts': {
@@ -364,8 +379,8 @@ def build_payload(
         offers.sort(key=lambda item: (item["asking_price_hkd"] is None, item["asking_price_hkd"] or 0, item["listing_id"]))
 
     payload = {
-        "schema_version": SCHEMA_VERSION,
-        "source": "28car",
+        "schema_version": MARKET_SCHEMA_VERSION,
+        "source": MARKET_SOURCE,
         "source_index_url": LISTING_URL,
         "scraped_at": isoformat(scraped_at),
         "fresh_for_hours": stale_hours,
@@ -397,19 +412,11 @@ def validate_payload(payload: dict[str, Any]) -> None:
         "signals",
     }
     coverage_keys = {"complete", "total_pages_reported", "requested_pages", "successful_pages", "failed_pages"}
-    offer_keys = {
-        "listing_id",
-        "source_url",
-        "price_type",
-        "asking_price_hkd",
-        "first_seen_at",
-        "last_seen_at",
-    }
     if set(payload) != root_keys:
         raise ValueError(f"Unexpected root fields: {sorted(set(payload) ^ root_keys)}")
     if set(payload["coverage"]) != coverage_keys:
         raise ValueError("Unexpected coverage fields")
-    if payload["source"] != "28car" or payload["schema_version"] != SCHEMA_VERSION:
+    if payload["source"] != MARKET_SOURCE or payload["schema_version"] != MARKET_SCHEMA_VERSION:
         raise ValueError("Unexpected source or schema version")
     signals = payload["signals"]
     if not isinstance(signals, dict):
@@ -422,7 +429,7 @@ def validate_payload(payload: dict[str, Any]) -> None:
             raise ValueError(f"Offers for {plate_norm} must be a list")
         for offer in offers:
             count += 1
-            if not isinstance(offer, dict) or set(offer) != offer_keys:
+            if not isinstance(offer, dict) or set(offer) != OFFER_FIELDS:
                 raise ValueError(f"Unexpected offer fields for {plate_norm}")
             if not re.fullmatch(r"n\d+", str(offer["listing_id"])):
                 raise ValueError("Invalid listing ID")
@@ -457,7 +464,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--concurrency", type=int, default=2)
     parser.add_argument("--request-delay", type=float, default=0.85, help="minimum seconds between request starts")
     parser.add_argument("--timeout", type=float, default=25.0)
-    parser.add_argument("--stale-hours", type=int, default=72)
+    parser.add_argument("--stale-hours", type=int, default=DEFAULT_FRESH_HOURS)
     parser.add_argument(
         "--require-complete",
         action="store_true",
@@ -472,8 +479,8 @@ def main() -> None:
         raise SystemExit("Invalid page or concurrency options")
     if args.request_delay < 0.5:
         raise SystemExit("--request-delay must be at least 0.5 seconds")
-    if not 1 <= args.stale_hours <= 168:
-        raise SystemExit("--stale-hours must be between 1 and 168")
+    if not MINIMUM_FRESH_HOURS <= args.stale_hours <= MAXIMUM_FRESH_HOURS:
+        raise SystemExit(f"--stale-hours must be between {MINIMUM_FRESH_HOURS} and {MAXIMUM_FRESH_HOURS}")
 
     limiter = PoliteRateLimiter(args.request_delay)
     assert_robots_allows(args.timeout, limiter)
@@ -544,7 +551,7 @@ def main() -> None:
         stale_hours=args.stale_hours,
     )
     output.parent.mkdir(parents=True, exist_ok=True)
-    contact_output = output.with_name(output.stem + '.contacts.json')
+    contact_output = market_contacts_path(output)
     contact_payload = build_contact_payload(list(deduped.values()), payload)
     contact_output.write_text(json.dumps(contact_payload, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
     output.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")

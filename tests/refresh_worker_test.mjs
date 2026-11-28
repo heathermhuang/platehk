@@ -1,12 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile,readdir} from 'node:fs/promises';
+import {fileURLToPath} from 'node:url';
 import {Miniflare,convertV4MiniflareOptions} from 'miniflare';
-import worker,{recordObservation,claim,combineObservation} from '../refresh-worker/src/index.mjs';
-import {observe,digest,officialUrl,boundedRead,sourceFetch,discoveryCandidates,INDEXES,resultKind} from '../refresh-worker/src/probe.mjs';
+import {unstable_readConfig} from 'wrangler';
+import worker from '../refresh-worker/src/index.mjs';
+import {recordObservation,combineObservation} from '../refresh-worker/src/observation.mjs';
+import {claim} from '../refresh-worker/src/publication.mjs';
+import {observe,digest,officialUrl,sourceFetch,discoveryCandidates,INDEXES,resultKind} from '../refresh-worker/src/probe.mjs';
+import {boundedRead, boundedText, readJsonBody} from '../refresh-worker/src/http.mjs';
+import {limitedRead} from '../refresh-worker/src/eauction.mjs';
+import {recordDispatch} from '../refresh-worker/src/control-store.mjs';
+import {workerdModules} from './fixtures/worker-modules.mjs';
 
-// Miniflare 5 requires the complete source graph, even through its v4 converter.
-const refreshModules=['index.mjs','probe.mjs','eauction.mjs'].map(name=>({type:'ESModule',path:new URL(`../refresh-worker/src/${name}`,import.meta.url).pathname}));
+const refreshModules = await workerdModules(new URL('../refresh-worker/src/index.mjs', import.meta.url));
 
 const pvrm='https://www.td.gov.hk/filemanager/tc/content_4806/pvrm_result_20261003_chi.pdf';
 const physical='https://www.td.gov.hk/filemanager/tc/content_4804/tvrm_auction_result_20261003_chi.pdf';
@@ -34,6 +41,62 @@ async function baseline() {
   const first=await observe({}, {fetcher:upstream(),now});
   return {now,published:{sources:{[pvrm]:{kind:'pvrm',date:'2026-10-03',sha256:await digest(bytes)},[physical]:{kind:'physical',date:'2026-10-03',sha256:await digest(bytes)}},index_urls:first.index_urls,index_entries:first.index_entries,calendar_digest:first.calendar_digest}};
 }
+
+test('Refresh and E-Auction release body locks and preserve their size errors', async () => {
+  const payload = new TextEncoder().encode('中文');
+  for (const [reader, overflow] of [[boundedRead, 'source_too_large'], [limitedRead, 'eauction_response_too_large']]) {
+    const fragmented = new Response(ReadableStream.from([payload.subarray(0, 2), payload.subarray(2)]));
+    assert.deepEqual(await reader(fragmented, payload.length), payload);
+    assert.equal(fragmented.body.locked, false);
+
+    for (const [declared, expectedPulls] of [['9', 0], ['1e2', 1]]) {
+      let pulls = 0;
+      let cancelled = false;
+      const stream = new ReadableStream({
+        pull(controller) { pulls++; controller.enqueue(payload); },
+        cancel() { cancelled = true; throw Error('fixture cancellation failed'); },
+      }, {highWaterMark: 0});
+      const response = new Response(stream, {headers: {'content-length': declared}});
+      await assert.rejects(reader(response, 4), {message: overflow});
+      assert.equal(pulls, expectedPulls);
+      assert.equal(cancelled, true);
+      assert.equal(response.body.locked, false);
+    }
+
+    const failure = Error('fixture upstream truncation');
+    const truncated = new Response(new ReadableStream({
+      pull(controller) { controller.error(failure); },
+    }));
+    await assert.rejects(reader(truncated, 8), error => error === failure);
+    assert.equal(truncated.body.locked, false);
+  }
+});
+
+test('Refresh parses split UTF-8 with the same limits and JSON semantics', async () => {
+  const value = { label: '工具' };
+  const bytes = new TextEncoder().encode('\uFEFF' + JSON.stringify(value));
+  const fragmented = () => new Response(ReadableStream.from(
+    Array.from(bytes, (_, index) => bytes.subarray(index, index + 1)),
+  ));
+  assert.deepEqual(await readJsonBody(fragmented(), bytes.length), value);
+  await assert.rejects(readJsonBody(fragmented(), bytes.length - 1), { message: 'source_too_large' });
+  assert.equal(await readJsonBody(new Response('null'), 4), null);
+  await assert.rejects(readJsonBody(new Response('FIXTUREPRIVATEVALUE')), {
+    name: 'SyntaxError', message: 'invalid_json',
+  });
+  const interrupted = new Error('fixture interrupted stream');
+  await assert.rejects(readJsonBody(new Response(new ReadableStream({
+    pull(controller) { controller.error(interrupted); },
+  }))), error => error === interrupted);
+
+  const malformed = Uint8Array.from([0x22, 0xc3, 0x22]);
+  assert.equal(await readJsonBody(new Response(ReadableStream.from(
+    [malformed.subarray(0, 2), malformed.subarray(2)],
+  ))), '\uFFFD');
+  await assert.rejects(boundedText(new Response('12345'), 4, 'eauction_response_too_large'), {
+    message: 'eauction_response_too_large',
+  });
+});
 
 test('unchanged sources do not require an auction or calendar import',async()=>{
   const {now,published}=await baseline();const result=await observe(published,{fetcher:upstream(),now});
@@ -260,11 +323,44 @@ test('D1 leases coalesce jobs, reject stale receipts, and release after acknowle
     assert.equal((await call('/v1/market')).status,404);
     assert.equal((await call('/v1/market-contacts')).status,404);
     const observed=new Date().toISOString();
+    const offers = {schema_version:1, source:'28car', scraped_at:observed, coverage:{complete:true}, fixtureLabel:'工具',
+      signals:{TEST8:[{listing_id:'n100001', source_url:'https://m.28car.com/num_dsp.php?h_vid=100001',
+        price_type:'fixed', asking_price_hkd:88000, first_seen_at:observed, last_seen_at:observed}]}};
+    const payload = Buffer.from('\uFEFF' + JSON.stringify(offers));
+    const split = payload.indexOf('工具') + 1;
+    const upload = await mf.dispatchFetch('https://refresh.test/v1/market', {
+      method: 'PUT',
+      duplex: 'half',
+      headers: { Authorization: 'Bearer fixture-control-token', 'Content-Type': 'application/json' },
+      body: ReadableStream.from([payload.subarray(0, 1), payload.subarray(1, split), payload.subarray(split)]),
+    });
+    assert.equal(upload.status, 200);
+    assert.equal((await call('/v1/market-contacts')).status, 404);
+    const market = await call('/v1/market');
+    assert.equal(market.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await market.json(), offers);
+    assert.equal((await call('/v1/market','PUT',{...offers,scraped_at:'2000-01-01T00:00:00Z'})).status,400);
+    assert.equal((await call('/v1/market','PUT',{
+      ...offers, scraped_at: '2000-01-01T00:00:00Z', fresh_for_hours: 'invalid',
+    })).status, 400);
+    assert.equal((await call('/v1/market','PUT',{...offers, signals: Object.values(offers.signals)})).status, 400);
+    assert.deepEqual(await (await call('/v1/market')).json(), offers);
     const contacts={schema_version:1,source:'28car',scraped_at:observed,coverage:{complete:true},contacts:{n100001:{plate:'TEST8',whatsapp_number:'85261112222',observed_at:observed}}};
     assert.equal((await call('/v1/market-contacts','PUT',contacts)).status,200);
     const restored=await call('/v1/market-contacts');
     assert.equal(restored.headers.get('cache-control'),'no-store');
     assert.deepEqual(await restored.json(),contacts);
+    const malformed = await mf.dispatchFetch('https://refresh.test/v1/market-contacts', {
+      method: 'PUT',
+      headers: { Authorization: 'Bearer fixture-control-token', 'Content-Type': 'application/json' },
+      body: 'FIXTUREPRIVATEVALUE',
+    });
+    assert.equal(malformed.status, 503);
+    assert.deepEqual(await malformed.json(), { error: 'refresh_failed' });
+    assert.deepEqual(await db.prepare('SELECT last_error FROM refresh_control WHERE id=1').first(), {
+      last_error: 'invalid_json',
+    });
+    assert.deepEqual(await (await call('/v1/market-contacts')).json(), contacts);
     contacts.contacts.n100001.whatsapp_number='not-a-number';
     assert.equal((await call('/v1/market-contacts','PUT',contacts)).status,400);
     contacts.contacts={}; contacts.coverage.complete=false;
@@ -351,6 +447,58 @@ test('discarded redirect, HTTP-error and oversized bodies release their source c
   assert.equal(cancelled,2);
   await assert.rejects(observe({}, {fetcher:async()=>response(503)}),/index_http_503/);
   assert.equal(cancelled,3);
+});
+
+test('native Workerd follows only one trusted TD redirect and leaves 304 alone', async () => {
+  const config = unstable_readConfig({config: fileURLToPath(new URL('../refresh-worker/wrangler.jsonc', import.meta.url))});
+  const origin = 'https://www.td.gov.hk';
+  const initial = origin + '/fixture/first';
+  const wrapper = {
+    type: 'ESModule',
+    path: fileURLToPath(new URL('../refresh-worker/src/redirect-test-fixture.mjs', import.meta.url)),
+    contents: `
+      import { sourceFetch } from './probe.mjs';
+      export default { async fetch() {
+        try { return await sourceFetch(${JSON.stringify(initial)}); }
+        catch (error) { return Response.json({error: error.message}, {status: 502}); }
+      }};
+    `,
+  };
+  let calls = [];
+  let nextResponse = new Map();
+  const mf = new Miniflare(convertV4MiniflareOptions({
+    modules: [wrapper, ...refreshModules],
+    compatibilityDate: config.compatibility_date, compatibilityFlags: config.compatibility_flags,
+    outboundService(request) {
+      calls.push(request.url);
+      const response = nextResponse.get(request.url);
+      assert.ok(response, `unexpected outbound request: ${request.url}`);
+      return response();
+    },
+  }));
+  try {
+    const second = origin + '/fixture/second';
+    const redirect = (location) => new Response('redirect', {status: 302, headers: location ? {location} : {}});
+    const cases = [
+      {first: () => redirect('/fixture/second'), next: () => new Response('official body'),
+        status: 200, body: 'official body', calls: [initial, second]},
+      {first: () => redirect('/fixture/second'), next: () => redirect('/fixture/third'),
+        status: 502, error: 'source_redirect_limit', calls: [initial, second]},
+      {first: () => new Response(null, {status: 304}), status: 304, body: '', calls: [initial]},
+      ...[undefined, 'https://[invalid', 'https://redirect.invalid/'].map(location => ({
+        first: () => redirect(location), status: 502, error: 'untrusted_source_redirect', calls: [initial],
+      })),
+    ];
+    for (const fixture of cases) {
+      calls = [];
+      nextResponse = new Map([[initial, fixture.first], [second, fixture.next]]);
+      const response = await mf.dispatchFetch('https://refresh.test/source');
+      assert.equal(response.status, fixture.status);
+      if (fixture.error) assert.deepEqual(await response.json(), {error: fixture.error});
+      else assert.equal(await response.text(), fixture.body);
+      assert.deepEqual(calls, fixture.calls);
+    }
+  } finally { await mf.dispose(); }
 });
 test('an absent optional discovery candidate clears its previous HEAD error',async()=>{
   const {now,published}=await baseline();
@@ -443,10 +591,420 @@ test('configured E-Auction coverage requires a fresh authenticated collection re
     const probe=await (await STORE.get(`probes/${ready.probe_id}.json`)).json();
     assert(probe.updates.some(source=>source.url===item.url && source.sha256===item.sha256 && source.content_sha256===item.content_sha256));
     const sources={...published.sources,[item.url]:{...item,consumers:['eauction'],parsed:{eauction:220}}};
-    const ack=await worker.fetch(new Request('https://refresh.test/v1/ack',{method:'POST',headers:{Authorization:'Bearer fixture-control'},body:JSON.stringify({probe_id:ready.probe_id,run_id:'123',commit_sha:'a'.repeat(40),sources})}),env);
+    const acknowledge = sources => worker.fetch(new Request('https://refresh.test/v1/ack',{method:'POST',headers:{Authorization:'Bearer fixture-control'},body:JSON.stringify({probe_id:ready.probe_id,run_id:'123',commit_sha:'a'.repeat(40),sources})}),env);
+    const mismatch = await acknowledge({...sources, [item.url]: {...sources[item.url], content_sha256: 'c'.repeat(64)}});
+    assert.equal(mismatch.status, 409);
+    assert.deepEqual(await mismatch.json(), {error: 'source_hash_mismatch'});
+    const ack = await acknowledge(sources);
     assert.equal(ack.status,200);assert.deepEqual(await ack.json(),{published:true});
     assert.equal((await (await statusRequest()).json()).eauction_observation.unpublished_sources,0);
     const followup=await claim(env);assert.equal(followup.run,false);assert.equal(followup.outcome,'unchanged');
 
   } finally {globalThis.fetch=originalFetch;await mf.dispose();}
 });
+
+async function withRefreshFaultFixture(run) {
+  const mf = new Miniflare(convertV4MiniflareOptions({
+    modules: refreshModules, compatibilityDate: '2026-10-05', compatibilityFlags: ['nodejs_compat'],
+    d1Databases: {DB: 'refresh-fault-test'}, r2Buckets: {STORE: 'refresh-fault-test'},
+  }));
+  try {
+    const DB = await mf.getD1Database('DB');
+    const STORE = await mf.getR2Bucket('STORE');
+    await migrate(DB);
+    const env = {DB, STORE, CONTROL_TOKEN: 'fixture-control', PRODUCTION_URL: 'https://production.test'};
+    const call = (path, payload, overrides) => worker.fetch(new Request(`https://refresh.test${path}`, {
+      method: payload === undefined ? 'GET' : 'POST',
+      headers: {Authorization: 'Bearer fixture-control'},
+      body: payload === undefined ? undefined : JSON.stringify(payload),
+    }), {...env, ...overrides});
+    const storeWith = overrides => ({
+      get: STORE.get.bind(STORE), put: STORE.put.bind(STORE), delete: STORE.delete.bind(STORE), ...overrides,
+    });
+    await run({env, call, storeWith});
+  } finally {
+    await mf.dispose();
+  }
+}
+
+const receiptFor = probe_id => ({probe_id, run_id: '123', commit_sha: 'a'.repeat(40)});
+
+test('a failed probe write cannot strand a refresh lease', () => withRefreshFaultFixture(async ({call, storeWith}) => {
+  const failure = await call('/v1/claim', {scope: 'market'}, {
+    STORE: storeWith({async put() { throw new Error('fixture probe write failed'); }}),
+  });
+  assert.equal(failure.status, 503);
+  const state = await (await call('/v1/status')).json();
+  assert.equal(state.pending_id, null);
+  assert.equal(state.lease_until, 0);
+
+  const decision = await (await call('/v1/claim', {scope: 'market'})).json();
+  assert.equal(decision.run, true);
+  const probe = await (await call(`/v1/probe?id=${decision.probe_id}`)).json();
+  assert.equal(probe.probe_id, decision.probe_id);
+}));
+
+test('simultaneous claims retain exactly the winning probe', () => withRefreshFaultFixture(async ({env, call, storeWith}) => {
+  const gate = Promise.withResolvers();
+  const timer = setTimeout(() => gate.reject(new Error('fixture expected two staged probes')), 3000);
+  let stagedCount = 0;
+  const STORE = storeWith({async put(...args) {
+    await env.STORE.put(...args);
+    if (++stagedCount === 2) gate.resolve();
+    await gate.promise;
+  }});
+  try {
+    const responses = await Promise.all([
+      call('/v1/claim', {scope: 'market'}, {STORE}),
+      call('/v1/claim', {scope: 'market'}, {STORE}),
+    ]);
+    const decisions = await Promise.all(responses.map(response => response.json()));
+    const winner = decisions.find(decision => decision.run);
+    assert.ok(winner);
+    assert.equal(decisions.filter(decision => decision.run).length, 1);
+    assert.equal(decisions.find(decision => !decision.run).outcome, 'pending');
+    const {objects} = await env.STORE.list({prefix: 'probes/'});
+    assert.deepEqual(objects.map(object => object.key), [`probes/${winner.probe_id}.json`]);
+  } finally {
+    clearTimeout(timer);
+  }
+}));
+
+test('a failed acknowledgement write returns a bounded error and can be retried', () => withRefreshFaultFixture(async ({call, storeWith}) => {
+  const decision = await (await call('/v1/claim', {scope: 'market'})).json();
+  const receipt = receiptFor(decision.probe_id);
+  const failure = await call('/v1/ack', receipt, {
+    STORE: storeWith({async put() { throw new Error('fixture publication write failed'); }}),
+  });
+  assert.equal(failure.status, 503);
+  assert.deepEqual(await failure.json(), {error: 'refresh_failed'});
+  assert.equal((await (await call('/v1/status')).json()).pending_id, decision.probe_id);
+  assert.equal((await call('/v1/ack', receipt)).status, 200);
+  assert.equal((await (await call('/v1/status')).json()).lease_until, 0);
+}));
+
+test('an acknowledgement that expires during its R2 reads does not write publication state', () => withRefreshFaultFixture(async ({env, call, storeWith}) => {
+  const decision = await (await call('/v1/claim', {scope: 'market'})).json();
+  const receipt = receiptFor(decision.probe_id);
+  await env.STORE.put('published.json', JSON.stringify({run_id: '122'}));
+  const STORE = storeWith({async get(key) {
+    if (key === 'published.json') {
+      await env.DB.prepare('UPDATE refresh_control SET lease_until = 0 WHERE id = 1').run();
+    }
+    return env.STORE.get(key);
+  }});
+  const stale = await call('/v1/ack', receipt, {STORE});
+  assert.equal(stale.status, 409);
+  assert.deepEqual(await stale.json(), {error: 'stale_receipt'});
+  assert.deepEqual(await (await env.STORE.get('published.json')).json(), {run_id: '122'});
+}));
+
+test('D1 publication failure rolls back correction removal and keeps the receipt retryable', () => withRefreshFaultFixture(async ({env, call}) => {
+  const originalFetch = globalThis.fetch;
+  const {published} = await baseline();
+  await env.STORE.put('published.json', JSON.stringify(published));
+  try {
+    globalThis.fetch = (url, options) => url === 'https://production.test/data/events.json'
+      ? Response.json({events: []}) : upstream({changed: true})(url, options);
+    const decision = await (await call('/v1/claim', {scope: 'official', force: true})).json();
+    assert.equal(decision.run, true);
+    const receipt = {
+      ...receiptFor(decision.probe_id),
+      sources: {...published.sources, [pvrm]: {
+        ...published.sources[pvrm], sha256: await digest('%PDF-correction'), parsed: {pvrm: 1},
+      }},
+    };
+
+    await env.DB.prepare(`CREATE TRIGGER fixture_block_publication BEFORE UPDATE ON refresh_control
+      WHEN NEW.last_outcome = 'published' BEGIN
+        SELECT RAISE(ABORT, 'fixture publication transaction failed');
+      END`).run();
+    const failed = await call('/v1/ack', receipt);
+    assert.equal(failed.status, 503);
+    const held = await (await call('/v1/status')).json();
+    assert.equal(held.pending_id, decision.probe_id);
+    assert.equal(held.pending_source_count, 1);
+    assert.equal(held.last_run_id, null);
+    assert.equal((await call(`/v1/probe?id=${decision.probe_id}`)).status, 200);
+
+    await env.DB.prepare('DROP TRIGGER fixture_block_publication').run();
+    assert.equal((await call('/v1/ack', receipt)).status, 200);
+    const committed = await (await call('/v1/status')).json();
+    assert.equal(committed.pending_source_count, 0);
+    assert.equal(committed.lease_until, 0);
+    assert.equal(committed.last_run_id, '123');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+}));
+
+test('an uncertain D1 acquisition keeps its staged probe available', () => withRefreshFaultFixture(async ({env, call}) => {
+  const DB = {
+    prepare(sql) {
+      const statement = env.DB.prepare(sql);
+      if (!sql.includes("last_outcome='claimed'")) return statement;
+      return {bind(...args) {
+        return {async run() {
+          await statement.bind(...args).run();
+          throw new Error('fixture lost the acquisition response after commit');
+        }};
+      }};
+    },
+  };
+  assert.equal((await call('/v1/claim', {scope: 'market'}, {DB})).status, 503);
+  const active = await (await call('/v1/status')).json();
+  assert.ok(active.pending_id);
+  const probe = await (await call(`/v1/probe?id=${active.pending_id}`)).json();
+  assert.equal(probe.probe_id, active.pending_id);
+}));
+
+test('an unchanged scan finishing after acquisition preserves the active outcome', () => withRefreshFaultFixture(async ({env, call}) => {
+  const originalFetch = globalThis.fetch;
+  const {published} = await baseline();
+  await env.STORE.put('published.json', JSON.stringify(published));
+  const calendarRequested = Promise.withResolvers();
+  const calendar = Promise.withResolvers();
+  try {
+    globalThis.fetch = (url, options) => {
+      if (url !== 'https://production.test/data/events.json') return upstream()(url, options);
+      calendarRequested.resolve();
+      return calendar.promise;
+    };
+    const scan = call('/v1/claim', {scope: 'check'});
+    try {
+      await calendarRequested.promise;
+      const market = await (await call('/v1/claim', {scope: 'market'})).json();
+      assert.equal(market.run, true);
+      calendar.resolve(Response.json({events: []}));
+      assert.equal((await (await scan).json()).outcome, 'unchanged');
+      const active = await (await call('/v1/status')).json();
+      assert.equal(active.pending_id, market.probe_id);
+      assert.equal(active.last_outcome, 'claimed');
+    } finally {
+      calendar.resolve(Response.json({events: []}));
+      await scan;
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+}));
+
+test('a failed diagnostics write cannot mask the original controller failure', async () => {
+  let calls = 0;
+  const env = {
+    CONTROL_TOKEN: 'fixture-control', OBSERVER_ENABLED: 'true',
+    DB: {prepare() {
+      calls++;
+      throw new Error(calls % 2 === 1 ? 'fixture primary failure' : 'fixture diagnostics failure');
+    }},
+  };
+  const response = await worker.fetch(new Request('https://refresh.test/v1/claim', {
+    method: 'POST', headers: {Authorization: 'Bearer fixture-control'}, body: JSON.stringify({scope: 'market'}),
+  }), env);
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), {error: 'refresh_failed'});
+
+  let scheduled;
+  await worker.scheduled({scheduledTime: Date.now()}, env, {waitUntil(job) { scheduled = job; }});
+  await assert.rejects(scheduled, /fixture primary failure/);
+  assert.equal(calls, 4);
+});
+
+test('an unrelated request failure preserves claimed and dispatched phases until expiry', () => withRefreshFaultFixture(async ({env, call}) => {
+  const lease = await (await call('/v1/claim', {scope: 'market'})).json();
+  assert.equal(lease.run, true);
+
+  for (const phase of ['claimed', 'dispatched', 'expired']) {
+    if (phase === 'dispatched') await recordDispatch(env, lease.probe_id);
+    if (phase === 'expired') await env.DB.prepare('UPDATE refresh_control SET lease_until=0 WHERE id=1').run();
+    await env.DB.prepare("UPDATE refresh_control SET last_checked_at='2000-01-01T00:00:00.000Z' WHERE id=1").run();
+    const before = await (await call('/v1/status')).json();
+    const malformed = await worker.fetch(new Request('https://refresh.test/v1/market-contacts', {
+      method: 'PUT', headers: {Authorization: 'Bearer fixture-control'}, body: '{',
+    }), env);
+    assert.equal(malformed.status, 503);
+    assert.deepEqual(await malformed.json(), {error: 'refresh_failed'});
+    const after = await (await call('/v1/status')).json();
+    assert.equal(after.last_outcome, phase === 'expired' ? 'failed' : phase);
+    assert.equal(after.last_error, 'invalid_json');
+    assert.ok(after.last_checked_at > before.last_checked_at);
+    for (const key of ['pending_id', 'pending_scope', 'lease_until', 'cursor', 'dispatch_count']) {
+      assert.equal(after[key], before[key], key);
+    }
+  }
+}));
+
+function withScheduledDispatch(run, wrapEnv = env => env) {
+  return withRefreshFaultFixture(async ({env, call}) => {
+    const {published} = await baseline();
+    await env.STORE.put('published.json', JSON.stringify(published));
+    const originalFetch = globalThis.fetch;
+    const started = Promise.withResolvers();
+    const delivery = Promise.withResolvers();
+    const scheduledEnv = wrapEnv({
+      ...env, OBSERVER_ENABLED: 'true', DISPATCH_ENABLED: 'true',
+      GITHUB_REPOSITORY: 'example/fixture', GITHUB_DISPATCH_TOKEN: 'fixture-dispatch',
+    });
+    let attempts = 0;
+    globalThis.fetch = (url, options) => {
+      if (url === 'https://api.github.com/repos/example/fixture/actions/workflows/auto-update.yml/dispatches') {
+        attempts++;
+        assert.equal(options.method, 'POST');
+        assert.equal(options.redirect, 'manual');
+        started.resolve(JSON.parse(options.body).inputs.probe_id);
+        return delivery.promise;
+      }
+      if (url === 'https://production.test/data/events.json') return Response.json({events: []});
+      return upstream({changed: true})(url, options);
+    };
+    let job;
+    try {
+      await worker.scheduled({scheduledTime: Date.now()}, scheduledEnv, {waitUntil(task) { job = task; }});
+      const probeId = await Promise.race([
+        started.promise,
+        job.then(() => assert.fail('schedule ended before dispatch')),
+      ]);
+      assert.equal((await (await call('/v1/status')).json()).pending_id, probeId);
+      await run({env, call, job, probeId, delivery});
+      assert.equal(attempts, 1);
+    } finally {
+      delivery.resolve(new Response(null, {status: 503}));
+      try { await job?.catch(() => {}); } finally { globalThis.fetch = originalFetch; }
+    }
+  });
+}
+
+for (const superseded of [false, true]) {
+  test(superseded
+    ? 'a stale scheduled dispatch rejection leaves its successor phase and diagnostics untouched'
+    : 'a scheduled dispatch rejection retains its owned lease release outcome',
+  () => withScheduledDispatch(async ({env, call, job, probeId, delivery}) => {
+    let successor;
+    if (superseded) {
+      await env.DB.prepare('UPDATE refresh_control SET lease_until=0 WHERE id=1').run();
+      successor = await (await call('/v1/claim', {scope: 'market'})).json();
+      assert.equal(successor.run, true);
+      assert.notEqual(successor.probe_id, probeId);
+    }
+    delivery.resolve(new Response(null, {status: 403}));
+    await assert.rejects(job, {message: 'github_dispatch_http_403'});
+
+    const state = await (await call('/v1/status')).json();
+    assert.equal(state.dispatch_count, 0);
+    assert.equal(await env.STORE.get(`probes/${probeId}.json`), null);
+    if (superseded) {
+      assert.equal(state.pending_id, successor.probe_id);
+      assert.equal(state.last_outcome, 'claimed');
+      assert.equal(state.last_error, null);
+      assert.ok(await env.STORE.get(`probes/${successor.probe_id}.json`));
+    } else {
+      assert.equal(state.pending_id, null);
+      assert.equal(state.lease_until, 0);
+      assert.equal(state.last_outcome, 'dispatch_failed');
+      assert.equal(state.last_error, 'github_dispatch_http_403');
+    }
+  }));
+}
+
+test('a lost GitHub dispatch response leaves the same probe available without retry', () => withScheduledDispatch(
+  async ({job, call, probeId, delivery}) => {
+    delivery.reject(new Error('fixture lost dispatch response'));
+    await assert.rejects(job, {message: 'fixture lost dispatch response'});
+    const state = await (await call('/v1/status')).json();
+    assert.equal(state.pending_id, probeId);
+    assert.equal(state.last_outcome, 'claimed');
+    assert.equal(state.dispatch_count, 0);
+    assert.equal((await (await call(`/v1/probe?id=${probeId}`)).json()).probe_id, probeId);
+    assert.deepEqual(await (await call('/v1/claim', {scope: 'market'})).json(), {
+      run: false, outcome: 'pending', probe_id: probeId,
+    });
+  },
+));
+
+for (const status of [200, 307, 408, 500, 502, 503, 504]) {
+  test(`GitHub dispatch HTTP ${status} leaves unconfirmed acceptance with the same probe`, () => withScheduledDispatch(
+    async ({job, call, probeId, delivery}) => {
+      let discarded = false;
+      const body = new ReadableStream({cancel() { discarded = true; }});
+      delivery.resolve(new Response(body, {status}));
+      await assert.rejects(job, {message: `github_dispatch_http_${status}`});
+      const state = await (await call('/v1/status')).json();
+      assert.equal(state.pending_id, probeId);
+      assert.equal(state.last_outcome, 'claimed');
+      assert.equal(state.dispatch_count, 0);
+      assert.ok(state.lease_until > Math.floor(Date.now() / 1000));
+      const probe = await (await call(`/v1/probe?id=${probeId}`)).json();
+      assert.equal(probe.probe_id, probeId);
+      assert.deepEqual(await (await call('/v1/claim', {scope: 'market'})).json(), {
+        run: false, outcome: 'pending', probe_id: probeId,
+      });
+      assert.equal(discarded, true);
+    },
+  ));
+}
+
+test('a successful dispatch advances only an active phase and still counts an expired acceptance', () => withScheduledDispatch(
+  async ({env, job, call, probeId, delivery}) => {
+    await env.DB.prepare('UPDATE refresh_control SET lease_until=0 WHERE pending_id=?').bind(probeId).run();
+    const failure = await worker.fetch(new Request('https://refresh.test/v1/market-contacts', {
+      method: 'PUT', headers: {Authorization: 'Bearer fixture-control'}, body: '{',
+    }), env);
+    assert.equal(failure.status, 503);
+    delivery.resolve(new Response(null, {status: 204}));
+    await job;
+    const state = await (await call('/v1/status')).json();
+    assert.equal(state.pending_id, probeId);
+    assert.equal(state.last_outcome, 'failed');
+    assert.equal(state.last_error, 'invalid_json');
+    assert.equal(state.dispatch_count, 1);
+    assert.equal((await call(`/v1/probe?id=${probeId}`)).status, 409);
+  },
+));
+
+test('a successful active dispatch marks its lease once and keeps its probe', () => withScheduledDispatch(
+  async ({job, call, probeId, delivery}) => {
+    delivery.resolve(new Response(null, {status: 204}));
+    await job;
+    const state = await (await call('/v1/status')).json();
+    assert.equal(state.pending_id, probeId);
+    assert.equal(state.last_outcome, 'dispatched');
+    assert.equal(state.dispatch_count, 1);
+    assert.equal((await (await call(`/v1/probe?id=${probeId}`)).json()).probe_id, probeId);
+  },
+));
+
+for (const committed of [false, true]) {
+  test(`a confirmed dispatch retains its probe if the D1 response is lost ${committed ? 'after' : 'before'} the marker commits`,
+    () => withScheduledDispatch(async ({job, call, probeId, delivery}) => {
+      delivery.resolve(new Response(null, {status: 204}));
+      await assert.rejects(job, {message: 'fixture lost D1 dispatch marker'});
+      const state = await (await call('/v1/status')).json();
+      assert.equal(state.pending_id, probeId);
+      assert.equal(state.last_outcome, committed ? 'dispatched' : 'claimed');
+      assert.equal(state.dispatch_count, committed ? 1 : 0);
+      const probe = await (await call(`/v1/probe?id=${probeId}`)).json();
+      assert.equal(probe.probe_id, probeId);
+      const sources = Object.fromEntries(probe.updates.map(item => [item.url, {
+        kind: item.kind, sha256: item.sha256, content_sha256: item.content_sha256,
+        parsed: {[item.kind]: 1},
+      }]));
+      const receipt = await call('/v1/ack', {...receiptFor(probeId), sources});
+      assert.equal(receipt.status, 200);
+      assert.deepEqual(await receipt.json(), {published: true});
+    }, env => ({
+      ...env,
+      DB: {
+        batch: env.DB.batch.bind(env.DB),
+        prepare(sql) {
+          const statement = env.DB.prepare(sql);
+          if (!sql.includes('dispatch_count=dispatch_count+1')) return statement;
+          return {bind(...args) {
+            return {async run() {
+              if (committed) await statement.bind(...args).run();
+              throw new Error('fixture lost D1 dispatch marker');
+            }};
+          }};
+        },
+      },
+    })));
+}

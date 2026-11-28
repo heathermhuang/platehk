@@ -17,11 +17,16 @@ The existing search preserves exact-first relevance; discovery uses chronologica
 Input uses NFKC normalization, preserves invalid characters for validation, maps I/O to
 1/0 and rejects Q. The camera/OCR normalizer retains its previous behavior.
 
-`GET /api/comparables?q=...` first finds exact priced history, then uses the existing
-complete search shards. It returns up to eight alternatives from the same source dataset
-and letter/digit shape, sharing the stated fragment, ordered by date. Each alternative
-uses its latest dated positive-price record. This is a bounded structural comparison,
-not a valuation, semantic match, legal classification, ownership check or sale listing.
+`GET /api/comparables?q=...` uses the complete search shards. Two-letter
+traditional-pattern cohorts compare the same full number and prefix tier, including
+queries without an exact sale. Each page carries a `cohort_revision` covering the
+complete ordered sample and its source links. If the revision changes, restart at
+page 1. Clients with two legacy responses can fall back to checking sample metadata
+and plate overlap.
+
+Other marks use up to eight alternatives by default from the same source dataset
+and letter/digit shape, sharing the displayed fragment. Each plate contributes
+its latest qualifying priced sale. These are historical structural comparisons.
 
 The build regenerates the decision pages from `data/events.json` and adds the shared
 analytics entry point to public HTML. Existing generated plate pages also load the

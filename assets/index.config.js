@@ -1,4 +1,5 @@
-const INDEX_I18N = {
+(() => {
+      const INDEX_I18N = {
         zh: {
           datasetAll: "全部車牌",
           datasetPvrm: "自訂車牌 PVRM",
@@ -140,6 +141,10 @@ const INDEX_I18N = {
           sortAmountDesc: "金額：高至低",
           sortAmountAsc: "金額：低至高",
           sortPlateAsc: "車牌：A-Z",
+          sortSummaryDateDesc: "最新日期",
+          sortSummaryAmountDesc: "金額高→低",
+          sortSummaryAmountAsc: "金額低→高",
+          sortSummaryPlateAsc: "車牌 A–Z",
           issueAll: "全部期數",
           thDate: "拍賣日期",
           thCategory: "分類",
@@ -169,12 +174,8 @@ const INDEX_I18N = {
           statusFmt: (total, matched, mode) => total === matched ? `${total} 筆紀錄 · ${mode}` : `${matched} 筆符合 · 共 ${total} 筆 · ${mode}`,
           modeAll: (p, totalPages) => `第 ${p} / ${totalPages} 頁，每頁 200 筆。`,
           modeIssue: (count, p, totalPages) => `本期共 ${count} 筆，第 ${p} / ${totalPages} 頁，每頁 200 筆。`,
-          modeSearching: (loaded, totalIssues) => `搜尋中：已掃描 ${loaded} / ${totalIssues} 期。`,
-          modeShortChar1: (count, p, totalPages) => `單字搜尋使用包含匹配，共 ${count} 筆，第 ${p} / ${totalPages} 頁。`,
-          modeShortBigram: (count, p, totalPages) => `短查詢使用包含匹配，共 ${count} 筆，第 ${p} / ${totalPages} 頁。`,
-          searchProgress: (loaded, totalIssues) => `搜尋進度：${loaded} / ${totalIssues} 期`,
-          modePreparing: (loaded, totalIssues) => `正在準備完整排序：已載入 ${loaded} / ${totalIssues} 期。`,
-          bottomAll: (p, totalPages) => `第 ${p} / ${totalPages} 頁（每頁 200 筆）`,
+
+          bottomAll: (p, totalPages, pageSize) => `第 ${p} / ${totalPages} 頁（每頁 ${pageSize} 筆）`,
           bottomIssue: (idx, total) => `期數 ${idx} / ${total}`,
           loading: "讀取資料中...",
           loadFailed: (e) => `載入失敗：${e}`,
@@ -195,9 +196,8 @@ const INDEX_I18N = {
           issueUnavailableAll: "全部資料集不提供單一期數篩選",
           datasetLoadHint: (datasetLabel, path, detail) =>
             `資料集載入失敗：${datasetLabel}（${path}）。${detail ? " " + detail : ""}請確認已部署對應的 data 檔案。`,
-          apiSearchUnavailable: "搜尋服務暫時不可用（API）。",
           apiSearchLocalFallback: "已自動改用本機資料搜尋（首次可能較慢）。",
-          apiSearchOfflineFallback: "目前離線，改用本機資料搜尋中…",
+          searchOffline: "請重新連線以搜尋拍賣結果。",
           apiRateLimited: (retry) => retry ? `請求過於頻繁，請在 ${retry} 秒後再試。` : "請求過於頻繁，請稍後再試。",
           apiInvalidPaging: "請求的頁數或每頁數量不被接受，請重試。",
           popularLink: "熱門車牌",
@@ -360,6 +360,10 @@ const INDEX_I18N = {
           sortAmountDesc: "Amount: High to Low",
           sortAmountAsc: "Amount: Low to High",
           sortPlateAsc: "Plate: A-Z",
+          sortSummaryDateDesc: "Newest first",
+          sortSummaryAmountDesc: "Highest amount",
+          sortSummaryAmountAsc: "Lowest amount",
+          sortSummaryPlateAsc: "Plate A–Z",
           issueAll: "All issues",
           thDate: "Auction Date",
           thCategory: "Category",
@@ -389,12 +393,8 @@ const INDEX_I18N = {
           statusFmt: (total, matched, mode) => total === matched ? `${total} records · ${mode}` : `${matched} matched of ${total} records · ${mode}`,
           modeAll: (p, totalPages) => `Page ${p} / ${totalPages}, 200 rows per page.`,
           modeIssue: (count, p, totalPages) => `This issue has ${count} rows. Page ${p} / ${totalPages}, 200 rows per page.`,
-          modeSearching: (loaded, totalIssues) => `Searching: scanned ${loaded} / ${totalIssues} issues.`,
-          modeShortChar1: (count, p, totalPages) => `One-character query uses contains matching. ${count} rows, page ${p} / ${totalPages}.`,
-          modeShortBigram: (count, p, totalPages) => `Short query uses contains matching. ${count} rows, page ${p} / ${totalPages}.`,
-          searchProgress: (loaded, totalIssues) => `Search progress: ${loaded} / ${totalIssues} issues`,
-          modePreparing: (loaded, totalIssues) => `Preparing full ranking: loaded ${loaded} / ${totalIssues} issues.`,
-          bottomAll: (p, totalPages) => `Page ${p} / ${totalPages} (200 per page)`,
+
+          bottomAll: (p, totalPages, pageSize) => `Page ${p} / ${totalPages} (${pageSize} per page)`,
           bottomIssue: (idx, total) => `Issue ${idx} / ${total}`,
           loading: "Loading data...",
           loadFailed: (e) => `Load failed: ${e}`,
@@ -415,9 +415,8 @@ const INDEX_I18N = {
           issueUnavailableAll: "Issue filtering is unavailable in the all-datasets view",
           datasetLoadHint: (datasetLabel, path, detail) =>
             `Dataset load failed: ${datasetLabel} (${path}).${detail ? " " + detail : ""} Please ensure the corresponding data files are deployed.`,
-          apiSearchUnavailable: "Search service is temporarily unavailable (API).",
           apiSearchLocalFallback: "Automatically switched to local data search (first run may be slower).",
-          apiSearchOfflineFallback: "You are offline. Falling back to local search…",
+          searchOffline: "Reconnect to search the auction results.",
           apiRateLimited: (retry) => retry ? `Too many requests. Please try again in ${retry} seconds.` : "Too many requests. Please try again shortly.",
           apiInvalidPaging: "The requested page or page size was not accepted. Please try again.",
           popularLink: "Popular Plates",
@@ -441,135 +440,44 @@ const INDEX_I18N = {
         },
       };
 
-      const rowsEl = document.getElementById("rows");
-      const statusEl = document.getElementById("status");
-      const updatedAtEl = document.getElementById("updatedAt");
-      const issueTotalEl = document.getElementById("issueTotal");
-      const disclaimerEl = document.getElementById("disclaimer");
-      const termsLinkEl = document.getElementById("termsLink");
-      const cameraTopLinkEl = document.getElementById("cameraTopLink");
-      const popularLinkEl = document.getElementById("popularLink");
-      const aboutLinkEl = document.getElementById("aboutLink");
-      const privacyLinkEl = document.getElementById("privacyLink");
-      const changelogLinkEl = document.getElementById("changelogLink");
-      const auditLinkEl = document.getElementById("auditLink");
-      const apiLinkEl = document.getElementById("apiLink");
-      const githubLinkEl = document.getElementById("githubLink");
-      const feedbackLinkEl = document.getElementById("feedbackLink");
-      const titleMainEl = document.getElementById("titleMain");
-      const titleDatasetEl = document.getElementById("titleDataset");
-      const brandLogoEl = document.getElementById("brandLogo");
-      const searchPanelTitleEl = document.getElementById("searchPanelTitle");
-      const searchPanelNoteEl = document.getElementById("searchPanelNote");
-      const queryLabelEl = document.getElementById("queryLabel");
-      const datasetLabelEl = document.getElementById("datasetLabel");
-      const issueLabelEl = document.getElementById("issueLabel");
-      const sortLabelEl = document.getElementById("sortLabel");
-      const resultsContextEl = document.getElementById("resultsContext");
-      const resultsTableWrapEl = document.getElementById("resultsTableWrap");
-      const resultsTableEl = document.getElementById("resultsTable");
-      const homeShelfEl = document.getElementById("homeShelf");
-      const datasetGuideEl = document.getElementById("datasetGuide");
-      const issueGuideEl = document.getElementById("issueGuide");
-      const introEl = document.getElementById("intro");
-      const qEl = document.getElementById("q");
-      const datasetEl = document.getElementById("dataset");
-      const issueEl = document.getElementById("issue");
-      const sortEl = document.getElementById("sort");
-      const searchAssistEl = document.getElementById("searchAssist");
-      const searchNoteEl = document.getElementById("searchNote");
-      const searchHistoryEl = document.getElementById("searchHistory");
-      const issuePanelEl = document.getElementById("issuePanel");
-      const marketSignalEl = document.getElementById("marketSignal");
-      const langZhEl = document.getElementById("langZh");
-      const langEnEl = document.getElementById("langEn");
-      const resetEl = document.getElementById("reset");
-      const thDateEl = document.getElementById("thDate");
-      const thCategoryEl = document.getElementById("thCategory");
-      const thSingleEl = document.getElementById("thSingle");
-      const thDoubleEl = document.getElementById("thDouble");
-      const thPriceEl = document.getElementById("thPrice");
-      const thPdfEl = document.getElementById("thPdf");
-      const bottomPrevEl = document.getElementById("bottomPrev");
-      const bottomNextEl = document.getElementById("bottomNext");
-      const bottomInfoEl = document.getElementById("bottomInfo");
-      const shareModalEl = document.getElementById("shareModal");
-      const shareCloseEl = document.getElementById("shareClose");
-      const shareTitleEl = document.getElementById("shareTitle");
-      const sharePreviewEl = document.getElementById("sharePreview");
-      const shareDownloadEl = document.getElementById("shareDownload");
-      const brokerModalEl = document.getElementById("brokerModal");
-      const brokerCloseEl = document.getElementById("brokerClose");
-      const brokerFormEl = document.getElementById("brokerForm");
-      const brokerPlateEl = document.getElementById("brokerPlate");
-      const brokerBudgetEl = document.getElementById("brokerBudget");
-      const brokerNoteEl = document.getElementById("brokerNote");
-      const brokerSubmitEl = document.getElementById("brokerSubmit");
-      const searchProgressEl = document.getElementById("searchProgress");
-      const searchProgressBarEl = document.getElementById("searchProgressBar");
-      const searchProgressTextEl = document.getElementById("searchProgressText");
-
-      let manifest = { generated_at: null, total_rows: 0, issue_count: 0, issues: [] };
-      let auctionsByDate = {};
-      const loadedIssues = new Map();
-      const loadingIssues = new Map();
-      const failedIssues = new Set();
-      let presetAmountDescRows = [];
-      let issueDatesDesc = [];
-      let currentPage = 1;
-      let currentLang = "zh";
-      let lastUpdatedDate = null;
-      let eventFeed = null;
-      const pageSize = 200;
-      let renderVersion = 0;
-      let currentDataset = "all";
-      let searchState = null; // cache progressive search across pages
-      let activeFilterRequestController = null;
-      let issueTotalToken = 0;
-      let activeSearchWorker = null;
-      let activeSearchSeq = 0;
-      let renderedRows = [];
-      let renderedTotalCount = 0;
-      const SHARE_SITE_URL =
-        typeof location !== "undefined" && location.origin
-          ? location.origin
-          : "https://plate.hk";
-      const char1Cache = new Map();
-      const loadingChar1 = new Map();
-      const bigramCache = new Map();
-      const loadingBigram = new Map();
-      let allTvrmLegacyOverlapKeys = null;
-      let loadingAllTvrmLegacyOverlapKeys = null;
-      const SEARCH_HISTORY_STORAGE_KEY = "platehk.searchHistory.v1";
-      const SEARCH_HISTORY_MAX = 8;
-      let searchHistory = [];
-
       const INDEX_DATASETS = {
         all: {
           titleZh: "香港全部車牌拍賣資料庫",
           titleEn: "All HK Vehicle Registration Marks Database",
-          children: ["pvrm", "tvrm_physical", "tvrm_eauction", "tvrm_legacy"],
         },
         pvrm: {
           titleZh: "香港自訂車牌拍賣資料庫",
           titleEn: "Personalized Vehicle Registration Marks Database",
-          base: "./data",
         },
         tvrm_physical: {
           titleZh: "香港傳統車牌（實體拍賣）資料庫",
           titleEn: "Traditional Vehicle Registration Marks Physical Auction Database",
-          base: "./data/tvrm_physical",
         },
         tvrm_eauction: {
           titleZh: "香港傳統車牌（拍牌易網上拍賣）資料庫",
           titleEn: "Traditional Vehicle Registration Marks E-Auction Database",
-          base: "./data/tvrm_eauction",
         },
         tvrm_legacy: {
           titleZh: "香港傳統車牌（1973-2006 年）資料庫",
           titleEn: "Traditional Vehicle Registration Marks 1973-2006 Database",
-          base: "./data/tvrm_legacy",
         },
       };
 
-window.PLATE_INDEX_CONFIG = { I18N: INDEX_I18N, DATASETS: INDEX_DATASETS };
+      const { DATASET_KEYS: datasetKeys, CHILD_DATASETS: childDatasetKeys } = window.PlateAuctionDatasets;
+      const resultSort = {
+        defaultValue: "amount_desc",
+        options: [
+          { value: "date_desc", label: "sortDateDesc", summary: "sortSummaryDateDesc", heading: "thDate" },
+          { value: "amount_desc", label: "sortAmountDesc", summary: "sortSummaryAmountDesc", heading: "thPrice", alternate: "amount_asc" },
+          { value: "amount_asc", label: "sortAmountAsc", summary: "sortSummaryAmountAsc" },
+          { value: "plate_asc", label: "sortPlateAsc", summary: "sortSummaryPlateAsc", heading: "thSingle" },
+        ],
+      };
+      window.PLATE_INDEX_CONFIG = {
+        I18N: INDEX_I18N,
+        DATASETS: INDEX_DATASETS,
+        datasetKeys,
+        childDatasetKeys,
+        resultSort,
+      };
+})();

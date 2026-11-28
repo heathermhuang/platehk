@@ -1,15 +1,14 @@
+import { getStaticText } from "./static-assets.mjs";
 import { handleContactUnlock, handleContactWebhook } from "./contact-unlock.mjs";
 import { handleApiRequest } from "./api.mjs";
 import { guardAgentRead, handleAgentRegistration } from "./agent-registration.mjs";
 export { AgentRegistrationStore } from "./agent-registration.mjs";
+import { ApiError, handleApiError } from "./http.mjs";
 import {
-  ApiError,
   buildOAuthProtectedResourceMetadata,
   buildOAuthAuthorizationServerMetadata,
   getOAuthJwksDocument,
-  getStaticText,
-  handleApiError,
-} from "./lib.mjs";
+} from "./vision-auth.mjs";
 import {
   buildMcpServerCard,
   handleMcpRequest,
@@ -177,7 +176,7 @@ function withDiscoveryLinkHeaders(response, url) {
 }
 
 async function serveHomepageMarkdown(request, env, { noindex = false } = {}) {
-  const body = await getStaticText(env, request.url, "./agent.md");
+  const body = await getStaticText(env, request.url, "./agent.md", { retain: true });
   if (body == null) return new Response("Markdown representation unavailable", { status: 503 });
   const headers = new Headers({
     "content-type": "text/markdown; charset=utf-8",
@@ -196,7 +195,7 @@ async function serveHomepageMarkdown(request, env, { noindex = false } = {}) {
 }
 
 async function serveApiCatalog(request, env, { noindex = false } = {}) {
-  const body = await getStaticText(env, request.url, "./.well-known/api-catalog.json");
+  const body = await getStaticText(env, request.url, "./.well-known/api-catalog.json", { retain: true });
   if (body == null) return new Response("Not found", { status: 404 });
   const headers = new Headers({
     "content-type": 'application/linkset+json; profile="https://www.rfc-editor.org/info/rfc9727"',
@@ -245,7 +244,7 @@ function serveOauthProtectedResourceMetadata(request, env, { noindex = false } =
 }
 
 async function serveAgentCatalog(request, env, { noindex = false } = {}) {
-  const body = await getStaticText(env, request.url, "/.well-known/ard.json");
+  const body = await getStaticText(env, request.url, "/.well-known/ard.json", { retain: true });
   if (body == null) return new Response("Not found", { status: 404 });
   const headers = jsonAssetHeaders("application/json", { noindex, crossOrigin: true });
   appendLink(headers, `</.well-known/ard.json>; rel="ard"; type="application/json"`);
@@ -443,7 +442,7 @@ async function serveAsset(request, env) {
 }
 
 export default {
-  async fetch(request, env, ctx) {
+  async fetch(request, env) {
     const url = new URL(request.url);
     if (/%(?:2f|5c|25)/i.test(url.pathname)) {
       return new Response("Not found", { status: 404, headers: { "cache-control": "no-store" } });
@@ -478,7 +477,7 @@ export default {
     if (url.pathname === "/api/contact/webhook") return handleContactWebhook(request,env);
     if (url.pathname.startsWith("/api/contact/")) return handleContactUnlock(request, env);
     if (url.pathname.startsWith("/api/")) {
-      let response = await handleApiRequest(request, env, ctx);
+      let response = await handleApiRequest(request, env);
       if (/^Bearer\s+phk_/i.test(request.headers.get("authorization") || "")) {
         const headers = new Headers(response.headers);
         headers.set("cache-control", "private, no-store");
@@ -488,7 +487,7 @@ export default {
       return isPrimaryHost(url.hostname) ? withDiscoveryLinkHeaders(response, url) : response;
     }
     if (url.pathname === "/mcp") {
-      const response = await handleMcpRequest(request, env, ctx);
+      const response = await handleMcpRequest(request, env);
       return isPrimaryHost(url.hostname) ? withDiscoveryLinkHeaders(response, url) : response;
     }
     return serveAsset(request, env);

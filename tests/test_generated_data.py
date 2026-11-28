@@ -230,7 +230,9 @@ class GeneratedDataTests(unittest.TestCase):
         self.assertGreater(len(sample["rows"]), 0)
 
     def test_all_amount_desc_preset_exists_and_is_sorted(self) -> None:
-        rows = _load(DATA / "all.preset.amount_desc.top1000.json")
+        preset = DATA / "all.preset.amount_desc.top1000.json"
+        self.assertEqual(preset.read_bytes(), (DATA / "all/preset.amount_desc.top1000.json").read_bytes())
+        rows = _load(preset)
         self.assertEqual(len(rows), 1000)
         self.assertTrue(all(row.get("dataset_key") for row in rows[:20]))
         amounts = [int(row.get("amount_hkd") or -1) for row in rows[:50]]

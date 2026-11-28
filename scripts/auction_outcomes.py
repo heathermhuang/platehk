@@ -6,6 +6,14 @@ import re
 from collections import Counter, defaultdict
 from pathlib import Path
 
+try:
+    from auction_datasets import CHILD_DATASETS, dataset_directory
+except ModuleNotFoundError as error:
+    if error.name != "auction_datasets":
+        raise
+    from scripts.auction_datasets import CHILD_DATASETS, dataset_directory
+
+
 LABELS = {
     "sold": ("拍賣售出", "Auction sale"),
     "assigned_special_fee": ("特別費用分配（無人競投）", "Special-fee allocation (no bidder)"),
@@ -61,8 +69,8 @@ def enrich_sources(data: Path, rounds: list[dict]) -> dict:
     already-indexed rounds can gain omitted unsold rows from a verified handout.
     """
     counts = {}
-    for dataset in ("pvrm", "tvrm_physical", "tvrm_eauction", "tvrm_legacy"):
-        base = data if dataset == "pvrm" else data / dataset
+    for dataset in CHILD_DATASETS:
+        base = dataset_directory(data, dataset)
         source = base / "results.slim.json"
         if not source.exists():
             continue
@@ -121,8 +129,22 @@ def enrich_sources(data: Path, rounds: list[dict]) -> dict:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         manifest["total_rows"] = len(rows)
         manifest["top_result_status"] = status(preset[0]) if preset else "unknown"
+        issue_counts = {}
         for issue in manifest["issues"]:
-            issue["count"] = len(by_date[issue["auction_date"]])
+            day = issue["auction_date"]
+            count = len(by_date[day])
+            issue["count"] = count
+            issue_counts[day] = count
         write_json(manifest_path, manifest)
+
+        auctions_path = base / "auctions.json"
+        auctions = json.loads(auctions_path.read_text(encoding="utf-8"))
+        summaries_per_date = Counter(auction.get("auction_date") for auction in auctions)
+        for auction in auctions:
+            day = auction.get("auction_date")
+            # Several summaries can describe separate source documents on a date.
+            if summaries_per_date[day] == 1 and day in issue_counts:
+                auction["entry_count"] = issue_counts[day]
+        write_json(auctions_path, auctions)
         counts[dataset] = dict(Counter(row["result_status"] for row in rows))
     return counts

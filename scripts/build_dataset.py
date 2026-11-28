@@ -18,7 +18,8 @@ from bs4 import BeautifulSoup
 
 sys.path.append(str(Path(__file__).resolve().parent))
 from lny_mixed_parser import is_lny_url, parse_lny_mixed_pdf  # noqa: E402
-from pdf_parse_cache import PdfParseCache, parser_version  # noqa: E402
+from auction_parser_versions import auction_parser_version  # noqa: E402
+from pdf_parse_cache import ParseObserver, PdfParseCache  # noqa: E402
 
 BASE_URL = "https://www.td.gov.hk"
 INDEX_URL = f"{BASE_URL}/tc/public_services/vehicle_registration_mark_n/ar/cy/index.html"
@@ -490,7 +491,6 @@ def parse_pdf_rows(pdf_path: Path, source: AuctionPdf) -> list[dict]:
                     "amount_hkd": r.amount_hkd,
                     "amount_raw": None,
                     "pdf_url": source.pdf_url,
-                    "pdf_local": str(pdf_path),
                     "page": 1,
                 }
             )
@@ -558,7 +558,6 @@ def parse_pdf_rows(pdf_path: Path, source: AuctionPdf) -> list[dict]:
                             "amount_hkd": amount_hkd,
                             "amount_raw": amount_text,
                             "pdf_url": source.pdf_url,
-                            "pdf_local": str(pdf_path),
                             "page": page_no,
                         }
                     )
@@ -614,7 +613,6 @@ def parse_pdf_rows(pdf_path: Path, source: AuctionPdf) -> list[dict]:
                     "amount_hkd": r.amount_hkd,
                     "amount_raw": None,
                     "pdf_url": source.pdf_url,
-                    "pdf_local": str(pdf_path),
                     "page": 1,
                 }
             )
@@ -645,8 +643,8 @@ def parse_pvrm_document(pdf_path: Path, pdf: AuctionPdf) -> dict:
             "total_proceeds_raw": total_proceeds_raw, "is_lny": is_lny}
 
 
-def build() -> int:
-    cache = PdfParseCache(parser_version(("scripts/build_dataset.py", "scripts/lny_mixed_parser.py")))
+def build(*, on_parse: ParseObserver | None = None) -> int:
+    cache = PdfParseCache(auction_parser_version("pvrm"), on_parse=on_parse)
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     PDF_DIR.mkdir(parents=True, exist_ok=True)
     ISSUES_DIR.mkdir(parents=True, exist_ok=True)
@@ -722,7 +720,7 @@ def build() -> int:
                 continue
 
         try:
-            parsed = cache.parse(pdf_path, asdict(pdf), lambda: parse_pvrm_document(pdf_path, pdf))
+            parsed = cache.parse(pdf_path, asdict(pdf), lambda snapshot: parse_pvrm_document(snapshot, pdf))
             rows = parsed["rows"]
             total_proceeds_hkd = parsed["total_proceeds_hkd"]
             total_proceeds_raw = parsed["total_proceeds_raw"]
@@ -762,7 +760,7 @@ def build() -> int:
                 "error": None,
             }
         )
-        all_rows.extend(rows)
+        all_rows.extend(dict(row, pdf_local=str(pdf_path)) for row in rows)
 
         if idx % 10 == 0 or idx == len(pdfs):
             print(f"  進度: {idx}/{len(pdfs)}")

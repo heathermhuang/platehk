@@ -125,7 +125,7 @@ paths:
           required: true
           schema:
             type: string
-            enum: [pvrm, tvrm_physical, tvrm_eauction, tvrm_legacy]
+            enum: [pvrm, tvrm_physical, tvrm_eauction, tvrm_legacy] # dataset-scope: child
       responses:
         "200":
           description: OK
@@ -138,7 +138,7 @@ paths:
           required: true
           schema:
             type: string
-            enum: [pvrm, tvrm_physical, tvrm_eauction, tvrm_legacy]
+            enum: [pvrm, tvrm_physical, tvrm_eauction, tvrm_legacy] # dataset-scope: child
       responses:
         "200":
           description: OK
@@ -156,7 +156,7 @@ paths:
           required: true
           schema:
             type: string
-            enum: [all, pvrm, tvrm_physical, tvrm_eauction, tvrm_legacy]
+            enum: [all, pvrm, tvrm_physical, tvrm_eauction, tvrm_legacy] # dataset-scope: all
       responses:
         "200":
           description: Chunk manifest
@@ -203,7 +203,7 @@ paths:
           required: true
           schema:
             type: string
-            enum: [all, pvrm, tvrm_physical, tvrm_eauction, tvrm_legacy]
+            enum: [all, pvrm, tvrm_physical, tvrm_eauction, tvrm_legacy] # dataset-scope: all
         - in: path
           name: chunk
           required: true
@@ -228,7 +228,7 @@ paths:
           required: true
           schema:
             type: string
-            enum: [all, pvrm, tvrm_physical, tvrm_eauction, tvrm_legacy]
+            enum: [all, pvrm, tvrm_physical, tvrm_eauction, tvrm_legacy] # dataset-scope: all
       responses:
         "200":
           description: OK
@@ -241,7 +241,7 @@ paths:
           required: true
           schema:
             type: string
-            enum: [all, pvrm, tvrm_physical, tvrm_eauction, tvrm_legacy]
+            enum: [all, pvrm, tvrm_physical, tvrm_eauction, tvrm_legacy] # dataset-scope: all
         - in: path
           name: issue_id
           required: true
@@ -263,7 +263,7 @@ paths:
           required: true
           schema:
             type: string
-            enum: [all, pvrm, tvrm_physical, tvrm_eauction, tvrm_legacy]
+            enum: [all, pvrm, tvrm_physical, tvrm_eauction, tvrm_legacy] # dataset-scope: all
       responses:
         "200":
           description: Issue catalog
@@ -299,7 +299,7 @@ paths:
           required: true
           schema:
             type: string
-            enum: [all, pvrm, tvrm_physical, tvrm_eauction, tvrm_legacy]
+            enum: [all, pvrm, tvrm_physical, tvrm_eauction, tvrm_legacy] # dataset-scope: all
         - in: query
           name: sort
           required: false
@@ -379,7 +379,7 @@ paths:
             default: 8
       responses:
         "200":
-          description: Query, target row when available, method, total_history, page, page_size, and source-linked rows. Traditional-pattern cohorts also include sample_size, window, date_from, date_to, and statistics when qualified.
+          description: Query, target row when available, method, total_history, page, page_size, and source-linked rows. Traditional-pattern cohorts also include sample_size, window, date_from, date_to, and statistics when qualified. The cohort_revision is an opaque 64-character hexadecimal string for the complete ordered cohort. Restart at page 1 if the revision changes between pages.
         "400":
           description: Invalid plate query
         "503":
@@ -400,7 +400,7 @@ paths:
           required: true
           schema:
             type: string
-            enum: [all, pvrm, tvrm_physical, tvrm_eauction, tvrm_legacy]
+            enum: [all, pvrm, tvrm_physical, tvrm_eauction, tvrm_legacy] # dataset-scope: all
         - in: query
           name: q
           required: false
@@ -583,6 +583,7 @@ paths:
                       fresh_until:
                         type: string
                         format: date-time
+                        description: Earliest expiry of the active offers represented by this signal.
                       listing_id:
                         type: string
                       source_url:
@@ -666,6 +667,10 @@ paths:
           description: JSON body exceeds 7 MiB
         "429":
           description: Request or authenticated-client rate limit exceeded
+        "502":
+          description: Inference failed or the provider returned unusable output.
+        "503":
+          description: OCR runtime configuration is missing or invalid.
 components:
   securitySchemes:
     VisionSessionToken:

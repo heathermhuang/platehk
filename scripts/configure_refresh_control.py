@@ -8,8 +8,9 @@ import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-REPOSITORY = 'heathermhuang/platehk'
-CONTROL_URL = 'https://platehk-refresh.measurable.workers.dev'
+_control = json.loads((ROOT / "config/refresh-controller.json").read_text(encoding="utf-8"))
+REPOSITORY = _control["repository"]
+CONTROL_URL = _control["url"]
 
 
 def main() -> None:

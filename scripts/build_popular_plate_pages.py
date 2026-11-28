@@ -5,14 +5,18 @@ import html
 import json
 import re
 from collections import defaultdict
-from datetime import date, datetime, timedelta, timezone
+from datetime import date
 from pathlib import Path
 try:
+    from auction_datasets import CHILD_DATASETS, dataset_directory
     from auction_outcomes import amount_with_outcome
+    from build_auction_result_pages import build as build_auction_result_pages
 except ModuleNotFoundError as error:
-    if error.name != "auction_outcomes":
+    if error.name not in {"auction_datasets", "auction_outcomes", "build_auction_result_pages"}:
         raise
+    from scripts.auction_datasets import CHILD_DATASETS, dataset_directory
     from scripts.auction_outcomes import amount_with_outcome
+    from scripts.build_auction_result_pages import build as build_auction_result_pages
 from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -27,9 +31,6 @@ INFO_CSS_VERSION = "20260825-02"
 INFO_SHELL_VERSION = "20260928-01"
 INFO_LOCALE_VERSION = "20260825-01"
 POPULAR_INDEX_VERSION = "20260928-01"
-MARKET_SIGNALS_PATH = DATA / "market" / "28car.active.json"
-_MARKET_SIGNALS: dict | None = None
-_DATASET_STATS: dict[str, dict] = {}
 
 SITE_URL = "https://plate.hk"
 SITE_NAME = "Plate.hk"
@@ -48,26 +49,22 @@ TD_PVRM_URL = "https://www.td.gov.hk/en/public_services/vehicle_registration_mar
 TD_TVRM_APPLICATION_URL = "https://www.td.gov.hk/en/public_services/vehicle_registration_mark/tvrm_application/index.html"
 TD_EAUCTION_URL = "https://www.td.gov.hk/en/public_services/vehicle_registration_mark/tvrm_auction/"
 
-DATASETS = {
+DATASET_LABELS = {
     "pvrm": {
         "label_zh": "自訂車牌 PVRM",
         "label_en": "PVRM",
-        "results": DATA / "results.slim.json",
     },
     "tvrm_physical": {
         "label_zh": "傳統車牌：實體拍賣",
         "label_en": "TVRM Physical",
-        "results": DATA / "tvrm_physical" / "results.slim.json",
     },
     "tvrm_eauction": {
         "label_zh": "傳統車牌：拍牌易",
         "label_en": "TVRM E-Auction",
-        "results": DATA / "tvrm_eauction" / "results.slim.json",
     },
     "tvrm_legacy": {
         "label_zh": "傳統車牌：1973-2006 年",
         "label_en": "TVRM 1973-2006",
-        "results": DATA / "tvrm_legacy" / "results.slim.json",
     },
 }
 
@@ -137,48 +134,8 @@ def source_urls_for(rows: list[dict]) -> list[str]:
     return sorted(urls)
 
 
-def load_active_market_signals() -> dict:
-    global _MARKET_SIGNALS
-    if _MARKET_SIGNALS is not None:
-        return _MARKET_SIGNALS
-    if not MARKET_SIGNALS_PATH.exists():
-        _MARKET_SIGNALS = {}
-        return _MARKET_SIGNALS
-    try:
-        payload = load_json(MARKET_SIGNALS_PATH)
-    except (OSError, json.JSONDecodeError):
-        _MARKET_SIGNALS = {}
-        return _MARKET_SIGNALS
-    if payload.get("schema_version") != 1 or payload.get("source") != "28car":
-        _MARKET_SIGNALS = {}
-        return _MARKET_SIGNALS
-    fresh_hours = max(1, min(168, int(payload.get("fresh_for_hours") or 72)))
-    cutoff = datetime.now(timezone.utc) - timedelta(hours=fresh_hours)
-    active: dict[str, list[dict]] = {}
-    for plate_norm, offers in (payload.get("signals") or {}).items():
-        if not isinstance(offers, list):
-            continue
-        kept = []
-        for offer in offers:
-            if not isinstance(offer, dict):
-                continue
-            try:
-                last_seen = datetime.fromisoformat(str(offer.get("last_seen_at") or "").replace("Z", "+00:00"))
-            except ValueError:
-                continue
-            parsed_url = urlparse(str(offer.get("source_url") or ""))
-            if last_seen < cutoff or parsed_url.scheme != "https" or parsed_url.hostname != "m.28car.com":
-                continue
-            kept.append(offer)
-        if kept:
-            active[str(plate_norm)] = kept
-    _MARKET_SIGNALS = active
-    return _MARKET_SIGNALS
-
-
 def market_signal_html(plate_norm: str) -> str:
-    # This empty container is not a sale signal. Recheck the exact-plate API
-    # on every view, including pages rebuilt without the private snapshot.
+    # The browser checks the exact-plate API before showing live offers.
     if not re.fullmatch(r"[A-HJ-NPR-Z0-9]{1,16}", plate_norm):
         return ""
     return (
@@ -308,15 +265,14 @@ def plate_interest_bonus(plate_norm: str, count: int) -> int:
     return bonus
 
 
-def build_plate_data():
-    global _DATASET_STATS
+def build_plate_data() -> tuple[list[dict], dict[str, dict]]:
     overlap_exact, overlap_coarse = overlap_lookup()
     rows_by_plate: dict[str, list[dict]] = defaultdict(list)
     stats: dict[str, dict] = {}
     dataset_stats: dict[str, dict] = {}
 
-    for dataset_key, meta in DATASETS.items():
-        rows = load_json(meta["results"])
+    for dataset_key in CHILD_DATASETS:
+        rows = load_json(dataset_directory(DATA, dataset_key) / "results.slim.json")
         dated_rows = [
             str(row.get("auction_date") or "")
             for row in rows
@@ -386,8 +342,7 @@ def build_plate_data():
         stats.values(),
         key=lambda item: (-item["score"], -max(item["max_amount"], 0), -item["count"], len(item["plate_norm"]), item["plate_norm"]),
     )
-    _DATASET_STATS = dataset_stats
-    return ordered[:MAX_PAGES]
+    return ordered[:MAX_PAGES], dataset_stats
 
 
 def summary_sentence(entry: dict) -> str:
@@ -395,7 +350,7 @@ def summary_sentence(entry: dict) -> str:
     top = entry["top_row"]
     first_row = entry["first_row"]
     latest_row = entry["latest_row"]
-    dataset_names = "、".join(DATASETS[key]["label_zh"] for key in entry["dataset_keys"])
+    dataset_names = "、".join(DATASET_LABELS[key]["label_zh"] for key in entry["dataset_keys"])
     return (
         f"{plate} 車牌目前收錄 {entry['count']} 筆公開拍賣紀錄，"
         f"最高收錄金額 {amount_with_outcome(top)}，"
@@ -409,7 +364,7 @@ def summary_sentence_en(entry: dict) -> str:
     top = entry["top_row"]
     first_row = entry["first_row"]
     latest_row = entry["latest_row"]
-    dataset_names = ", ".join(DATASETS[key]["label_en"] for key in entry["dataset_keys"])
+    dataset_names = ", ".join(DATASET_LABELS[key]["label_en"] for key in entry["dataset_keys"])
     return (
         f"Plate.hk indexes {entry['count']} historical public-auction record(s) for {plate}. "
         f"The highest result is {amount_with_outcome(top, 'en')}; "
@@ -427,7 +382,7 @@ def answer_summary_html(entry: dict) -> str:
     top_date_en = html.escape(date_label_en(top))
     latest_date = html.escape(date_label(entry["latest_row"]))
     latest_date_en = html.escape(date_label_en(entry["latest_row"]))
-    dataset_names = ", ".join(DATASETS[key]["label_en"] for key in entry["dataset_keys"])
+    dataset_names = ", ".join(DATASET_LABELS[key]["label_en"] for key in entry["dataset_keys"])
     top_source = source_link_html(top)
     return f"""
               <div class="answer-item">
@@ -462,7 +417,7 @@ def dataset_breakdown_html(entry: dict) -> str:
     for key in entry["dataset_keys"]:
         c = sum(1 for row in entry["rows"] if row["dataset_key"] == key)
         counts.append(
-            f'<div class="dataset-chip"><strong {copy_attrs(DATASETS[key]["label_zh"], DATASETS[key]["label_en"])}>{html.escape(DATASETS[key]["label_zh"])}</strong>'
+            f'<div class="dataset-chip"><strong {copy_attrs(DATASET_LABELS[key]["label_zh"], DATASET_LABELS[key]["label_en"])}>{html.escape(DATASET_LABELS[key]["label_zh"])}</strong>'
             f'<span {copy_attrs(f"{c} 筆紀錄", f"{c} records")}>{c} 筆紀錄</span></div>'
         )
     return "".join(counts)
@@ -491,7 +446,7 @@ def render_page(entries_by_norm: dict[str, dict], entry: dict, related: list[dic
         f"""
         <tr>
           <td data-label-zh="日期" data-label-en="Date"><span data-lang-only="zh">{html.escape(date_label(row))}</span><span data-lang-only="en" hidden>{html.escape(date_label_en(row))}</span></td>
-          <td data-label-zh="分類" data-label-en="Dataset"><span data-lang-only="zh">{html.escape(DATASETS[row['dataset_key']]['label_zh'])}</span><span data-lang-only="en" hidden>{html.escape(DATASETS[row['dataset_key']]['label_en'])}</span></td>
+          <td data-label-zh="分類" data-label-en="Dataset"><span data-lang-only="zh">{html.escape(DATASET_LABELS[row['dataset_key']]['label_zh'])}</span><span data-lang-only="en" hidden>{html.escape(DATASET_LABELS[row['dataset_key']]['label_en'])}</span></td>
           <td data-label-zh="金額及結果" data-label-en="Amount and outcome"><span data-lang-only="zh">{html.escape(amount_with_outcome(row))}</span><span data-lang-only="en" hidden>{html.escape(amount_with_outcome(row, 'en'))}</span></td>
           <td data-label-zh="來源" data-label-en="Source">{source_link_html(row)}<br><a data-preserve-lang href="../?q={plate_norm}" {copy_attrs('完整站內紀錄', 'Full search')}>完整站內紀錄</a></td>
         </tr>
@@ -963,9 +918,8 @@ def render_directory(entries: list[dict]) -> str:
     </body></html>"""
 
 
-def render_about() -> str:
+def render_about(stats: dict[str, dict]) -> str:
     canonical = f"{SITE_URL}/about.html"
-    stats = _DATASET_STATS
     total_rows = sum(int(item.get("rows") or 0) for item in stats.values())
     total_issues = sum(int(item.get("issues") or 0) for item in stats.values())
     first_dates = [str(item.get("first_date") or "") for item in stats.values() if item.get("first_date")]
@@ -981,13 +935,13 @@ def render_about() -> str:
     coverage_rows = "".join(
         f"""
               <tr>
-                <th scope="row" data-label-zh="資料集" data-label-en="Dataset" {copy_attrs(DATASETS[key]['label_zh'], DATASETS[key]['label_en'])}>{html.escape(DATASETS[key]['label_zh'])}</th>
+                <th scope="row" data-label-zh="資料集" data-label-en="Dataset" {copy_attrs(DATASET_LABELS[key]['label_zh'], DATASET_LABELS[key]['label_en'])}>{html.escape(DATASET_LABELS[key]['label_zh'])}</th>
                 <td data-label-zh="資料列" data-label-en="Rows">{int(stats.get(key, {}).get('rows') or 0):,}</td>
                 <td data-label-zh="期數" data-label-en="Issues">{int(stats.get(key, {}).get('issues') or 0):,}</td>
                 <td data-label-zh="最新日期" data-label-en="Latest"><span data-lang-only="zh">{html.escape(format_date_zh(str(stats.get(key, {}).get('latest_date') or '')))}</span><span data-lang-only="en" hidden>{html.escape(str(stats.get(key, {}).get('latest_date') or ''))}</span></td>
                 <td data-label-zh="範圍" data-label-en="Scope" {copy_attrs(descriptions[key][0], descriptions[key][1])}>{html.escape(descriptions[key][0])}</td>
               </tr>"""
-        for key in DATASETS
+        for key in CHILD_DATASETS
     )
     description = (
         "Plate.hk is an independent, read-only index of historical Hong Kong vehicle registration mark auction "
@@ -1317,17 +1271,11 @@ def page_modified_at(previous: str | None, current: str, today: str = TODAY) -> 
     return today
 
 
-def render_sitemap(manifest: list[dict]) -> str:
-    from build_auction_result_pages import sitemap_entries
-
+def render_sitemap(manifest: list[dict], archive_entries: list[dict[str, str]]) -> str:
     rows = [f'  <url><loc>{html.escape(loc)}</loc></url>' for loc in STATIC_PAGES]
     rows.extend(
-        f'  <url><loc>https://plate.hk{html.escape(item["href"])}</loc><lastmod>{item["lastmod"]}</lastmod></url>'
-        for item in manifest
-    )
-    rows.extend(
-        f'  <url><loc>https://plate.hk{html.escape(item["href"])}</loc><lastmod>{item["lastmod"]}</lastmod></url>'
-        for item in sitemap_entries()
+        f'  <url><loc>{SITE_URL}{html.escape(item["href"])}</loc><lastmod>{item["lastmod"]}</lastmod></url>'
+        for item in manifest + archive_entries
     )
     return (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
@@ -1337,29 +1285,23 @@ def render_sitemap(manifest: list[dict]) -> str:
     )
 
 
-def build():
-    entries = build_plate_data()
+def write_popular_plate_pages(target: Path, archive_entries: list[dict[str, str]]) -> list[dict]:
+    """Write featured pages and their route metadata into one output tree."""
+    entries, dataset_stats = build_plate_data()
     entries_by_norm = {entry["plate_norm"]: entry for entry in entries}
-
-    OUT.mkdir(parents=True, exist_ok=True)
-    previous_pages = {
-        page.name: page.read_text(encoding="utf-8")
-        for page in OUT.glob("*.html")
-        if " " not in page.name and page.name != "index.html"
-    }
-    for old_page in OUT.glob("*.html"):
-        if " " in old_page.name:
-            continue
-        old_page.unlink()
+    target_plates = target / "plates"
+    target_plates.mkdir(parents=True, exist_ok=True)
 
     manifest = []
     for idx, entry in enumerate(entries):
         related = entries[max(0, idx - 4): idx] + entries[idx + 1: idx + 5]
         filename = f"{entry['plate_norm']}.html"
+        prior_path = OUT / filename
+        previous = prior_path.read_text(encoding="utf-8") if prior_path.exists() else None
         candidate = render_page(entries_by_norm, entry, related)
-        modified_at = page_modified_at(previous_pages.get(filename), candidate)
+        modified_at = page_modified_at(previous, candidate)
         page = candidate if modified_at == TODAY else render_page(entries_by_norm, entry, related, modified_at)
-        (OUT / filename).write_text(page)
+        (target_plates / filename).write_text(page, encoding="utf-8")
         manifest.append(
             {
                 "plate_norm": entry["plate_norm"],
@@ -1374,20 +1316,27 @@ def build():
             }
         )
 
-    (OUT / "index.html").write_text(render_index(entries))
-    directory = OUT / "directory"
+    (target_plates / "index.html").write_text(render_index(entries), encoding="utf-8")
+    directory = target_plates / "directory"
     directory.mkdir(parents=True, exist_ok=True)
     (directory / "index.html").write_text(render_directory(entries), encoding="utf-8")
-    (ROOT / "about.html").write_text(render_about())
-    (DATA / "popular_plates_manifest.json").write_text(
-        json.dumps(manifest, ensure_ascii=False, separators=(",", ":"))
+    (target / "about.html").write_text(render_about(dataset_stats), encoding="utf-8")
+    target_data = target / "data"
+    target_data.mkdir(parents=True, exist_ok=True)
+    (target_data / "popular_plates_manifest.json").write_text(
+        json.dumps(manifest, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
     )
+    (target / "sitemap.xml").write_text(render_sitemap(manifest, archive_entries), encoding="utf-8")
+    return manifest
 
-    (ROOT / "sitemap.xml").write_text(render_sitemap(manifest), encoding="utf-8")
 
-    from build_auction_result_pages import build as build_auction_result_pages
-    build_auction_result_pages()
-
+def build():
+    archive_entries = build_auction_result_pages()
+    manifest = write_popular_plate_pages(ROOT, archive_entries)
+    generated = {"index.html", *(f"{item['plate_norm']}.html" for item in manifest)}
+    for old_page in OUT.glob("*.html"):
+        if " " not in old_page.name and old_page.name not in generated:
+            old_page.unlink()
     print(f"Built {len(manifest)} popular plate pages into {OUT}")
 
 

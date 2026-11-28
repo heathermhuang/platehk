@@ -2,30 +2,25 @@
 from __future__ import annotations
 
 import argparse
-import copy
 import json
 import sys
 import urllib.error
 import urllib.request
-from dataclasses import dataclass
 from pathlib import Path
+
+
+try:
+    from freshness_evidence import FRESHNESS_TARGETS, summarize_freshness
+    from public_result_exports import normalize_api_index_for_publish
+except ModuleNotFoundError as error:
+    if error.name not in {"freshness_evidence", "public_result_exports"}:
+        raise
+    from scripts.freshness_evidence import FRESHNESS_TARGETS, summarize_freshness
+    from scripts.public_result_exports import normalize_api_index_for_publish
 
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_BASE_URL = "https://plate.hk"
-MAX_WORKERS_ASSET_BYTES = 25 * 1024 * 1024
-
-
-@dataclass(frozen=True)
-class CheckTarget:
-    name: str
-    rel_path: str
-
-
-TARGETS = (
-    CheckTarget("events", "data/events.json"),
-    CheckTarget("api_index", "api/v1/index.json"),
-)
 
 
 def canonical_json(value) -> str:
@@ -34,19 +29,6 @@ def canonical_json(value) -> str:
 
 def load_local_json(path: Path):
     return json.loads(path.read_text(encoding="utf-8"))
-
-
-def normalize_api_index_for_publish(local_root: Path, value, max_asset_bytes: int = MAX_WORKERS_ASSET_BYTES):
-    normalized = copy.deepcopy(value)
-    notes: list[str] = []
-    all_plates_path = local_root / "api" / "v1" / "all" / "plates.json"
-    if all_plates_path.exists() and all_plates_path.stat().st_size > max_asset_bytes:
-        datasets = normalized.get("datasets") if isinstance(normalized, dict) else None
-        all_dataset = datasets.get("all") if isinstance(datasets, dict) else None
-        files = all_dataset.get("files") if isinstance(all_dataset, dict) else None
-        if isinstance(files, dict) and files.pop("plates", None) is not None:
-            notes.append("removed all.files.plates because api/v1/all/plates.json exceeds the Worker asset limit")
-    return normalized, notes
 
 
 def fetch_json(url: str, timeout: float):
@@ -75,12 +57,12 @@ def main() -> int:
     local_root = Path(args.local_root)
     results = []
 
-    for target in TARGETS:
-        local_path = local_root / target.rel_path
-        url = f"{base_url}/{target.rel_path}"
+    for name, relative in FRESHNESS_TARGETS.items():
+        local_path = local_root / relative
+        url = f"{base_url}/{relative}"
         result = {
-            "name": target.name,
-            "path": target.rel_path,
+            "name": name,
+            "path": relative,
             "url": url,
             "status": "unknown",
             "matches": False,
@@ -89,7 +71,7 @@ def main() -> int:
         try:
             local_value = load_local_json(local_path)
             normalizations: list[str] = []
-            if target.name == "api_index":
+            if name == "api_index":
                 local_value, normalizations = normalize_api_index_for_publish(local_root, local_value)
             live_value = fetch_json(url, args.timeout)
             result["matches"] = canonical_json(local_value) == canonical_json(live_value)
@@ -101,9 +83,7 @@ def main() -> int:
             result["error"] = str(exc)
         results.append(result)
 
-    has_error = any(item["status"] == "error" for item in results)
-    has_drift = any(item["status"] == "drift" for item in results)
-    summary_status = "error" if has_error else ("drift" if has_drift else "current")
+    summary_status, _ = summarize_freshness(results)
     summary = {
         "base_url": base_url,
         "status": summary_status,
@@ -127,9 +107,9 @@ def main() -> int:
                 if item["status"] == "error":
                     print(f"  {item['path']}: {item['error']}", file=sys.stderr)
 
-    if has_error:
+    if summary_status == "error":
         return 3
-    if has_drift and args.fail_on_drift:
+    if summary_status == "drift" and args.fail_on_drift:
         return 2
     return 0
 

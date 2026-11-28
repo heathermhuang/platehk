@@ -1,5 +1,7 @@
 window.createPlateMarketFlow = function createPlateMarketFlow({
+  describePlateMark,
   normalizePlate,
+  validSearchKey,
   getCurrentLang,
   rowsEl,
   marketSignalEl,
@@ -12,6 +14,7 @@ window.createPlateMarketFlow = function createPlateMarketFlow({
   brokerSubmitEl,
 }) {
   const MAX_VISIBLE_SIGNALS = 1;
+  const MISS_RETRY_MS = 30_000;
   const COPY = {
     zh: {
       kicker: "外部放售訊號",
@@ -44,10 +47,14 @@ window.createPlateMarketFlow = function createPlateMarketFlow({
   };
 
   const signalCache = new Map();
+  let marketFreshness;
+  let requestMarketSignals;
+  let stopWatchingExpiry = () => {};
   let currentSignals = new Map();
   let currentPlateLabels = new Map();
   let lastLookupKey = "";
   let lookupSequence = 0;
+  let activeLookup = null;
   let autoOpenHandled = false;
 
   function text() {
@@ -112,27 +119,16 @@ window.createPlateMarketFlow = function createPlateMarketFlow({
     rowsEl.querySelectorAll(".row-market-btn").forEach((button) => button.remove());
   }
 
-  function plateForRow(row) {
-    if (!row) return "";
-    return normalizePlate(row.single_line || row.double_line || "");
-  }
-
-  function plateLabelForRow(row) {
-    if (row?.single_line) return String(row.single_line).trim();
-    if (Array.isArray(row?.double_line)) return row.double_line.map((line) => String(line || "").trim()).filter(Boolean).join(" ");
-    return String(row?.double_line || "").trim();
-  }
-
   function candidatePlateEntries(query, rows) {
     const normalizedQuery = normalizePlate(query);
     if (!normalizedQuery || !Array.isArray(rows)) return [];
-    const entries = /^[A-HJ-NPR-Z0-9]{1,16}$/.test(normalizedQuery) ? [{plate:normalizedQuery,label:normalizedQuery}] : [];
+    const entries = validSearchKey(normalizedQuery) ? [{plate:normalizedQuery,label:normalizedQuery}] : [];
     const seen = new Set(entries.map(item=>item.plate));
     rows.forEach((row) => {
-      const plate = plateForRow(row);
+      const { key: plate, label } = describePlateMark(row);
       if (!plate || seen.has(plate)) return;
       seen.add(plate);
-      entries.push({ plate, label: plateLabelForRow(row) || plate });
+      entries.push({ plate, label: label || plate });
     });
     return entries;
   }
@@ -157,8 +153,8 @@ window.createPlateMarketFlow = function createPlateMarketFlow({
   }
 
   function hideSignals() {
+    stopWatchingExpiry();
     currentSignals = new Map();
-    currentPlateLabels = new Map();
     marketSignalEl.hidden = true;
     marketSignalEl.innerHTML = "";
     clearRowActions();
@@ -190,7 +186,7 @@ window.createPlateMarketFlow = function createPlateMarketFlow({
         <p class="market-disclaimer">${escapeHtml(copy.disclaimer)}</p>
       </div>
       <div class="market-actions">
-        ${signal.contact_unlock_available === true ? `<a class="market-inquire-btn" href="/contact.html?plate=${encodeURIComponent(plate)}&listing_id=${encodeURIComponent(signal.listing_id)}&lang=${getCurrentLang() === "en" ? "en" : "zh"}">${whatsappIcon()}<span>${getCurrentLang() === "en" ? "Unlock seller mobile — HK$99" : "解鎖賣方手機 — HK$99"}</span></a>` : ""}
+        ${signal.contact_unlock_available === true ? `<a class="market-inquire-btn" data-market-contact="${escapeHtml(plate)}" href="/contact.html?plate=${encodeURIComponent(plate)}&listing_id=${encodeURIComponent(signal.listing_id)}&lang=${getCurrentLang() === "en" ? "en" : "zh"}">${whatsappIcon()}<span>${getCurrentLang() === "en" ? "Unlock seller mobile — HK$99" : "解鎖賣方手機 — HK$99"}</span></a>` : ""}
         ${signal.contact_unlock_available !== true ? `<span class="market-disclaimer" role="status">${escapeHtml(copy.unavailable)}</span>` : ""}
         ${introductionEnabled && sourceUrl ? `<button class="market-seller-btn" type="button" data-market-sell="${escapeHtml(plate)}">${escapeHtml(copy.seller)}</button>` : ""}
       </div>
@@ -200,6 +196,13 @@ window.createPlateMarketFlow = function createPlateMarketFlow({
 
   let currentQuery = "";
   function renderSignals() {
+    stopWatchingExpiry();
+    let nextExpiry = Infinity;
+    for (const [plate, signal] of currentSignals) {
+      const deadline = marketFreshness.freshMarketSignalDeadline(signal);
+      if (deadline === null) currentSignals.delete(plate);
+      else nextExpiry = Math.min(nextExpiry, deadline);
+    }
     if (!currentSignals.size) {
       hideSignals();
       return;
@@ -209,10 +212,18 @@ window.createPlateMarketFlow = function createPlateMarketFlow({
     marketSignalEl.innerHTML = `<div class="market-signal-list">${visibleSignals.map(signalMarkup).join("")}</div>`;
     marketSignalEl.hidden = false;
     syncRowActions();
+    stopWatchingExpiry = marketFreshness.watchMarketExpiry(nextExpiry, renderSignals);
+  }
+
+  function liveSignal(plate) {
+    const signal = currentSignals.get(normalizePlate(plate));
+    if (marketFreshness?.freshMarketSignalDeadline(signal)) return signal;
+    renderSignals();
+    return null;
   }
 
   function openModal(plate) {
-    const signal=currentSignals.get(normalizePlate(plate));
+    const signal = liveSignal(plate);
     if (signal?.contact_unlock_available !== true) return;
     location.assign(`/contact.html?plate=${encodeURIComponent(signal.plate)}&listing_id=${encodeURIComponent(signal.listing_id)}&lang=${getCurrentLang() === "en" ? "en" : "zh"}`);
   }
@@ -226,7 +237,7 @@ window.createPlateMarketFlow = function createPlateMarketFlow({
   }
 
   function openSellerWhatsApp(plate) {
-    const signal = currentSignals.get(normalizePlate(plate));
+    const signal = liveSignal(plate);
     const introductionNumber = validIntroductionNumber(signal);
     if (!signal?.availability_detected || !introductionNumber) return;
     const sourceUrl = validSourceUrl(signal.source_url);
@@ -238,45 +249,75 @@ window.createPlateMarketFlow = function createPlateMarketFlow({
     window.open(`https://wa.me/${introductionNumber}?text=${encodeURIComponent(introductionMessage)}`, "_blank", "noopener,noreferrer");
   }
 
-  async function fetchSignals(plates) {
+  function removeExpiredCacheEntries(now = Date.now()) {
+    for (const [plate, entry] of signalCache) {
+      if (entry.deadline <= now) signalCache.delete(plate);
+    }
+  }
+
+  function clear() {
+    lookupSequence += 1;
+    activeLookup?.abort();
+    activeLookup = null;
+    lastLookupKey = "";
+    currentPlateLabels.clear();
+    hideSignals();
+  }
+
+  async function fetchSignals(plates, sequence, signal) {
+    if (!requestMarketSignals) {
+      const [freshness, transport] = await Promise.all([
+        import("./market-freshness.mjs"), import("./market-request.mjs"),
+      ]);
+      marketFreshness = freshness;
+      requestMarketSignals = transport.requestMarketSignals;
+    }
+    if (sequence !== lookupSequence) return [];
+    removeExpiredCacheEntries();
     const uncached = plates.filter((plate) => !signalCache.has(plate));
     if (uncached.length) {
-      const params = new URLSearchParams({ plates: uncached.join(",") });
-      const response = await fetch(`./api/market_signal?${params}`, { cache: "no-store" });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const payload = await response.json();
-      const signals = Array.isArray(payload?.signals) ? payload.signals : [];
-      const byPlate = new Map(signals
-        .filter((signal) => signal?.availability_detected)
-        .map((signal) => [normalizePlate(signal.plate), signal]));
-      uncached.forEach((plate) => signalCache.set(plate, byPlate.get(plate) || null));
+      const signals = await requestMarketSignals(uncached, { signal });
+      if (sequence !== lookupSequence) return [];
+
+      const now = Date.now();
+      const byPlate = new Map();
+      for (const signal of signals) {
+        const deadline = marketFreshness.freshMarketSignalDeadline(signal, now);
+        if (deadline !== null) byPlate.set(normalizePlate(signal.plate), { signal, deadline });
+      }
+      for (const plate of uncached) {
+        signalCache.set(plate, byPlate.get(plate) || { signal: null, deadline: now + MISS_RETRY_MS });
+      }
+      removeExpiredCacheEntries(now);
     }
-    return plates.map((plate) => signalCache.get(plate) || null);
+    return plates.map((plate) => signalCache.get(plate)?.signal ?? null);
   }
 
   async function update({ query, rows }) {
     currentQuery = normalizePlate(query);
     const entries = candidatePlateEntries(query, rows);
     if (!entries.length) {
-      lastLookupKey = "";
-      lookupSequence += 1;
-      hideSignals();
+      clear();
       return;
     }
+    currentPlateLabels = new Map(entries.map(({ plate, label }) => [plate, label]));
     const plates = entries.map(({ plate }) => plate);
     const lookupKey = plates.join("|");
-    if (lastLookupKey === lookupKey) {
+    removeExpiredCacheEntries();
+    if (lastLookupKey === lookupKey && (activeLookup || plates.every(plate => signalCache.has(plate)))) {
       if (currentSignals.size) renderSignals();
       return;
     }
     lastLookupKey = lookupKey;
     const sequence = ++lookupSequence;
+    activeLookup?.abort();
+    const controller = new AbortController();
+    activeLookup = controller;
     hideSignals();
     try {
-      const results = await fetchSignals(plates);
+      const results = await fetchSignals(plates, sequence, controller.signal);
       if (sequence !== lookupSequence || lastLookupKey !== lookupKey) return;
       currentSignals = new Map();
-      currentPlateLabels = new Map(entries.map(({ plate, label }) => [plate, label]));
       plates.forEach((plate, index) => {
         const signal = results[index];
         if (signal) currentSignals.set(plate, signal);
@@ -298,10 +339,16 @@ window.createPlateMarketFlow = function createPlateMarketFlow({
         lastLookupKey = "";
         hideSignals();
       }
+    } finally {
+      if (sequence === lookupSequence) activeLookup = null;
     }
   }
 
   marketSignalEl.addEventListener("click", (event) => {
+    const contactLink = event.target.closest("[data-market-contact]");
+    if (contactLink && liveSignal(contactLink.dataset.marketContact)?.contact_unlock_available !== true) {
+      event.preventDefault();
+    }
     const inquiryButton = event.target.closest("[data-market-inquire]");
     if (inquiryButton) openModal(inquiryButton.dataset.marketInquire);
     const sellerButton = event.target.closest("[data-market-sell]");
@@ -316,12 +363,16 @@ window.createPlateMarketFlow = function createPlateMarketFlow({
     if (event.target === brokerModalEl) closeModal();
   });
   brokerFormEl?.addEventListener("submit", event => event.preventDefault());
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && currentSignals.size) renderSignals();
+  });
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && brokerModalEl && !brokerModalEl.hidden) closeModal();
   });
 
   return {
     update,
+    clear,
     applyLanguage() {
       if (currentSignals.size) renderSignals();
     },
