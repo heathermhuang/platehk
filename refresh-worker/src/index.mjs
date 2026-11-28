@@ -5,7 +5,7 @@ import {handleMarketSnapshot} from './market-store.mjs';
 import {acceptEauctionObservation, recordObservation, SOURCE_REVISION} from './observation.mjs';
 import {acknowledge, claim, ownsActiveLease} from './publication.mjs';
 import {
-  pendingSourceCount, readControl, readEauctionObservation, readObservation, readProbe, readPublished,
+  readControlStatus, readControl, readEauctionObservation, readObservation, readProbe, readPublished,
   recordDispatch, recordFailure, releaseLease,
 } from './control-store.mjs';
 
@@ -54,8 +54,8 @@ export default {
     if (!await authorized(request,env)) return json({error:'not_found'},404);
     try {
       if (url.pathname === '/v1/status' && request.method === 'GET') {
-        const control=await readControl(env),observed=await readObservation(env),eauction=await readEauctionObservation(env),published=await readPublished(env);
-        return json({...control,pending_source_count:await pendingSourceCount(env),
+        const control=await readControlStatus(env),observed=await readObservation(env),eauction=await readEauctionObservation(env),published=await readPublished(env,control);
+        return json({...control,
           source_revision:SOURCE_REVISION,eauction_observation:{enabled:env.EAUCTION_ENABLED==='true',checked_at:eauction?.checked_at || null,sources_observed:eauction?.sources?.length || 0,unpublished_sources:(eauction?.sources || []).filter(item=>published?.sources?.[item.url]?.content_sha256!==item.content_sha256).length},source_observation:observed ? {source_revision:observed.observer_source_revision,checked_at:observed.checked_at,source_error_count:observed.source_errors?.length ?? null} : null});
       }
       if (url.pathname === '/v1/eauction' && request.method === 'PUT') {

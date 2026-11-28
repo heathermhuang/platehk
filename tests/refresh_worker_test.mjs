@@ -3,14 +3,15 @@ import assert from 'node:assert/strict';
 import {readFile,readdir} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {Miniflare,convertV4MiniflareOptions} from 'miniflare';
-import {unstable_readConfig} from 'wrangler';
+import {unstable_readConfig, unstable_splitSqlQuery} from 'wrangler';
 import worker from '../refresh-worker/src/index.mjs';
 import {recordObservation,combineObservation} from '../refresh-worker/src/observation.mjs';
 import {claim} from '../refresh-worker/src/publication.mjs';
 import {observe,digest,officialUrl,sourceFetch,discoveryCandidates,INDEXES,resultKind} from '../refresh-worker/src/probe.mjs';
 import {boundedRead, boundedText, readJsonBody} from '../refresh-worker/src/http.mjs';
 import {limitedRead} from '../refresh-worker/src/eauction.mjs';
-import {recordDispatch} from '../refresh-worker/src/control-store.mjs';
+import {recordDispatch, readControl, readPublished, persistObservations, pendingSources} from '../refresh-worker/src/control-store.mjs';
+import {legacyHandbackSql, rollbackReceiptSql} from '../refresh-worker/src/receipt-store.mjs';
 import {workerdModules} from './fixtures/worker-modules.mjs';
 
 const refreshModules = await workerdModules(new URL('../refresh-worker/src/index.mjs', import.meta.url));
@@ -33,7 +34,7 @@ async function migrate(db) {
   const dir=new URL('../refresh-worker/migrations/',import.meta.url);
   for (const name of (await readdir(dir)).filter(x=>x.endsWith('.sql')).sort()) {
     const schema=await readFile(new URL(name,dir),'utf8');
-    for (const statement of schema.split(';').map(s=>s.trim()).filter(Boolean)) await db.prepare(statement).run();
+    for (const statement of unstable_splitSqlQuery(schema)) await db.prepare(statement).run();
   }
 }
 async function baseline() {
@@ -686,6 +687,7 @@ test('a failed acknowledgement write returns a bounded error and can be retried'
 test('an acknowledgement that expires during its R2 reads does not write publication state', () => withRefreshFaultFixture(async ({env, call, storeWith}) => {
   const decision = await (await call('/v1/claim', {scope: 'market'})).json();
   const receipt = receiptFor(decision.probe_id);
+  await env.DB.prepare("UPDATE refresh_control SET last_run_id='122' WHERE id=1").run();
   await env.STORE.put('published.json', JSON.stringify({run_id: '122'}));
   const STORE = storeWith({async get(key) {
     if (key === 'published.json') {
@@ -1008,3 +1010,203 @@ for (const committed of [false, true]) {
       },
     })));
 }
+
+const day = '2026-11-05';
+const markSource = i => `https://www.td.gov.hk/filemanager/tc/content_4804/receipt-fixture-${i}.pdf`;
+const oldHash = '0'.repeat(64), newHash = '1'.repeat(64), laterHash = '2'.repeat(64);
+const testSource = sha256 => ({kind:'physical',date:day,sha256,parsed:{physical:1}});
+const sample = (url,sha256,observed_at) => ({url,kind:'physical',date:day,sha256,observed_at});
+const t0 = '2026-11-05T00:00:00.000Z', t1 = '2026-11-05T01:00:00.000Z', t2 = '2026-11-05T02:00:00.000Z';
+
+async function startPublication(env, sources) {
+  const id = crypto.randomUUID();
+  await env.STORE.put('probes/'+id+'.json',JSON.stringify({scope:'official',probe_id:id,checked_at:t1,
+    updates:[],index_entries:[],index_urls:Object.keys(sources)}));
+  const claim = await env.DB.prepare(`UPDATE refresh_control SET pending_id=?,pending_scope='official',lease_until=unixepoch()+600
+    WHERE id=1 AND pending_id IS NULL`).bind(id).run();
+  assert.equal(claim.meta.changes,1);
+  return {...receiptFor(id),sources};
+}
+
+async function seedLegacy(env, urls) {
+  const legacy = {run_id:'122',published_at:t0,commit_sha:'b'.repeat(40),
+    sources:Object.fromEntries(urls.map(url=>[url,testSource(oldHash)]))};
+  await env.STORE.put('published.json',JSON.stringify(legacy));
+  await env.DB.prepare('UPDATE refresh_control SET last_run_id=?,last_published_at=? WHERE id=1').bind('122',t0).run();
+  return legacy;
+}
+
+for (const interruption of ['before staging','during staging','before D1 commit']) {
+  test(`receipt remains authoritative on lease expiry ${interruption}`, () => withRefreshFaultFixture(async ({env,call,storeWith}) => {
+    const url=markSource(1), prior=await seedLegacy(env,[url]);
+    await persistObservations(env,[sample(url,newHash,t0)],prior);
+    const before=await pendingSources(env);
+    const payload=await startPublication(env,{[url]:testSource(newHash)});
+    const expire=()=>env.DB.prepare('UPDATE refresh_control SET lease_until=0 WHERE id=1').run();
+    if (interruption==='before staging') await expire();
+    const STORE=storeWith({async put(key,value,options) {
+      if (key.startsWith('receipts/') && JSON.parse(value)?.run_id==='123' && interruption==='during staging') await expire();
+      return env.STORE.put(key,value,options);
+    }});
+    const DB={prepare:env.DB.prepare.bind(env.DB), async batch(statements) {
+      if (interruption==='before D1 commit') await expire();
+      return env.DB.batch(statements);
+    }};
+    assert.equal((await call('/v1/ack',payload,{DB,STORE})).status,409);
+    assert.deepEqual(await readPublished(env),prior);
+    assert.deepEqual(await pendingSources(env),before);
+    const state=await readControl(env);
+    assert.equal(state.receipt_epoch,0);
+    assert.equal(state.last_run_id,'122');
+    assert.equal((await env.DB.prepare('SELECT COUNT(*) AS n FROM refresh_receipts').first()).n,0);
+    assert.equal((await env.STORE.list({prefix:'receipts/'})).objects.length,interruption==='before staging'?0:2);
+  }));
+}
+
+test('two competing publications expose one receipt and retain the other correction', () => withRefreshFaultFixture(async ({env,call,storeWith}) => {
+  const a=markSource(1), b=markSource(2), prior=await seedLegacy(env,[a,b]);
+  await persistObservations(env,[sample(a,newHash,t0),sample(b,newHash,t0)],prior);
+  const one=await startPublication(env,{...prior.sources,[a]:testSource(newHash)});
+  const two={...one,run_id:'124',sources:{...prior.sources,[b]:testSource(newHash)}};
+  const both=Promise.withResolvers();
+  let staged=0;
+  const timer=setTimeout(()=>both.reject(Error('both publications must stage')),5000);
+  const STORE=storeWith({async put(key,value,options) {
+    const object=await env.STORE.put(key,value,options);
+    if (JSON.parse(value).run_id!=='122') {
+      if (++staged===2) both.resolve();
+      await both.promise;
+    }
+    return object;
+  }});
+  try {
+    const results=await Promise.all([one,two].map(payload=>call('/v1/ack',payload,{STORE})));
+    assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
+    const winner=results[0].status===200 ? one : two;
+    const state=await (await call('/v1/status')).json();
+    assert.equal(state.last_run_id,winner.run_id);
+    assert.equal(state.receipt_epoch,1);
+    assert.equal(state.pending_source_count,1);
+    assert.deepEqual((await readPublished(env)).sources,winner.sources);
+    assert.deepEqual((await pendingSources(env)).map(row=>row.url),[winner===one ? b : a]);
+  } finally { clearTimeout(timer); }
+}));
+
+test('a lost D1 success response resolves by committed digest, with no second publication', () => withRefreshFaultFixture(async ({env,call}) => {
+  const url=markSource(1);
+  await seedLegacy(env,[url]);
+  const payload=await startPublication(env,{[url]:testSource(newHash)});
+  const DB={prepare:env.DB.prepare.bind(env.DB), async batch(statements) {
+    await env.DB.batch(statements);
+    throw Error('fixture response lost after D1 committed');
+  }};
+  assert.equal((await call('/v1/ack',payload,{DB})).status,200);
+  assert.equal((await call('/v1/ack',payload)).status,409);
+  const state=await (await call('/v1/status')).json();
+  assert.equal(state.receipt_epoch,1);
+  assert.equal(state.receipt_ack_digest,await digest(JSON.stringify(payload)));
+  assert.equal(state.receipt_probe_id,payload.probe_id);
+  assert.equal(state.lease_until,0);
+}));
+
+test('rollback retains untouched rows, newer corrections, reversions and late observations across handback', () => withRefreshFaultFixture(async ({env,call}) => {
+  const [a,b,c,d,e]=[1,2,3,4,5].map(markSource);
+  const legacy=await seedLegacy(env,[a,b,c,d,e]);
+  await persistObservations(env,[a,b,c,e].map(url=>sample(url,newHash,t0)),legacy);
+  const original=await pendingSources(env);
+  const payload=await startPublication(env,Object.fromEntries([a,b,c,d,e].map(url=>[url,testSource(url===e?oldHash:newHash)])));
+  assert.equal((await call('/v1/ack',payload)).status,200);
+  assert.deepEqual((await pendingSources(env)).map(r=>r.url),[e]);
+  // A scanner can finish after publication carrying a pre-publication baseline.
+  await persistObservations(env,[sample(a,laterHash,t2),sample(b,oldHash,t2),sample(d,newHash,t2)],legacy);
+  await persistObservations(env,[sample(a,newHash,t1),sample(b,newHash,t1)],legacy);
+  assert.deepEqual((await pendingSources(env)).map(r=>[r.url,r.sha256,r.baseline_sha256]),
+    [[a,laterHash,newHash],[b,oldHash,newHash],[e,newHash,oldHash]]);
+  const state=await readControl(env);
+  const sql=rollbackReceiptSql(state.receipt_epoch,state.receipt_digest,state.previous_digest);
+  await env.DB.prepare("UPDATE refresh_control SET pending_id='active-fixture' WHERE id=1").run();
+  assert.equal((await env.DB.prepare(sql).run()).meta.changes,0);
+  await env.DB.prepare('UPDATE refresh_control SET pending_id=NULL WHERE id=1').run();
+  assert.equal((await env.DB.prepare(sql+" RETURNING receipt_epoch").first()).receipt_epoch,2);
+  assert.equal((await env.DB.prepare(sql).run()).meta.changes,0);
+  const restored=await pendingSources(env);
+  assert.deepEqual(restored.map(r=>[r.url,r.sha256,r.observed_at]),[[a,laterHash,t2],[c,newHash,t0],[d,newHash,t2],[e,newHash,t0]]);
+  for (const url of [c,e]) assert.deepEqual(restored.find(r=>r.url===url),original.find(r=>r.url===url));
+  assert.deepEqual(await readPublished(env),legacy);
+  assert.deepEqual(await (await env.STORE.get('published.json')).json(),legacy);
+  const reverse=await readControl(env);
+  assert.equal(reverse.receipt_epoch,2);
+  assert.equal(reverse.rollback_ready,0);
+  assert.equal(reverse.last_run_id,'122');
+  assert.equal(reverse.receipt_digest,await digest(JSON.stringify(legacy)));
+  assert.equal((await env.DB.prepare(legacyHandbackSql(2,reverse.receipt_digest)).run()).meta.changes,1);
+  assert.deepEqual(await pendingSources(env),restored);
+  assert.deepEqual(await readPublished(env),legacy);
+  assert.equal((await readControl(env)).receipt_suspended,1);
+}));
+
+test('reused slots reject old rollback instructions and missing immutable receipts fail closed', () => withRefreshFaultFixture(async ({env,call}) => {
+  const url=markSource(1);
+  await seedLegacy(env,[url]);
+  for (const run_id of ['123','124','125']) {
+    const payload=await startPublication(env,{[url]:testSource(newHash)});
+    assert.equal((await call('/v1/ack',{...payload,run_id})).status,200);
+    if (run_id==='123') {
+      const first=await readControl(env);
+      env.staleSql=rollbackReceiptSql(first.receipt_epoch,first.receipt_digest,first.previous_digest);
+    }
+  }
+  assert.equal((await env.DB.prepare(env.staleSql).run()).meta.changes,0);
+  const state=await readControl(env);
+  await env.STORE.delete('receipts/sha256/'+state.receipt_digest+'.json');
+  await assert.rejects(readPublished(env),/receipt_object_missing/);
+  assert.equal((await call('/v1/status')).status,503);
+}));
+
+test('an R2 receipt larger than a D1 row still commits with bounded D1 bindings', () => withRefreshFaultFixture(async ({env,call}) => {
+  const u=markSource(1);
+  await seedLegacy(env,[u]);
+  const payload=await startPublication(env,{[u]:{...testSource(newHash),details:'x'.repeat(1750000)}});
+  const key='probes/'+payload.probe_id+'.json';
+  const probe=await (await env.STORE.get(key)).json();
+  await env.STORE.put(key,JSON.stringify({...probe,index_entries:['y'.repeat(400000)]}));
+  assert.equal((await call('/v1/ack',payload)).status,200);
+  const committed=await readPublished(env);
+  assert.ok(JSON.stringify(committed).length>2097152);
+  assert.equal(committed.sources[u].details.length,1750000);
+}));
+
+test('a second interrupted publication leaves the existing rollback window usable', () => withRefreshFaultFixture(async ({env,call,storeWith}) => {
+  const url=markSource(1), legacy=await seedLegacy(env,[url]);
+  const one=await startPublication(env,{[url]:testSource(newHash)});
+  assert.equal((await call('/v1/ack',one)).status,200);
+  const before=await readControl(env);
+  await persistObservations(env,[sample(url,laterHash,t2)],legacy);
+  const two=await startPublication(env,{[url]:testSource(laterHash)});
+  const STORE=storeWith({async put(...args) {
+    await env.STORE.put(...args);
+    throw Error('fixture lost R2 write response');
+  }});
+  assert.equal((await call('/v1/ack',{...two,run_id:'124'},{STORE})).status,503);
+  const after=await readControl(env);
+  assert.equal(after.receipt_epoch,before.receipt_epoch);
+  assert.equal(after.receipt_digest,before.receipt_digest);
+  assert.equal(after.previous_digest,before.previous_digest);
+  assert.equal((await pendingSources(env))[0].sha256,laterHash);
+  assert.equal((await call('/v1/release',{probe_id:two.probe_id})).status,200);
+  const sql=rollbackReceiptSql(before.receipt_epoch,before.receipt_digest,before.previous_digest);
+  assert.equal((await env.DB.prepare(sql+' RETURNING receipt_epoch').first()).receipt_epoch,2);
+  assert.deepEqual(await readPublished(env),legacy);
+  assert.equal((await pendingSources(env))[0].sha256,laterHash);
+}));
+
+test('a split legacy receipt is held without activating either slot', () => withRefreshFaultFixture(async ({env,call}) => {
+  const url=markSource(1), prior=await seedLegacy(env,[url]);
+  const payload=await startPublication(env,prior.sources);
+  await env.STORE.put('published.json',JSON.stringify({...prior,run_id:'wrong'}));
+  assert.equal((await call('/v1/ack',payload)).status,503);
+  const state=await readControl(env);
+  assert.equal(state.receipt_epoch,0);
+  assert.equal(state.last_run_id,prior.run_id);
+  assert.equal((await env.STORE.list({prefix:'receipts/'})).objects.length,0);
+}));

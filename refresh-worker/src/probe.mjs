@@ -1,3 +1,5 @@
+import {digest} from './digest.mjs';
+export {digest};
 import {boundedRead,boundedText,discardBody} from "./http.mjs";
 import {resultReference,HISTORY_URL} from './eauction.mjs';
 // The same bounded source observer is exercised by Node tests and the Cron Worker.
@@ -12,10 +14,6 @@ export const INDEXES = [
   `${TD}/tc/public_services/vehicle_registration_mark_n/ca/index.html`,
 ];
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
-export async function digest(value) {
-  const bytes = typeof value === 'string' ? new TextEncoder().encode(value) : value;
-  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), b => b.toString(16).padStart(2, '0')).join('');
-}
 export function officialUrl(value) {
   try {
     const reference=resultReference(value);

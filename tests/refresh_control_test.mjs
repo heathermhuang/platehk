@@ -115,7 +115,7 @@ test('market restore and store share the private snapshot filenames', async () =
 
 const fixtureProbeId = 'a'.repeat(36);
 
-async function runAcknowledgement({probe, receipt, expectedId = fixtureProbeId, scope = 'official', runId = '123'}) {
+async function runAcknowledgement({probe, receipt, expectedId = fixtureProbeId, scope = 'official', runId = '123', ambiguous}) {
   const dir = await mkdtemp(join(tmpdir(), 'platehk-ack-handoff-'));
   try {
     const files = join(dir, '.tmp');
@@ -128,7 +128,17 @@ async function runAcknowledgement({probe, receipt, expectedId = fixtureProbeId, 
     const hook = join(dir, 'hook.mjs');
     await writeFile(hook, `import {writeFileSync} from 'node:fs';
       globalThis.fetch = async (url, options) => {
-        writeFileSync(${JSON.stringify(calls)}, JSON.stringify({path: new URL(url).pathname, body: JSON.parse(options.body)}));
+        const path = new URL(url).pathname;
+        if (path==='/v1/status') {
+          const p=globalThis.submitted;
+          const {createHash}=await import('node:crypto');
+          return Response.json({last_run_id:p.run_id,receipt_probe_id:p.probe_id,receipt_ack_digest:
+            ${JSON.stringify(ambiguous)}==='match'?createHash('sha256').update(JSON.stringify(p)).digest('hex'):'different'});
+        }
+        const body = JSON.parse(options.body);
+        globalThis.submitted=body;
+        writeFileSync(${JSON.stringify(calls)}, JSON.stringify({path,body}));
+        if (${JSON.stringify(Boolean(ambiguous))}) throw Error('fixture lost response');
         return Response.json({published: true});
       };`);
     const controller = fileURLToPath(new URL('../scripts/refresh_control.mjs', import.meta.url));
@@ -163,6 +173,19 @@ test('acknowledgement sends only the expected lease and current workflow catalog
   assert.deepEqual(accepted.call, {path: '/v1/ack', body: {
     probe_id: fixtureProbeId, run_id: '123', commit_sha: 'c'.repeat(40), sources,
   }});
+});
+
+test('an ambiguous acknowledgement requires the exact committed payload on readback', async () => {
+  for (const ambiguous of ['match','mismatch']) {
+    const result=await runAcknowledgement({scope:'market',probe:{probe_id:fixtureProbeId,scope:'market'},ambiguous});
+    if (ambiguous==='match') {
+      assert.equal(result.status,0,result.stderr);
+      assert.match(result.stdout,/confirmed_by_readback/);
+    } else {
+      assert.notEqual(result.status,0);
+      assert.match(result.stderr,/fixture lost response/);
+    }
+  }
 });
 
 test('event and market acknowledgements need the expected probe but no source catalog', async () => {
@@ -216,7 +239,7 @@ test('a transient dispatched probe read retries the same probe before writing it
   assert.match(result.output, new RegExp(`^cleanup_probe_id=${fixtureProbeId}$`, 'm'));
 });
 
-async function deploymentFixture(check,{stale=false,dirty=false,advanced=false,dataOnly=false,timeout=false,confirm=true,healthy=false,tamper=false,oldFingerprint=false,settleChecks=0,coverageDisabled=false}={}) {
+async function deploymentFixture(check,{stale=false,dirty=false,advanced=false,dataOnly=false,timeout=false,confirm=true,healthy=false,tamper=false,oldFingerprint=false,settleChecks=0,coverageDisabled=false,missingSchema=false}={}) {
   const root=await mkdtemp(join(tmpdir(),'platehk-deploy-test-'));
   try {
     const files=[
@@ -238,13 +261,16 @@ async function deploymentFixture(check,{stale=false,dirty=false,advanced=false,d
         if (args[0]==='diff') return stale || (advanced && !dataOnly && args[2]==='b'.repeat(40)) ? 'refresh-worker/src/probe.mjs' : '';
         if (args[0]==='ls-files') return files.join('\n');
       }
+      if (command===process.execPath && args.includes('d1')) {
+        return JSON.stringify([{results:missingSchema?[]:[{name:'0003_receipt_authority.sql'}]}]);
+      }
       if (command===process.execPath && args.includes('--dry-run')) {
         if (tamper) writeFileSync(join(root,'refresh-worker/src/probe.mjs'),'changed during bundling');
       } else if (command===process.execPath) {current=confirm;coverageEnabled=true;if(timeout)throw Error('Cloudflare activation timed out');}
       return '';
     };
     const fetcher=async()=>Response.json({ok:true,service:'platehk-refresh',observer_enabled:true,eauction_enabled:coverageEnabled,dispatch_enabled:false,...(current && ++healthChecks>settleChecks ? {source_revision:revision}:oldFingerprint ? {source_revision:'0'.repeat(64)}:{})});
-    await check({root,files,revision,calls,pauses,options:{root,ensure:true,run,fetcher,pause:async(ms)=>pauses.push(ms)}});
+    await check({root,files,revision,calls,pauses,options:{root,ensure:true,run,fetcher,controlToken:'',pause:async(ms)=>pauses.push(ms)}});
   } finally {await rm(root,{recursive:true,force:true});}
 }
 
@@ -253,6 +279,32 @@ test('stale or dirty observer inputs cannot reach deployment',async()=>{
     await assert.rejects(deployObserver(options),/Stale or modified observer/);
     assert(calls.every(call=>call.command==='git'));
   },condition);
+});
+test('observer upload is held until the receipt schema is ready',async()=>{
+  await deploymentFixture(async({options,calls})=>{
+    await assert.rejects(deployObserver(options),/Receipt schema missing/);
+    assert(!calls.some(call=>call.args.includes('--no-bundle')));
+  },{missingSchema:true});
+});
+test('authenticated receipt schema preflight uses existing workflow access and holds an in-flight legacy lease',async()=>{
+  for (const pending of [null,'legacy-writer']) await deploymentFixture(async({options,calls})=>{
+    const checked=[];
+    const fetcher=async(url,init)=>{
+      if (url.endsWith('/v1/status')) {
+        checked.push([url,init.redirect,init.headers.Authorization]);
+        return Response.json({receipt_epoch:0,receipt_slot:null,receipt_suspended:0,pending_id:pending});
+      }
+      return options.fetcher(url,init);
+    };
+    const release=deployObserver({...options,fetcher,controlToken:'fixture'});
+    if (pending) await assert.rejects(release,/legacy lease/);
+    else assert.equal((await release).deployed,true);
+    assert.equal(checked.length,1);
+    assert.equal(checked[0][1],'error');
+    assert.equal(checked[0][2],'Bearer fixture');
+    assert(!calls.some(call=>call.args.includes('d1')));
+    assert.equal(calls.some(call=>call.args.includes('--no-bundle')),!pending);
+  });
 });
 test('a healthy observer fingerprint skips installation and deployment',async()=>{
   await deploymentFixture(async({options,calls,revision})=>{

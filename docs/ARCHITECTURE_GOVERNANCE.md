@@ -795,7 +795,7 @@ receipt retryable while its lease remains valid.
 A local Miniflare replay expired an official lease during the
 `published.json` write. The acknowledgement returned HTTP 409. D1 kept
 run 122 while the R2 receipt exposed run 123 and its new source checksum.
-Observation and status both read that R2 receipt today.
+The legacy observation and status paths both read that mutable receipt.
 
 | Option | Consequence |
 | --- | --- |
@@ -820,15 +820,8 @@ yielded one winner and retained the loser's correction. After a simulated
 lost response to a committed batch, D1 readback identified run 123 and its
 remaining correction, with the previous R2 object still readable.
 
-Choose the published authority and migration before changing the live
-layout. The transition should preserve reads from the last committed
-receipt and keep pending corrections through a failed acknowledgement.
-Acceptance should cover a lease expiring before, during and after the
-receipt write, concurrent acknowledgements, an ambiguous D1 response,
-and rollback after the first commit under the new layout. Rollback needs
-to restore publication visibility and reconcile corrections already
-cleared by the commit. The previous-object readback demonstrates only
-receipt availability.
+D1 now selects the immutable R2 receipt. The implementation and acceptance
+drill are recorded under [Publication receipt rollout decision](#publication-receipt-rollout-decision).
 
 ### Static module dependency checks
 
@@ -1387,7 +1380,7 @@ discovery before packaging and keeps its generated-duplicate check.
 | Featured search seeds | Retain the existing order and URLs. | The prior two-build replay added three cache paths and removed two. Compare both path sets and query coverage before changing the order. |
 | Stored-row keys | Retain legacy full-width I/O behavior. | Establish the supported snapshot window and compare current rows and the historical fixture. |
 | Search coverage and ranking | Preserve complete, local curated and bundled-file modes. | Compare ordered rows, totals and pagination on each supported path, including out-of-cache queries. |
-| D1/R2 receipts | Keep the deployed layout for this release. Prefer immutable R2 receipts with a lease-guarded D1 pointer for a separate migration. | See the rollback and expiry gates below. |
+| D1/R2 receipts | The architecture release retained the legacy layout. The follow-up implements immutable R2 receipts, a D1 pointer and a one-publication rollback window. | See the rollback and expiry gates below. |
 | Browser state | Keep save confirmation as the persistence boundary. A held Web Lock plus immediate navigation can discard an unconfirmed save. | Before offering immediate-navigation durability, test two tabs, navigation or close while blocked, restart, removal ordering and a storage write failure. Confirmed saves must survive reload. |
 | Logs and configuration | Keep the current required-secret names, provider diagnostics and bounded responses. | Exercise configured, missing and timed-out provider cases when changing an adapter. |
 | Test/build enforcement | Keep current discovery and lazy entry points. | Check generated classic scripts and module closure, then load every affected entry point offline. |
@@ -1396,24 +1389,28 @@ discovery before packaging and keeps its generated-duplicate check.
 
 ### Publication receipt rollout decision
 
-The current candidate reproduced the visibility split in a disposable
-two-store fixture when an ordinary lease expired between writes. D1 retained
-run 122 while the mutable R2 receipt showed 123. Production D1 and R2 both
-reported run 46089994983 before this release, with zero pending corrections
-and no active lease. This snapshot cannot exclude a later race.
+A guarded D1 batch activates a SHA-256-addressed R2 object and releases the
+lease. SQLite checks expiry inside the transaction. Failed staging and failed
+D1 commits preserve the active receipt and its correction queue. Readers use
+one pointer snapshot and verify the immutable bytes. A lost response is
+resolved by the probe ID, run ID and digest of the exact acknowledgement.
 
-In the proposed layout a repeated stage returned the same immutable key.
-Expiry before D1 commit preserved the previous receipt and both corrections.
-Competing writers produced one winner. Following a lost success response,
-readback identified the committed pointer and remaining correction. A local
-first-commit rollback checked the expected pointer and idle lease, restored
-the previous pointer and the exact cleared correction, retained the other
-correction, and made a repeated rollback a no-op.
+D1 retains two receipt generations. The previous generation journals the
+exact pending rows before publication. Each later observation updates both
+queues against their own source baselines. Per-URL timestamps reject late
+observations. Rollback selects the previous queue and receipt in one guarded
+update. An idle lease and the expected epoch and both digests are required.
+The legacy pending table follows the selected queue inside the transaction.
 
-The rehearsal used synthetic journals. A live migration needs durable capture
-of the exact cleared correction rows in the same D1 transaction, protection
-for newer observations during restoration, compatibility with the legacy
-reader during rollback, and a deployment/reversion drill. Keep the old layout
-until those gates and owner approval are satisfied. If D1 and R2 diverge
-during release verification, hold acknowledgement retries and reconcile the
-specific run and outstanding corrections before proceeding.
+A disposable workerd rehearsal used the 746-source receipt from run
+46156070468. Publication cleared three fixture corrections. Before rollback,
+one source changed again, one reverted, and one had no further observation.
+Rollback restored the original run and retained the new hash and untouched
+correction, with the reverted source clear. The operator command then handed
+the same receipt and queue back to the legacy reader. The prior release
+was started on that isolated storage and successfully acknowledged its next
+publication with both pending corrections intact. Separate fault cases
+cover expiry around staging, competing writers, a lost commit response,
+missing receipt bytes, stale rollback commands and an oversized receipt.
+
+The operator procedure and production gate are in [UPDATE.md](../UPDATE.md#receipt-authority-cutover-and-rollback).
