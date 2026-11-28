@@ -1,4 +1,4 @@
-import { CHILD_DATASETS, issueLookupKey, validIssueId } from "../../assets/auction-datasets.mjs";
+import { CHILD_DATASETS, canonicalIssue, issueLookupKey, validIssueId } from "../../assets/auction-datasets.mjs";
 import { readIndexCandidates, readLocalIndexPage, scanIndexPage } from "./auction-index.mjs";
 import { collectSearchMatches, plateNormForRow, sortSearchMatches } from "./auction-search.mjs";
 import {
@@ -120,6 +120,9 @@ function publicIssueMetadata(dataset, issue, auctionMeta) {
       : String(issue.year_range),
     is_lny: issue.is_lny != null ? Boolean(issue.is_lny) : Boolean(auctionMeta?.is_lny),
     pdf_url: issue.pdf_url || auctionMeta?.pdf_url || null,
+    ...((issue.archived_pdf_url || auctionMeta?.archived_pdf_url)
+      ? { archived_pdf_url: issue.archived_pdf_url || auctionMeta.archived_pdf_url }
+      : {}),
     total_sale_proceeds_hkd: issue.total_sale_proceeds_hkd == null
       ? (auctionMeta?.total_sale_proceeds_hkd == null ? null : Number(auctionMeta.total_sale_proceeds_hkd))
       : Number(issue.total_sale_proceeds_hkd),
@@ -283,7 +286,7 @@ export async function handleIssue(request, env) {
   if (!validDataset(dataset, true)) return badRequest("invalid dataset");
   if (!validIssueId(dataset, issueId)) return badRequest("invalid auction_date");
   enforcePublicReadRateLimit(request, `issue:${dataset}`, 240, 3200);
-  const payload = await loadStaticIssuePayload(env, request, dataset, issueId);
+  const payload = await loadStaticIssuePayload(env, request, ...canonicalIssue(dataset, issueId));
   if (!payload) return notFound("issue not found");
   return jsonResponse(payload);
 }
@@ -368,9 +371,10 @@ export async function handleSearch(request, env) {
     if (!payload) throw new ApiError("search_index_unavailable", 503);
     return jsonResponse(await addDetailPaths({ ...payload, filters }, request, env));
   }
-  const payload = dataset === "all"
-    ? await searchStaticAll(env, request, query, issue, sort, mode, page, pageSize)
-    : await searchStaticDataset(env, request, dataset, query, issue, sort, mode, page, pageSize);
+  const [issueDataset, issueId] = canonicalIssue(dataset, issue);
+  const payload = issueDataset === "all"
+    ? await searchStaticAll(env, request, query, issueId, sort, mode, page, pageSize)
+    : await searchStaticDataset(env, request, issueDataset, query, issueId, sort, mode, page, pageSize);
   return jsonResponse(await addDetailPaths(payload, request, env));
 }
 

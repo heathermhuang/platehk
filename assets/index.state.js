@@ -51,8 +51,7 @@ window.createPlateIndexStateFlow = function createPlateIndexStateFlow({
   function parseInitialState() {
     const params = new URLSearchParams(location.search);
     const lang = params.get("lang");
-    const dataset = params.get("d") || "all";
-    const issue = params.get("issue") || "";
+    const [dataset, issue] = window.PlateAuctionDatasets.canonicalIssue(params.get("d") || "all", params.get("issue") || "");
     const q = normalizePlate(params.get("q") || "");
     const sort = params.get("sort");
     return {

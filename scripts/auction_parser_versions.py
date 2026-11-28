@@ -12,6 +12,7 @@ _PARSER_FILES = {
         "scripts/build_tvrm_dataset.py",
         "scripts/parse_tvrm_pdfs.py",
         "scripts/eauction_pdf.py",
+        "scripts/trusted_sources.py",
         "scripts/tvrm_eauction_pdf.py",
         "scripts/tvrm_pdf_content.py",
         "scripts/tvrm_source_inventory.py",

@@ -14,6 +14,12 @@
     return key && date ? [key, date].join(AUCTION_KEY_SEPARATOR) : "";
   }
 
+  function canonicalIssue(dataset, id) {
+    if (dataset === "tvrm_physical" && id === "2026-01-08") return ["tvrm_eauction", id];
+    if (dataset === "all" && id === "tvrm_physical::2026-01-08") return [dataset, "tvrm_eauction::2026-01-08"];
+    return [dataset, id];
+  }
+
   function issueLookupKey(dataset, item) {
     if (!item || typeof item !== "object") return "";
     if (dataset === "all") {
@@ -34,5 +40,5 @@
     const parts = key.split(AUCTION_KEY_SEPARATOR);
     return parts.length === 2 && CHILD_DATASETS.includes(parts[0]) && ISSUE_DATE.test(parts[1]);
   }
-  window.PlateAuctionDatasets = Object.freeze({CHILD_DATASETS, DATASET_KEYS, composeAuctionKey, issueLookupKey, issueShardPath, validIssueId});
+  window.PlateAuctionDatasets = Object.freeze({CHILD_DATASETS, DATASET_KEYS, composeAuctionKey, canonicalIssue, issueLookupKey, issueShardPath, validIssueId});
 })();

@@ -5,7 +5,7 @@ from datetime import date
 from pathlib import Path
 
 from eauction_pdf import read_eauction_pdf_text
-from trusted_sources import eauction_pdf_url
+from trusted_sources import JANUARY_HANDOUT_DATE, JANUARY_HANDOUT_URL, eauction_pdf_url
 from tvrm_pdf_content import (
     extract_eauction_range_label,
     extract_total_sale_proceeds,
@@ -42,7 +42,12 @@ def parse_eauction_document(
 ) -> dict:
     if text is None:
         text = read_eauction_pdf_text(pdf_path)
-    date_label = extract_eauction_range_label(text) or fallback_label
+    header_label = extract_eauction_range_label(text)
+    if source_url == JANUARY_HANDOUT_URL:
+        if _range_start(header_label) != JANUARY_HANDOUT_DATE:
+            raise ValueError("SOURCE_PARSE_UNVERIFIED: archived January handout date differs from its verified header")
+        source_date = JANUARY_HANDOUT_DATE
+    date_label = header_label or fallback_label
     rows = [
         {"auction_date": source_date, **row, "pdf_url": source_url, "page": None}
         for row in parse_eauction_text_rows(text, include_unsold=True)
@@ -56,7 +61,7 @@ def parse_eauction_document(
                 pdf_url=published_pdf_url,
                 source_url=source_url,
                 source_format="pdf",
-                source_type="eauction_platform",
+                source_type="td_handout" if source_url == JANUARY_HANDOUT_URL else "eauction_platform",
             )
 
     auction_date = source_date

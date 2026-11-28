@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 import hashlib
 import os
-from trusted_sources import read_source, eauction_reference
+from trusted_sources import JANUARY_HANDOUT_DATE, JANUARY_HANDOUT_URL, read_source, eauction_reference
 import json
 import re
 import subprocess
@@ -96,6 +96,8 @@ def request_head_ok(url: str) -> bool:
 
 
 def extract_date_from_href(href: str) -> Optional[str]:
+    if href == JANUARY_HANDOUT_URL:
+        return JANUARY_HANDOUT_DATE
     reference=eauction_reference(href)
     if reference: return reference["date"]
     m = FILENAME_DATE_RE.search(href)

@@ -153,6 +153,22 @@
 | Offline issue search adapter | The static issue and search branches share the same dataset-bound loader inside the browser fallback. | The first identity migration left the search branch on the old argument order. The regression fixture now exercises an exact query scoped to one of two same-day datasets. |
 | Site and release syntax checks | The fast release and full site checks share Python and shell source discovery. The full check also discovers JavaScript sources in the browser, workers, scripts and WhatsApp service. | The former fast release packaged a checkout with an invalid newly added Python script. The shared check rejects it before packaging. Fixtures also cover new shell and browser files. The full check discovered 60 Python, 14 shell and 83 JavaScript sources. |
 
+## Release qualification, November 28, 2026
+
+The starting main was `0b265a2`. The architecture RC reproduces the tree of
+`c717238` in one reviewable commit. A fresh publish from main contained
+4,242 assets. The architecture stage contained 4,262. It removed the unused
+search worker and added 21 assets. Of 862 changed files, 802 were featured
+pages and 20 were auction archive pages. All 28 baseline API cases kept their
+HTTP status. The comparison response added its cohort revision. A scoped
+search changed its internal asset reads while preserving its response.
+
+The January stage preserves 218,432 aggregate rows and 781 issues. All 220
+plate, amount and outcome tuples agree with the previous workbook shard.
+Eight January static paths (source files and API copies, old and canonical)
+resolve to four byte-identical pairs. The three corrected physical summaries
+for August 22, September 5 and September 12 each report 220 rows.
+
 ## Verification checkpoints
 
 - After waiting for shortlist persistence at the public UI, all 14 selected
@@ -1280,15 +1296,22 @@ Its filename uses 2025. The document header explicitly gives 8–12 January
 match the workbook rows exactly. The PDF reconciles to HK$1,550,000 with
 215 sales and five special-fee allocations. [Transport Department result handout](https://www.td.gov.hk/filemanager/tc/content_4804/E-Auction%20Result%20Handout%208-12%20January%202025.Chin.pdf)
 
-Rollout requires a decision about the two existing public issue URLs
-`/api/v1/tvrm_physical/issues/2026-01-08.json` and
-`/api/v1/all/issues/tvrm_physical--2026-01-08.json`. Establish whether they
-need compatibility redirects before publishing the online issue key.
-Bind the cached document to its official URL and validate its in-document date
-in both builders. Verify all 220 records and outcomes, the new source link and
-the approved behavior of both old routes. The same replay added four
-distinct historical physical keys on four Lunar New Year dates. Those keys
-are outside the January reclassification.
+The original TD URL returned HTTP 404 on November 28, 2026. Both source
+inventories bind it to the retained handout. Both parsers check the header and
+proceeds and preserve the fee markers. Rows expose the original publication
+in `source_url` and the retained PDF in `pdf_url`. Issue summaries also
+expose the archive as `archived_pdf_url`.
+
+The static API and downloadable release promise JSON files. A server redirect
+cannot resolve a file opened from an extracted release. The two former physical
+paths therefore contain byte-identical JSON aliases of the canonical E-Auction
+child and aggregate shards. Only canonical issues enter manifests, indexes and
+totals. Dynamic issue and scoped search requests accept either key and return
+the canonical identity. Homepage bookmarks normalize both old keys. The dated
+offline snapshot keeps its original date and 1,000-row sample per dataset.
+Its January manifest moves with the round and the E-Auction preset uses the
+existing amount/date/mark order. The unrelated historical Lunar New Year keys remain
+outside this correction.
 
 ### TVRM source inventories
 
@@ -1338,17 +1361,41 @@ discovery before packaging and keeps its generated-duplicate check.
 
 ## Improvement queue
 
-| Priority | Surface | Evidence and next acceptance check |
+| Queue item | Disposition for this release | Acceptance for a later change |
 | --- | --- | --- |
-| Decision required | January 2026 E-Auction classification | All 220 plate and amount pairs match the official online handout. Set the compatibility policy for both existing physical issue URLs before moving the published issue. See [January 2026 recovery classification](#january-2026-recovery-classification). |
-| Decision required | Historical physical table-only imports | The text fallback supplies 115 archived files. No checked-in file obtains rows from the table-only fallback, but the fixture exercises a supported layout and partial-read behavior. Establish the historical import support window or verify replacement coverage before retiring the fallback. |
-| Medium | Release staging and check entry points | The output sequence, result export schema and catalog projection now have shared owners. The staged compact search index has its own writer and shared reader contract. The browser cache fingerprint now uses public files and service-worker policy. Review remaining source and release identity boundaries when their consumers change. Asset copies preserve the previous file until a replacement is complete. |
-| Decision required | Featured seeds for search caches | Search builders read the earlier featured manifest, while the featured build reads overlap evidence from the search-index step. A two-build replay with the real corpus added three public cache assets and removed two. Establish the static path retention and local search coverage contract before reordering the steps. |
-| Decision required | Historical stored-row key | Search and comparison keys matched all 218,432 current aggregate rows. A compatibility fixture with full-width I/O produces distinct historical lookup and comparison keys. Establish the legacy snapshot support window before aligning behavior for those records. |
-| Decision required | Search coverage and fallback ranking | Complete search, the curated local fallback and the file snapshot have different coverage or ordering. Establish how to expose each mode's limits before changing public ranking or result totals outside the bundled file. |
-| Decision required | Refresh publication authority across D1 and R2 | The official expiry replay returned 409 with different visible run IDs in D1 and R2. The [receipt authority decision](#published-receipt-authority) records both viable storage models and their acceptance cases. |
-| Medium | UI, state and design | The classic bootstrap encapsulates homepage language and view state. Pagination belongs to the data flow. A separate module owns browser preferences. The data flow owns the event feed and deadline. The issue panel now reads committed result metrics, and its shared proceeds model supplies both views. The row presenter owns table rows and shares plate identity with the poster and market views. Packaged-file posters export PNG and point their QR codes at Plate.hk. Generated HTML, CSS, keyboard use, and offline paths need browser verification. |
-| Medium | Logs and configuration | Worker required secret names and listing scope come from Wrangler. OCR timeout and provider diagnostics have explicit owners. Review equivalent controls when new providers or runtime services are added. |
-| Medium | Test/build enforcement | Site checks discover sources by directory and share fast release checks and Node test discovery. The homepage bootstrap and offline inventory have build-time checks. Review remaining lazy entrypoint declarations as their consumers change. |
-| Decision required | Public legacy fields and static exports | Remove an exported file or historical reader only after establishing the support window and checking external clients and offline downloads. The compact index still publishes 33 prefix shards totaling 6,118,399 bytes. The repository's current Worker chooses char and bigram shards. Verify external use before retiring these public assets. |
-| Decision required | Service, storage and payment migrations | Any changes to Durable Object/D1/R2 or encrypted outbox storage and production payment/consent semantics require an explicit compatibility and rollout decision. Continue local refactors around these boundaries. |
+| January 2026 issue | Publish the retained PDF and static JSON aliases for the old keys. | Verify the old and new child and aggregate paths, 220 marks, fee markers, proceeds and a single canonical manifest entry. |
+| Historical physical imports | Retain both text and table fallbacks. | Replay the 115 text-dependent archives and the supported table-only and partial-read fixtures against any replacement. |
+| Staging and check entry points | Keep generation pinning across build, browser and Wrangler commands. | Compare a fresh public tree and run the pinned Worker after interrupted and overlapping builds. |
+| Featured search seeds | Retain the existing order and URLs. | The prior two-build replay added three cache paths and removed two. Compare both path sets and query coverage before changing the order. |
+| Stored-row keys | Retain legacy full-width I/O behavior. | Establish the supported snapshot window and compare current rows and the historical fixture. |
+| Search coverage and ranking | Preserve complete, local curated and bundled-file modes. | Compare ordered rows, totals and pagination on each supported path, including out-of-cache queries. |
+| D1/R2 receipts | Keep the deployed layout for this release. Prefer immutable R2 receipts with a lease-guarded D1 pointer for a separate migration. | See the rollback and expiry gates below. |
+| Browser state | Keep save confirmation as the persistence boundary. A held Web Lock plus immediate navigation can discard an unconfirmed save. | Before offering immediate-navigation durability, test two tabs, navigation or close while blocked, restart, removal ordering and a storage write failure. Confirmed saves must survive reload. |
+| Logs and configuration | Keep the current required-secret names, provider diagnostics and bounded responses. | Exercise configured, missing and timed-out provider cases when changing an adapter. |
+| Test/build enforcement | Keep current discovery and lazy entry points. | Check generated classic scripts and module closure, then load every affected entry point offline. |
+| Public exports | Retain flat and chunked export contracts and all 33 published prefix shards (6,118,399 bytes). | Establish external and offline reader coverage and a retention window before removing a path. |
+| Service, storage and payment | Keep existing bindings, outbox, checkout, price and consent contracts. | Rehearse reader compatibility, replay, restoration and explicit owner approval for a migration. |
+
+### Publication receipt rollout decision
+
+The current candidate reproduced the visibility split in a disposable
+two-store fixture when an ordinary lease expired between writes. D1 retained
+run 122 while the mutable R2 receipt showed 123. Production D1 and R2 both
+reported run 46089994983 before this release, with zero pending corrections
+and no active lease. This snapshot cannot exclude a later race.
+
+In the proposed layout a repeated stage returned the same immutable key.
+Expiry before D1 commit preserved the previous receipt and both corrections.
+Competing writers produced one winner. Following a lost success response,
+readback identified the committed pointer and remaining correction. A local
+first-commit rollback checked the expected pointer and idle lease, restored
+the previous pointer and the exact cleared correction, retained the other
+correction, and made a repeated rollback a no-op.
+
+The rehearsal used synthetic journals. A live migration needs durable capture
+of the exact cleared correction rows in the same D1 transaction, protection
+for newer observations during restoration, compatibility with the legacy
+reader during rollback, and a deployment/reversion drill. Keep the old layout
+until those gates and owner approval are satisfied. If D1 and R2 diverge
+during release verification, hold acknowledgement retries and reconcile the
+specific run and outstanding corrections before proceeding.

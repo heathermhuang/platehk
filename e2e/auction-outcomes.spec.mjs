@@ -72,3 +72,29 @@ test('Chinese labels, coverage scope and narrow-screen records remain readable',
   await expect(page.locator('#outcomeCoverage tbody tr')).toHaveCount(4);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
+
+test('January E-Auction issue and search retain legacy links and the archived handout', async ({request, page}) => {
+  const day = '2026-01-08';
+  const archive = `https://plate.hk/auction-sources/eauction/${day}.pdf`;
+  for (const [dataset, id] of [
+    ['tvrm_physical', day], ['tvrm_eauction', day],
+    ['all', `tvrm_physical::${day}`], ['all', `tvrm_eauction::${day}`],
+  ]) {
+    const issue = await request.get('/api/issue', {params: {dataset, auction_date: id}});
+    expect(issue.ok()).toBe(true);
+    const {rows, issue: metadata} = await issue.json();
+    expect(metadata.archived_pdf_url).toBe(archive);
+    expect(metadata.total_sale_proceeds_hkd).toBe(1550000);
+    expect(rows).toHaveLength(220);
+    expect(new Set(rows.map(row => row.single_line)).size).toBe(220);
+    expect(rows.filter(row => row.result_status === 'assigned_special_fee')).toHaveLength(5);
+    expect(rows.filter(row => row.result_status === 'sold')).toHaveLength(215);
+    expect(rows.every(row => row.dataset_key === 'tvrm_eauction' && row.pdf_url === archive)).toBe(true);
+    const search = await request.get('/api/search', {params: {dataset, issue: id, q: 'MY5399', mode: 'exact'}});
+    expect((await search.json()).rows).toMatchObject([{dataset_key:'tvrm_eauction', result_status:'assigned_special_fee'}]);
+  }
+  const pdf = await request.get(new URL(archive).pathname);
+  expect((await pdf.body()).subarray(0, 5).toString()).toBe('%PDF-');
+  await page.goto('/?q=MY5399&mode=exact&lang=zh');
+  await expect(page.locator(`#rows a[href="${archive}"]`).first()).toBeVisible();
+});

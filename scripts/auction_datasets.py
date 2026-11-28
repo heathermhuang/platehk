@@ -64,6 +64,12 @@ export function composeAuctionKey(dataset, auctionDate) {
   return key && date ? [key, date].join(AUCTION_KEY_SEPARATOR) : "";
 }
 
+export function canonicalIssue(dataset, id) {
+  if (dataset === "tvrm_physical" && id === "2026-01-08") return ["tvrm_eauction", id];
+  if (dataset === "all" && id === "tvrm_physical::2026-01-08") return [dataset, "tvrm_eauction::2026-01-08"];
+  return [dataset, id];
+}
+
 export function issueLookupKey(dataset, item) {
   if (!item || typeof item !== "object") return "";
   if (dataset === "all") {
