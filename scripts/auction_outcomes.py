@@ -16,7 +16,7 @@ except ModuleNotFoundError as error:
     from scripts.auction_datasets import CHILD_DATASETS, dataset_directory
 
 
-LNY_HANDOUTS = Path(__file__).resolve().parents[1] / "config" / "lny_auction_handouts.json"
+SALE_HANDOUTS = Path(__file__).resolve().parents[1] / "config" / "verified_sale_handouts.json"
 
 LABELS = {
     "sold": ("拍賣售出", "Auction sale"),
@@ -66,28 +66,39 @@ def write_json(path: Path, value) -> None:
         path.write_text(encoded, encoding="utf-8")
 
 
-def load_lny_handouts(path: Path = LNY_HANDOUTS) -> dict:
-    """Index verified mixed handouts by date and by each known TD URL."""
-    sources = {}
-    for handout in json.loads(path.read_text(encoding="utf-8")):
+def load_verified_sale_handouts(path: Path = SALE_HANDOUTS) -> list[dict]:
+    """Read handouts reconciled to the official sale proceeds."""
+    handouts = json.loads(path.read_text(encoding="utf-8"))
+    dates = set()
+    for handout in handouts:
         day = handout["auction_date"]
         sales = handout["sales_hkd"]
-        if (date.fromisoformat(day).isoformat() != day
+        if (day in dates or date.fromisoformat(day).isoformat() != day
                 or not re.fullmatch(r"[a-f0-9]{64}", handout["source_sha256"])
                 or not sales
                 or any(not re.fullmatch(r"[A-Z0-9]{1,8}", mark)
                        or type(amount) is not int or amount <= 0 for mark, amount in sales.items())
                 or sum(sales.values()) != handout["official_proceeds_hkd"]):
-            raise ValueError(f"Invalid verified Lunar New Year handout: {day}")
-        for url in [handout["source_url"], *handout["previous_urls"]]:
+            raise ValueError(f"Invalid verified sale handout: {day}")
+        dates.add(day)
+        urls = [handout["source_url"], *handout["previous_urls"]]
+        if len(urls) != len(set(urls)):
+            raise ValueError(f"Duplicate verified sale handout URL: {day}")
+        for url in urls:
             parts = urlsplit(url)
-            key = day, url
-            if (key in sources or parts.scheme != "https" or parts.netloc != "www.td.gov.hk"
+            if (parts.scheme != "https" or parts.netloc != "www.td.gov.hk"
                     or parts.query or parts.fragment or not parts.path.startswith("/filemanager/")
                     or not parts.path.lower().endswith(".pdf")):
-                raise ValueError(f"Invalid or duplicate Lunar New Year handout URL: {day}")
-            sources[key] = handout
-    return sources
+                raise ValueError(f"Invalid verified sale handout URL: {day}")
+        filename = handout.get("archive_filename")
+        if filename:
+            if not re.fullmatch(rf"{day}_[a-f0-9]{{10}}\.pdf", filename):
+                raise ValueError(f"Invalid archived handout filename: {day}")
+            handout["archive_path"] = f"auction-sources/tvrm-physical/{day}.pdf"
+        handout["published_url"] = (
+            f"https://plate.hk/{handout['archive_path']}" if filename else handout["source_url"]
+        )
+    return handouts
 
 
 def enrich_sources(data: Path, rounds: list[dict]) -> dict:
@@ -96,10 +107,15 @@ def enrich_sources(data: Path, rounds: list[dict]) -> dict:
     Re-running is idempotent. Unreviewed records remain explicit unknowns. Only
     already-indexed rounds can gain omitted unsold rows from a verified handout.
     """
-    lny_handouts = load_lny_handouts()
+    sale_handouts = load_verified_sale_handouts()
     counts = {}
     for dataset in CHILD_DATASETS:
-        mixed_handouts = lny_handouts if dataset in ("pvrm", "tvrm_physical") else {}
+        handouts_by_source = {
+            (handout["auction_date"], url): handout
+            for handout in sale_handouts
+            if dataset == "tvrm_physical" or (dataset == "pvrm" and not handout.get("archive_path"))
+            for url in (handout["source_url"], handout["published_url"], *handout["previous_urls"])
+        }
         base = dataset_directory(data, dataset)
         source = base / "results.slim.json"
         if not source.exists():
@@ -129,9 +145,11 @@ def enrich_sources(data: Path, rounds: list[dict]) -> dict:
                                  "page": record["page"]})
         for row in rows:
             key = identity(row)
-            handout = mixed_handouts.get((key[0], row.get("pdf_url")))
+            handout = handouts_by_source.get((key[0], row.get("pdf_url")))
             if handout:
-                row["pdf_url"] = handout["source_url"]
+                row["pdf_url"] = handout["published_url"]
+                if handout.get("archive_path"):
+                    row.update(source_url=handout["source_url"], source_format="pdf", source_type="td_handout")
             record = verified.get(key[:2])
             if record:
                 if row.get("amount_hkd") != record["amount_hkd"]:
@@ -188,8 +206,8 @@ def enrich_sources(data: Path, rounds: list[dict]) -> dict:
                 )
             day = auction.get("auction_date")
             previous_url = auction.get("pdf_url")
-            handout = mixed_handouts.get((day, previous_url))
-            if dataset == "tvrm_physical" and handout and previous_url != handout["source_url"]:
+            handout = handouts_by_source.get((day, previous_url))
+            if dataset == "tvrm_physical" and handout and previous_url in handout["previous_urls"]:
                 auction.setdefault("lny_pdf_urls", [previous_url])
                 auction["pdf_url"] = handout["source_url"]
             # Several summaries can describe separate source documents on a date.

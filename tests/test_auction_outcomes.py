@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -99,6 +100,47 @@ class AuctionOutcomeTests(unittest.TestCase):
             self.assertEqual(json.loads((base / "issues" / f"{day}.json").read_bytes()), actual[:3])
             enrich_sources(data, [])
             self.assertEqual(results.read_bytes(), first)
+
+    def test_retired_physical_handout_gets_a_verified_public_archive(self):
+        import build_cloudflare_public as publish
+        from build_popular_plate_pages import source_link_html
+
+        day = "2026-06-27"
+        published = f"https://plate.hk/auction-sources/tvrm-physical/{day}.pdf"
+        original = ("https://www.td.gov.hk/filemanager/sc/content_4804/"
+                    "TVRMs%20Auction%20Result%20Handout%2027%20June%202026_Ch.pdf")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            data = root / "data"
+            base = data / "tvrm_physical"
+            (base / "issues").mkdir(parents=True)
+            row = {"auction_date": day, "single_line": "HK 866", "amount_hkd": 200000,
+                   "pdf_url": original, "page": 1}
+            (base / "results.slim.json").write_text(json.dumps([row]))
+            (base / "issues.manifest.json").write_text(json.dumps({"issues": [{"auction_date": day}]}))
+            auctions = base / "auctions.json"
+            auctions.write_text(json.dumps([{"auction_date": day, "pdf_url": original}]))
+            enrich_sources(data, [])
+            output = json.loads((base / "issues" / f"{day}.json").read_text())[0]
+            self.assertEqual((output["source_url"], output["pdf_url"], output["result_status"]),
+                             (original, published, "sold"))
+            self.assertIn(f'href="{published}"', source_link_html(output))
+            summary = json.loads(auctions.read_text())[0]
+            self.assertEqual((summary["pdf_url"], summary["archived_pdf_url"]), (original, published))
+            enrich_sources(data, [])
+            self.assertEqual(json.loads((base / "issues" / f"{day}.json").read_text())[0], output)
+
+            path = Path("data/tvrm_physical/pdfs/2026-06-27_78ef571b84.pdf")
+            (root / path).parent.mkdir()
+            raw = (ROOT / path).read_bytes()
+            (root / path).write_bytes(raw)
+            with patch.object(publish, "ROOT", root):
+                publish.copy_verified_sale_pdfs(root / "public")
+                archived = root / "public" / f"auction-sources/tvrm-physical/{day}.pdf"
+                self.assertEqual(archived.read_bytes(), raw)
+                (root / path).write_bytes(raw + b"corrupt")
+                with self.assertRaisesRegex(ValueError, "handout bytes changed"):
+                    publish.copy_verified_sale_pdfs(root / "public")
 
     def test_all_verified_handout_rows_survive_in_each_public_dataset(self):
         for auction in load_verified_rounds():
