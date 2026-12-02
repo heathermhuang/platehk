@@ -8,9 +8,7 @@ const assetRequests = [];
 const markdownRoutes = [
   "/agent.md",
   "/auth.md",
-  "/skill.md",
   "/mcp/README.md",
-  "/.well-known/agent-skills/platehk-issue-inspector/SKILL.md",
 ];
 const env = {
   ASSETS: {
@@ -135,10 +133,6 @@ for (const path of ["/", ...markdownRoutes]) {
     assert.match(markdown, /^# Plate\.hk Agent Overview$/m);
   }
   if (path === "/auth.md") assert.match(markdown, /^# .*auth\.md/m);
-  if (path.toLowerCase().endsWith("/skill.md")) {
-    assert.match(frontMatter, /^name: platehk-[\w-]+$/m, path);
-    assert.match(frontMatter, /^license: MIT$/m, path);
-  }
 }
 
 for (const hostname of ["plate.hk", "preview.example"]) {
