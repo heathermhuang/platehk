@@ -60,6 +60,46 @@ class AuctionOutcomeTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "conflicts"):
                 enrich_sources(base, rounds)
 
+    def test_lny_outcomes_use_the_dated_source_and_exact_price(self):
+        old = "https://www.td.gov.hk/filemanager/tc/content_4806/lny_auction_result_20260301_CHI.pdf"
+        current = "https://www.td.gov.hk/filemanager/tc/content_5420/lny_auction_result_20260301_CHI.pdf"
+        other = "https://www.td.gov.hk/filemanager/tc/another.pdf"
+        day, other_day = "2026-03-01", "2026-03-02"
+        sale = {"auction_date": day, "single_line": "30", "amount_hkd": 4550000, "pdf_url": old}
+        rows = [
+            sale,
+            {**sale, "amount_hkd": 4500000},
+            {**sale, "pdf_url": other},
+            {**sale, "auction_date": other_day},
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            data = Path(directory)
+            base = data / "tvrm_physical"
+            (base / "issues").mkdir(parents=True)
+            auctions_path = base / "auctions.json"
+            auctions_path.write_text(json.dumps([
+                {"auction_date": day, "pdf_url": old, "is_lny": True},
+                {"auction_date": other_day, "pdf_url": old},
+            ]))
+            manifest = [{"auction_date": d} for d in (day, other_day)]
+            (base / "issues.manifest.json").write_text(json.dumps({"issues": manifest}))
+            results = base / "results.slim.json"
+            results.write_text(json.dumps(rows))
+
+            enrich_sources(data, [])
+            first = results.read_bytes()
+            actual = json.loads(first)
+            self.assertEqual([r["pdf_url"] for r in actual], [current, current, other, old])
+            self.assertEqual([r["amount_hkd"] for r in actual], [r["amount_hkd"] for r in rows])
+            self.assertEqual([r["result_status"] for r in actual], ["sold", "unknown", "unknown", "unknown"])
+            summaries = json.loads(auctions_path.read_bytes())
+            self.assertEqual(summaries[0]["pdf_url"], current)
+            self.assertEqual(summaries[0]["lny_pdf_urls"], [old])
+            self.assertEqual(summaries[1]["pdf_url"], old)
+            self.assertEqual(json.loads((base / "issues" / f"{day}.json").read_bytes()), actual[:3])
+            enrich_sources(data, [])
+            self.assertEqual(results.read_bytes(), first)
+
     def test_all_verified_handout_rows_survive_in_each_public_dataset(self):
         for auction in load_verified_rounds():
             dataset = auction["dataset"]

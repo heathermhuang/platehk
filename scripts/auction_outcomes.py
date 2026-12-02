@@ -4,15 +4,21 @@ from __future__ import annotations
 import json
 import re
 from collections import Counter, defaultdict
+from datetime import date
 from pathlib import Path
+from urllib.parse import urlsplit
 
 try:
     from auction_datasets import CHILD_DATASETS, dataset_directory
+    from trusted_sources import trusted_url
 except ModuleNotFoundError as error:
-    if error.name != "auction_datasets":
+    if error.name not in {"auction_datasets", "trusted_sources"}:
         raise
     from scripts.auction_datasets import CHILD_DATASETS, dataset_directory
+    from scripts.trusted_sources import trusted_url
 
+
+LNY_HANDOUTS = Path(__file__).resolve().parents[1] / "config" / "lny_auction_handouts.json"
 
 LABELS = {
     "sold": ("拍賣售出", "Auction sale"),
@@ -62,14 +68,39 @@ def write_json(path: Path, value) -> None:
         path.write_text(encoded, encoding="utf-8")
 
 
+def load_lny_handouts(path: Path = LNY_HANDOUTS) -> dict:
+    """Index verified mixed handouts by date and by each known TD URL."""
+    sources = {}
+    for handout in json.loads(path.read_text(encoding="utf-8")):
+        day = handout["auction_date"]
+        sales = handout["sales_hkd"]
+        if (date.fromisoformat(day).isoformat() != day
+                or not re.fullmatch(r"[a-f0-9]{64}", handout["source_sha256"])
+                or not sales
+                or any(not re.fullmatch(r"[A-Z0-9]{1,8}", mark)
+                       or type(amount) is not int or amount <= 0 for mark, amount in sales.items())
+                or sum(sales.values()) != handout["official_proceeds_hkd"]):
+            raise ValueError(f"Invalid verified Lunar New Year handout: {day}")
+        for url in [handout["source_url"], *handout["previous_urls"]]:
+            parts = urlsplit(trusted_url(url))
+            key = day, url
+            if (key in sources or parts.query or not parts.path.startswith("/filemanager/")
+                    or not parts.path.lower().endswith(".pdf")):
+                raise ValueError(f"Invalid or duplicate Lunar New Year handout URL: {day}")
+            sources[key] = handout
+    return sources
+
+
 def enrich_sources(data: Path, rounds: list[dict]) -> dict:
     """Backfill retained evidence and verified handouts before deriving any view.
 
     Re-running is idempotent. Unreviewed records remain explicit unknowns. Only
     already-indexed rounds can gain omitted unsold rows from a verified handout.
     """
+    lny_handouts = load_lny_handouts()
     counts = {}
     for dataset in CHILD_DATASETS:
+        mixed_handouts = lny_handouts if dataset in ("pvrm", "tvrm_physical") else {}
         base = dataset_directory(data, dataset)
         source = base / "results.slim.json"
         if not source.exists():
@@ -99,11 +130,16 @@ def enrich_sources(data: Path, rounds: list[dict]) -> dict:
                                  "page": record["page"]})
         for row in rows:
             key = identity(row)
+            handout = mixed_handouts.get((key[0], row.get("pdf_url")))
+            if handout:
+                row["pdf_url"] = handout["source_url"]
             record = verified.get(key[:2])
             if record:
                 if row.get("amount_hkd") != record["amount_hkd"]:
                     raise ValueError(f"Verified amount conflicts with index: {dataset} {key[:2]}")
                 value = status({"result_status": record["status"]})
+            elif handout and key[2] is not None and handout["sales_hkd"].get(key[1]) == key[2]:
+                value = "sold"
             else:
                 candidates = evidence.get(key, set())
                 if len(candidates) > 1:
@@ -152,6 +188,11 @@ def enrich_sources(data: Path, rounds: list[dict]) -> dict:
                     source_format=archive["source_format"],
                 )
             day = auction.get("auction_date")
+            previous_url = auction.get("pdf_url")
+            handout = mixed_handouts.get((day, previous_url))
+            if dataset == "tvrm_physical" and handout and previous_url != handout["source_url"]:
+                auction.setdefault("lny_pdf_urls", [previous_url])
+                auction["pdf_url"] = handout["source_url"]
             # Several summaries can describe separate source documents on a date.
             if summaries_per_date[day] == 1 and day in issue_counts:
                 auction["entry_count"] = issue_counts[day]
