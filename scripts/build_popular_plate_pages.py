@@ -104,6 +104,8 @@ def source_url(row: dict) -> str:
     parsed = urlparse(raw)
     if parsed.scheme in {"http", "https"} and parsed.hostname in {"td.gov.hk", "www.td.gov.hk"}:
         return raw
+    if parsed.scheme == "https" and parsed.netloc == "plate.hk" and parsed.path.startswith("/auction-sources/"):
+        return raw
     return ""
 
 
@@ -114,6 +116,9 @@ def source_link_html(row: dict) -> str:
     is_workbook = urlparse(url).path.lower().endswith((".xls", ".xlsx"))
     label_zh = "來源檔案" if is_workbook else "官方 PDF"
     label_en = "Source file" if is_workbook else "Official source"
+    if url.startswith(f"{SITE_URL}/auction-sources/"):
+        label_zh = "官方 PDF 存檔"
+        label_en = "Archived official PDF"
     page = row.get("page")
     if page not in (None, ""):
         label_zh += f"（第 {html.escape(str(page))} 頁）"
