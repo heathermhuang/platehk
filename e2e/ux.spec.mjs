@@ -46,7 +46,9 @@ test('round filters retain complete source rows and find sold versus unsold mark
   await page.goto('/auction-results/en/tvrm_physical-2026-09-12.html');
   await expect(page.locator('tbody tr')).toHaveCount(220);
   const roundNav = page.getByRole('navigation', { name: 'Round navigation' });
-  await expect(roundNav.getByRole('link', { name: /Official PDF/ })).toHaveAttribute('href', /^https:\/\/www\.td\.gov\.hk\//);
+  const source = new URL(await roundNav.getByRole('link', { name: /Official PDF/ }).getAttribute('href'), page.url());
+  expect(source.origin).toBe(new URL(page.url()).origin);
+  expect(source.pathname).toMatch(/^\/auction-sources\/td\/[a-f0-9]{64}\.pdf$/);
   await roundNav.getByRole('link', { name: 'Complete results', exact: true }).click();
   await expect(page).toHaveURL(/#complete-results$/);
   await page.getByRole('searchbox',{name:'Find a plate in this round',exact:true}).fill('1314');
