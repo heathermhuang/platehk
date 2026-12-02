@@ -10,12 +10,10 @@ from urllib.parse import urlsplit
 
 try:
     from auction_datasets import CHILD_DATASETS, dataset_directory
-    from trusted_sources import trusted_url
 except ModuleNotFoundError as error:
-    if error.name not in {"auction_datasets", "trusted_sources"}:
+    if error.name != "auction_datasets":
         raise
     from scripts.auction_datasets import CHILD_DATASETS, dataset_directory
-    from scripts.trusted_sources import trusted_url
 
 
 LNY_HANDOUTS = Path(__file__).resolve().parents[1] / "config" / "lny_auction_handouts.json"
@@ -82,9 +80,10 @@ def load_lny_handouts(path: Path = LNY_HANDOUTS) -> dict:
                 or sum(sales.values()) != handout["official_proceeds_hkd"]):
             raise ValueError(f"Invalid verified Lunar New Year handout: {day}")
         for url in [handout["source_url"], *handout["previous_urls"]]:
-            parts = urlsplit(trusted_url(url))
+            parts = urlsplit(url)
             key = day, url
-            if (key in sources or parts.query or not parts.path.startswith("/filemanager/")
+            if (key in sources or parts.scheme != "https" or parts.netloc != "www.td.gov.hk"
+                    or parts.query or parts.fragment or not parts.path.startswith("/filemanager/")
                     or not parts.path.lower().endswith(".pdf")):
                 raise ValueError(f"Invalid or duplicate Lunar New Year handout URL: {day}")
             sources[key] = handout
