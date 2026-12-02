@@ -219,9 +219,8 @@ def enrich_sources(data: Path, rounds: list[dict]) -> dict:
                 if handout.get("archive_path"):
                     row.update(source_url=handout["source_url"], source_format="pdf", source_type="td_handout")
             if archive := archives.get(original_url):
+                # The source inventory and issue summary retain the original URL.
                 row["pdf_url"] = archived_pdf_url(archive)
-                if not row.get("source_url"):
-                    row.update(source_url=original_url, source_format="pdf", source_type="td_handout")
             record = verified.get(key[:2])
             correction = corrections.get(key[:2])
             if correction and original_url == correction["source_url"]:

@@ -190,8 +190,7 @@ class AuctionOutcomeTests(unittest.TestCase):
             (base / "auctions.json").write_text(json.dumps([{"auction_date": day, "pdf_url": original}]))
             enrich_sources(data, [])
             row = json.loads((base / "results.slim.json").read_bytes())[0]
-            self.assertEqual((row["source_url"], row["pdf_url"], row["result_status"]),
-                             (original, archived_pdf_url(archive), "sold"))
+            self.assertEqual(row, {**original_row, "pdf_url": archived_pdf_url(archive), "result_text": "Auction sale"})
             issue = json.loads((base / "auctions.json").read_bytes())[0]
             self.assertEqual(issue["pdf_url"], original)
             prefer_archived_pdf(issue)
