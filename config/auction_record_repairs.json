@@ -1,0 +1,733 @@
+{
+  "archived_pdfs": {
+    "https://www.td.gov.hk/filemanager/en/content_4804/E-Auction%20Result%20Handout%203-7%20September%202026.Eng.pdf": {
+      "file": "data/tvrm_eauction/pdfs/2026-09-03_af836f568e.pdf",
+      "sha256": "2c3c81a3d83309fd19baedf30d77328c9406925161902910d6a5b918aa13a036"
+    },
+    "https://www.td.gov.hk/filemanager/en/content_4804/Online_Auction_Result_NSRM-25-09-02_en.pdf": {
+      "file": "data/tvrm_eauction/pdfs/Online_Auction_Result_NSRM-25-09-02_en.pdf",
+      "sha256": "562388adf23c6fef549e992a2889a65aa24afff68b0b15e7cd29133354f65c78"
+    },
+    "https://www.td.gov.hk/filemanager/en/content_4804/tvrm_auction_result_20220924_en.pdf": {
+      "file": "data/tvrm_physical/pdfs/2022-09-24_23a6c2f1b2.pdf",
+      "sha256": "c2ca5000c5bac449946a1c955ad4a0cee50880307b87e08f03013593e55c420e"
+    },
+    "https://www.td.gov.hk/filemanager/en/content_4804/tvrm_auction_result_20221127_en.pdf": {
+      "file": "data/tvrm_physical/pdfs/2022-11-27_789553ce6e.pdf",
+      "sha256": "bae31cfe6abec31ccc5a2520ff2addff7b7362e5402263c28f304c906e24702b"
+    },
+    "https://www.td.gov.hk/filemanager/en/content_4804/tvrm_auction_result_20230107_en.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-01-07_4de490e475.pdf",
+      "sha256": "a0169b6783061358f551862fc97151a2cc2803dbdf4187590c5c77474c797580"
+    },
+    "https://www.td.gov.hk/filemanager/en/content_4804/tvrm_auction_result_20230128_en.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-01-28_8e7ddf61a0.pdf",
+      "sha256": "6156a545499cd5649d0d8aadad00738e2cb826f2cbbb71e2acce18d54503dfa3"
+    },
+    "https://www.td.gov.hk/filemanager/en/content_4804/tvrm_auction_result_20230226_en.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-02-26_499a54b787.pdf",
+      "sha256": "e832976ae9eb99590cb846cff21733d9ae04385c3a1121e65b1557add73e8c28"
+    },
+    "https://www.td.gov.hk/filemanager/en/content_4804/tvrm_auction_result_20230311_en.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-03-11_3154aac0e4.pdf",
+      "sha256": "27c2589ee2242efb278a3729aba726b0c639cc32e963f86332d471ba354d2289"
+    },
+    "https://www.td.gov.hk/filemanager/en/content_4804/tvrm_auction_result_20230506_en.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-05-06_f11d146fb8.pdf",
+      "sha256": "d5962c4d5b50b762b40f0d58b4bea18f1a055efd1eea39dde38a0319e823874f"
+    },
+    "https://www.td.gov.hk/filemanager/en/content_4804/tvrm_auction_result_20230513_en.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-05-13_524c02b994.pdf",
+      "sha256": "bde9dd51ffb563a43d19c11dab183fd5823310eb1f2a7acee49a7e32b9512d05"
+    },
+    "https://www.td.gov.hk/filemanager/en/content_4804/tvrm_auction_result_20230527_en.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-05-27_41fe408d89.pdf",
+      "sha256": "216e7717d64c943f4965f9454e9b4c84c2c7113596b111e6a88962d25a17ed6b"
+    },
+    "https://www.td.gov.hk/filemanager/en/content_4804/tvrm_auction_result_20230603_en.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-06-03_6606fdbbf4.pdf",
+      "sha256": "b129ffacbb92c89a8a718c49f397bd9079e87c6a49ea8bb25926b441804dfa90"
+    },
+    "https://www.td.gov.hk/filemanager/en/content_4804/tvrm_auction_result_20230604_en.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-06-04_240db4ce22.pdf",
+      "sha256": "d34ea3c9c954aecdb9299a17140330cb5af7ef766d8fbf31b205317285e41aa5"
+    },
+    "https://www.td.gov.hk/filemanager/en/content_4804/tvrm_auction_result_20230610_en.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-06-10_cd6a0d9ac8.pdf",
+      "sha256": "f50e8ea6e7e47e59e2e46fba5b47a6d272a842293f93e37a52260a07f304ff29"
+    },
+    "https://www.td.gov.hk/filemanager/en/content_4804/tvrm_auction_result_20230617_en.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-06-17_65073a1758.pdf",
+      "sha256": "03e840be986cf3496dd282023a6e89f25ed6f40c48bc9b5010e891029ed7708f"
+    },
+    "https://www.td.gov.hk/filemanager/en/content_4804/tvrm_auction_result_20230708_en.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-07-08_973280fd32.pdf",
+      "sha256": "3b1b9394990d8394acc0afa0d38a52c9238e2339af97f3b6b672960439118134"
+    },
+    "https://www.td.gov.hk/filemanager/en/content_4804/tvrm_auction_result_20230709_en.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-07-09_97cf10ac21.pdf",
+      "sha256": "73f5171d04bfd2d45db77777e8d11ed5fb460f87f89140cd426e482bf8698977"
+    },
+    "https://www.td.gov.hk/filemanager/en/content_4804/tvrm_auction_result_20230715_en.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-07-15_6b34c32c7d.pdf",
+      "sha256": "aa4b2fe57e928f223a76d09a0ed394523340eb9b956eb3d6913963f6ab039199"
+    },
+    "https://www.td.gov.hk/filemanager/en/content_4804/tvrm_auction_result_20230805_en.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-08-05_36790c4dc9.pdf",
+      "sha256": "9ff80824ce95992879d01774b0fe2a7d8f54dc036c4fee282ebf83133270c3a2"
+    },
+    "https://www.td.gov.hk/filemanager/en/content_4804/tvrm_auction_result_20230806_en.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-08-06_368e60e08e.pdf",
+      "sha256": "96cffe50f823a7aac021ac6e5e1c19f273f96c9b9e2999d7dfbe0bb579bb1610"
+    },
+    "https://www.td.gov.hk/filemanager/en/content_4804/tvrm_auction_result_20230812_en.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-08-12_158f6bc59a.pdf",
+      "sha256": "075584f790329f1248985c6518b61e742d10626c3a54212b282a2edaa50988ae"
+    },
+    "https://www.td.gov.hk/filemanager/en/content_4804/tvrm_auction_result_20231008_en.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-10-08_6529eb7bc2.pdf",
+      "sha256": "c803f1f27892213b7ad5e9d969bf7dab9671576048dd3a6da5935ba0897726d2"
+    },
+    "https://www.td.gov.hk/filemanager/en/content_4804/tvrm_auction_result_20240114_en.pdf": {
+      "file": "data/tvrm_physical/pdfs/2024-01-14_5a864f1187.pdf",
+      "sha256": "69d1577e7b96860f088fb41727ba42bccd55cabba3e7da7e759a5063d059993d"
+    },
+    "https://www.td.gov.hk/filemanager/en/content_4804/tvrm_auction_result_20240127_en.pdf": {
+      "file": "data/tvrm_physical/pdfs/2024-01-27_c0bb5948f0.pdf",
+      "sha256": "01a8969a59be3fe6bc3b1f9ef53cb039f17b4a6d0b6d7338f6b2298b7333799c"
+    },
+    "https://www.td.gov.hk/filemanager/en/content_4804/tvrm_auction_result_20240204_en.pdf": {
+      "file": "data/tvrm_physical/pdfs/2024-02-04_806c2589b4.pdf",
+      "sha256": "aaeb71367b08d488694e369aa85371e29e464022ce96aa113d303b2aa59c81bb"
+    },
+    "https://www.td.gov.hk/filemanager/en/content_4804/tvrm_auction_result_20240218_en.pdf": {
+      "file": "data/tvrm_physical/pdfs/2024-02-18_adf0f5f495.pdf",
+      "sha256": "b96f29d254feed723acd74ed5cd7615c02028f8e7f62a9613c24f581d95423d6"
+    },
+    "https://www.td.gov.hk/filemanager/en/content_4804/tvrm_auction_result_20240224_en.pdf": {
+      "file": "data/tvrm_physical/pdfs/2024-02-24_108578b198.pdf",
+      "sha256": "35496d66f468e57f2761bf325530664f91530fe940550f31ebc3a23560efe22a"
+    },
+    "https://www.td.gov.hk/filemanager/en/content_4804/tvrm_auction_result_20240310_en.pdf": {
+      "file": "data/tvrm_physical/pdfs/2024-03-10_818e2ed385.pdf",
+      "sha256": "02f4f0fa6e22e7dc3d3d0ff72eb14f1f51aeb497ce447ff670efc54374bd2a5d"
+    },
+    "https://www.td.gov.hk/filemanager/en/content_4804/tvrm_auction_result_20240505_en.pdf": {
+      "file": "data/tvrm_physical/pdfs/2024-05-05_64b0fb393f.pdf",
+      "sha256": "ff5e27b88b869ca6d9a375f61ca723ad9411592596a7908aed86fc392da225c3"
+    },
+    "https://www.td.gov.hk/filemanager/en/content_4804/tvrm_auction_result_20240526_en.pdf": {
+      "file": "data/tvrm_physical/pdfs/2024-05-26_188f90c884.pdf",
+      "sha256": "16be11676a4266dea832225398bd884169aa03a90d28bc0157972fb0c2eb2fc9"
+    },
+    "https://www.td.gov.hk/filemanager/en/content_4804/tvrm_auction_result_20240602_en.pdf": {
+      "file": "data/tvrm_physical/pdfs/2024-06-02_151d80db53.pdf",
+      "sha256": "564792ef9b38bee38221ef61f65865d6529f70197b7cd8c7843ddeba512b5eb8"
+    },
+    "https://www.td.gov.hk/filemanager/en/content_4804/tvrm_auction_result_20240707_en.pdf": {
+      "file": "data/tvrm_physical/pdfs/2024-07-07_38e35f1a6d.pdf",
+      "sha256": "705bf71645debba69a1768b614fd930038583b4323a85cac4a75012d103eb810"
+    },
+    "https://www.td.gov.hk/filemanager/en/content_4804/tvrm_auction_result_20240714_en.pdf": {
+      "file": "data/tvrm_physical/pdfs/2024-07-14_b4945155fa.pdf",
+      "sha256": "76f5b4b40cb13a15e0aec7d129b13a3d0e6d940d7056fc64f2bd73de5b56d896"
+    },
+    "https://www.td.gov.hk/filemanager/en/content_4804/tvrm_auction_result_20240811_en.pdf": {
+      "file": "data/tvrm_physical/pdfs/2024-08-11_efaabb5df0.pdf",
+      "sha256": "e198377b47aeb4c237e4c7bc1132fb566e379ccc66be4fab5e34491716be1b7a"
+    },
+    "https://www.td.gov.hk/filemanager/en/content_4804/tvrm_auction_result_20241201_en.pdf": {
+      "file": "data/tvrm_physical/pdfs/2024-12-01_32028b213f.pdf",
+      "sha256": "b2222f19de4b955c5449b3b919492dc7b8dee1c34877b4e0b23cb54a1b56a681"
+    },
+    "https://www.td.gov.hk/filemanager/en/content_4804/tvrm_auction_result_20250510_en.pdf": {
+      "file": "data/tvrm_physical/pdfs/2025-05-10_42448e8894.pdf",
+      "sha256": "ede6087bb0fe042cb92c9a94b766b729b05c6d9ea58a97e2707d886e56059840"
+    },
+    "https://www.td.gov.hk/filemanager/en/content_4804/tvrm_auction_result_20250706_en.pdf": {
+      "file": "data/tvrm_physical/pdfs/2025-07-06_37610c7ad6.pdf",
+      "sha256": "30061245bbe040870df22014f3ad9ff5a7e485983b724b70d088e075e4035b14"
+    },
+    "https://www.td.gov.hk/filemanager/en/content_4804/tvrm_auction_result_20251019_en.pdf": {
+      "file": "data/tvrm_physical/pdfs/2025-10-19_dccd8eefd8.pdf",
+      "sha256": "40ba4ed9a558d47f9093226fb5619cccf8b25e51f622271963b0d18a8ecadee2"
+    },
+    "https://www.td.gov.hk/filemanager/en/content_4804/tvrm_result_20230910_en.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-09-10_bcdff2ac62.pdf",
+      "sha256": "a66efd4418761b24a0956f0b91cefa6aaa03c5eee0d98b3678665189ffd826f3"
+    },
+    "https://www.td.gov.hk/filemanager/en/content_4804/tvrm_result_20230916_en.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-09-16_1db86ea136.pdf",
+      "sha256": "400f423b1c8c197461b9001fbee580fe54f839c7881cfd3967b92f46567bb8a2"
+    },
+    "https://www.td.gov.hk/filemanager/en/content_4804/tvrm_result_20231111_en.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-11-11_7d49a282d2.pdf",
+      "sha256": "d0d2a681a32aeea40ba185c9c83325caf9b46bb0365c0828507b5c2867f26b52"
+    },
+    "https://www.td.gov.hk/filemanager/en/content_4804/tvrm_result_20231125_en.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-11-25_d72d440abf.pdf",
+      "sha256": "5802c32d033813f5c77890214a7b65d337995c1c3a6b1b67888a69667c5e366b"
+    },
+    "https://www.td.gov.hk/filemanager/en/content_4804/tvrm_result_20231202_en.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-12-02_781f70d2aa.pdf",
+      "sha256": "4d199c117f08d6772b083b6e595ea439debcf75a0404fa436c5e02d097f13e99"
+    },
+    "https://www.td.gov.hk/filemanager/sc/content_4804/E-Auction%20Result%20Handout%2026-30%20March%202026_ch.pdf": {
+      "file": "data/tvrm_eauction/pdfs/2026-03-26_8ff38ee32d.pdf",
+      "sha256": "09e89d4f26cde08e030f9376c79f35c673495aee74c4b552bd2ddcf84c0af599"
+    },
+    "https://www.td.gov.hk/filemanager/sc/content_4804/E-Auction%20Result%20Handout%203-7%20September%202026.Ch.pdf": {
+      "file": "data/tvrm_eauction/pdfs/2026-09-03_661786772c.pdf",
+      "sha256": "5aaabcec31e0902a25c78ddc0ec0eed262fd8fa8b18e226bdfbf3c4be0e07d07"
+    },
+    "https://www.td.gov.hk/filemanager/sc/content_4804/TVRMs%20Auction%20Result%20Handout%2012%20July%202026_CH.pdf": {
+      "file": "data/tvrm_physical/pdfs/2026-07-12_7a51d4228e.pdf",
+      "sha256": "2c11ae8a08615191f69ecc260453206997ddd65297922973b2820632d52d5978"
+    },
+    "https://www.td.gov.hk/filemanager/sc/content_4804/TVRMs%20Auction%20Result%20Handout%202%20May%202026_CH.pdf": {
+      "file": "data/tvrm_physical/pdfs/2026-05-02_4be27b93bd.pdf",
+      "sha256": "cf437810c6ec86650428d431774d60747f02a2ac87ad565fad47f2dcf3d5db3e"
+    },
+    "https://www.td.gov.hk/filemanager/sc/content_4804/TVRMs%20Auction%20Result%20Handout%2022%20Aug%202026_CH.pdf": {
+      "file": "data/tvrm_physical/pdfs/2026-08-22_9af7e8ba8f.pdf",
+      "sha256": "3e556a696a349e21037fe48bda7f8b791cb26396ca4aa27f52726ed2a88be3e3"
+    },
+    "https://www.td.gov.hk/filemanager/sc/content_4804/TVRMs%20Auction%20Result%20Handout%2025%20April%202026_TC.pdf": {
+      "file": "data/tvrm_physical/pdfs/2026-04-25_afbbe54282.pdf",
+      "sha256": "72a8858ccf840d12e00969efad4fc3973f6b0b9b06a91a50b06c8ec6af698d7f"
+    },
+    "https://www.td.gov.hk/filemanager/sc/content_4804/TVRMs%20Auction%20Result%20Handout%2030%20Nov%202025_CH.pdf": {
+      "file": "data/tvrm_physical/pdfs/2025-11-30_661dd2fd71.pdf",
+      "sha256": "9a28eaf03f9b38c751ebbeffb44f648fed1e3ec8e183d2f46fc186171d794a47"
+    },
+    "https://www.td.gov.hk/filemanager/sc/content_4804/tvrm_auction_result_20220924_ch.pdf": {
+      "file": "data/tvrm_physical/pdfs/2022-09-24_46e0c5005b.pdf",
+      "sha256": "f3d883053c9f11780f3acc9f6390ec43430d5e623770f564f1a8d39e5af411de"
+    },
+    "https://www.td.gov.hk/filemanager/sc/content_4804/tvrm_auction_result_20221127_ch.pdf": {
+      "file": "data/tvrm_physical/pdfs/2022-11-27_830b97cf62.pdf",
+      "sha256": "ded42f6c23a236d26d032be249e9351d73ef824fa7b0b5c46c3293d20235a7c9"
+    },
+    "https://www.td.gov.hk/filemanager/sc/content_4804/tvrm_auction_result_20230107_ch.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-01-07_62fc6f0622.pdf",
+      "sha256": "e554506011a243c57360b783f7e6d034eb0df47c21c86a8789923236eed9e061"
+    },
+    "https://www.td.gov.hk/filemanager/sc/content_4804/tvrm_auction_result_20230128_ch.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-01-28_235b856b19.pdf",
+      "sha256": "e3042eb9eab56b8d349d283dc7768baff94c7d0b77b704d333f032ed010ec0f2"
+    },
+    "https://www.td.gov.hk/filemanager/sc/content_4804/tvrm_auction_result_20230226_ch.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-02-26_2bdafb7a64.pdf",
+      "sha256": "3949dcb8d9a29cdc04f54be1a5926c39d735fb78c957089b611a446712191032"
+    },
+    "https://www.td.gov.hk/filemanager/sc/content_4804/tvrm_auction_result_20230311_ch.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-03-11_7b9ea9cbe4.pdf",
+      "sha256": "88c53b63337aece84ad372e6a12fbc2e8fa886130320047a09b064ceb4abf03f"
+    },
+    "https://www.td.gov.hk/filemanager/sc/content_4804/tvrm_auction_result_20230506_ch.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-05-06_6ad4c9a3c6.pdf",
+      "sha256": "9b723f2dd5ba4e567d0fc231c3e366f2795b9923d04cf604666886abd9f3ec37"
+    },
+    "https://www.td.gov.hk/filemanager/sc/content_4804/tvrm_auction_result_20230513_ch.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-05-13_00d270367e.pdf",
+      "sha256": "6e0a5fd537d139d88eaed3b5f160eb9753e603fb3805cfe73b8dc7e01dfd454c"
+    },
+    "https://www.td.gov.hk/filemanager/sc/content_4804/tvrm_auction_result_20230527_ch.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-05-27_40bc4e51fb.pdf",
+      "sha256": "7d3c2f0b71d794f16850410fa4b234bddb8871e1204c027b6231d22127097691"
+    },
+    "https://www.td.gov.hk/filemanager/sc/content_4804/tvrm_auction_result_20230603_ch.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-06-03_2154372dab.pdf",
+      "sha256": "55fb16e1f12b37d2cd02202f9a746e809229391abb3d935f68db20170e7bc9bd"
+    },
+    "https://www.td.gov.hk/filemanager/sc/content_4804/tvrm_auction_result_20230604_ch.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-06-04_bfda1b43be.pdf",
+      "sha256": "58272faa6b4cff51972a1bbdc43e8d1b6d1cbe231fe2f338ecd9646dedc961d9"
+    },
+    "https://www.td.gov.hk/filemanager/sc/content_4804/tvrm_auction_result_20230610_ch.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-06-10_ada5733ae8.pdf",
+      "sha256": "77dc2265318dbc8f6417e21fea6e726357e197ce2f0ba244ab0eed0e516d045f"
+    },
+    "https://www.td.gov.hk/filemanager/sc/content_4804/tvrm_auction_result_20230617_ch.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-06-17_cb02c28e99.pdf",
+      "sha256": "ecb63e1b7c0a276089a003573d4f4933cba5b31de41e51f9cd47f014dcf33efa"
+    },
+    "https://www.td.gov.hk/filemanager/sc/content_4804/tvrm_auction_result_20230708_ch.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-07-08_cc01f59f18.pdf",
+      "sha256": "243818fd6c5f508077c6984bca57b5378417a89d0092ef1a6e1d1532517610af"
+    },
+    "https://www.td.gov.hk/filemanager/sc/content_4804/tvrm_auction_result_20230709_ch.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-07-09_9a5c568ba0.pdf",
+      "sha256": "c7de241ba311c400f52d28a4592b618ebe23336e7a960acecd7455513d7b0118"
+    },
+    "https://www.td.gov.hk/filemanager/sc/content_4804/tvrm_auction_result_20230715_ch.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-07-15_de3d8c0d33.pdf",
+      "sha256": "7abf302bf08ec6fdedbaa83ba1de92a3d51f3573bb98103b99fcaeb8940d2a1a"
+    },
+    "https://www.td.gov.hk/filemanager/sc/content_4804/tvrm_auction_result_20230805_ch.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-08-05_fc5eaecdf4.pdf",
+      "sha256": "e390b8aa9e4fbc0eb4b38247997a425bff257192f865e3fb71c6f7879f419384"
+    },
+    "https://www.td.gov.hk/filemanager/sc/content_4804/tvrm_auction_result_20230806_ch.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-08-06_6764d605aa.pdf",
+      "sha256": "de19c7b036d4e0d3b9720799e4d6a3cff741ea6fd5df6486ec7d15444f7d50ac"
+    },
+    "https://www.td.gov.hk/filemanager/sc/content_4804/tvrm_auction_result_20230812_ch.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-08-12_0dcf10bf40.pdf",
+      "sha256": "e8a04e5c4a9fa892db7da25ea5755c6d065bebcea81a467d093318a696fb3975"
+    },
+    "https://www.td.gov.hk/filemanager/sc/content_4804/tvrm_auction_result_20231008_ch.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-10-08_fe5cb63f28.pdf",
+      "sha256": "410ee0e3b46cc189168724bb31f13d35c7f299e9dc120a9d8adf17d0aeab12e3"
+    },
+    "https://www.td.gov.hk/filemanager/sc/content_4804/tvrm_auction_result_20240114_ch.pdf": {
+      "file": "data/tvrm_physical/pdfs/2024-01-14_788aa0b362.pdf",
+      "sha256": "d02869e7e9089b857c4ac34eb2b179f1740c50431582fd9c36cca9dac8c080bb"
+    },
+    "https://www.td.gov.hk/filemanager/sc/content_4804/tvrm_auction_result_20240127_ch.pdf": {
+      "file": "data/tvrm_physical/pdfs/2024-01-27_926ab2e291.pdf",
+      "sha256": "a8f780098a488961c77f6b8bc128592668b3b8fa8264c33fc3f99b555e85e9a2"
+    },
+    "https://www.td.gov.hk/filemanager/sc/content_4804/tvrm_auction_result_20240204_ch.pdf": {
+      "file": "data/tvrm_physical/pdfs/2024-02-04_693dafab28.pdf",
+      "sha256": "cbf282f97b0a38bbf4ff9e346032493f2dc943b44ddb76e2eadf2b0380791be4"
+    },
+    "https://www.td.gov.hk/filemanager/sc/content_4804/tvrm_auction_result_20240218_ch.pdf": {
+      "file": "data/tvrm_physical/pdfs/2024-02-18_bfaea06925.pdf",
+      "sha256": "0b8093713bcabd3e9370c9fbd7901e8a1a062ec6f79976b520ac192949fe71b3"
+    },
+    "https://www.td.gov.hk/filemanager/sc/content_4804/tvrm_auction_result_20240224_ch.pdf": {
+      "file": "data/tvrm_physical/pdfs/2024-02-24_577aceba05.pdf",
+      "sha256": "75e22fc57de14c8725a886b9f6dcd789d6b157ca3a89d1a2ccad705bc8c140b9"
+    },
+    "https://www.td.gov.hk/filemanager/sc/content_4804/tvrm_auction_result_20240310_ch.pdf": {
+      "file": "data/tvrm_physical/pdfs/2024-03-10_a52f0bcad3.pdf",
+      "sha256": "be69451595a0dfafa44a31168030ca19be561aa8db1fab42e49f952cc0170b15"
+    },
+    "https://www.td.gov.hk/filemanager/sc/content_4804/tvrm_auction_result_20240505_ch.pdf": {
+      "file": "data/tvrm_physical/pdfs/2024-05-05_689e879d67.pdf",
+      "sha256": "c05ff2ea9769c099827ab266b33ffe9c6093d1e7c24d1e621a5133989335c3aa"
+    },
+    "https://www.td.gov.hk/filemanager/sc/content_4804/tvrm_auction_result_20240526_ch.pdf": {
+      "file": "data/tvrm_physical/pdfs/2024-05-26_418c2eca25.pdf",
+      "sha256": "48e9abb80dfdb6020d83ae5096a6a012772573e9b0b82acc809697a2f42a7849"
+    },
+    "https://www.td.gov.hk/filemanager/sc/content_4804/tvrm_auction_result_20240602_ch.pdf": {
+      "file": "data/tvrm_physical/pdfs/2024-06-02_ff82d38b93.pdf",
+      "sha256": "138631e3038b3dc38dafd6c5a66b4b64af491097e80ebdb6d2ade7aeb4de7894"
+    },
+    "https://www.td.gov.hk/filemanager/sc/content_4804/tvrm_auction_result_20240707_ch.pdf": {
+      "file": "data/tvrm_physical/pdfs/2024-07-07_805c489bab.pdf",
+      "sha256": "77b457983424d7ffe6c3a917e233fd486db20bcd0e756e549b9a28c04208bdf9"
+    },
+    "https://www.td.gov.hk/filemanager/sc/content_4804/tvrm_auction_result_20240714_ch.pdf": {
+      "file": "data/tvrm_physical/pdfs/2024-07-14_ac914e0795.pdf",
+      "sha256": "23899efae880e88c9b6cd087606920f0fe6b8cd9107c05adb278290e051da3d8"
+    },
+    "https://www.td.gov.hk/filemanager/sc/content_4804/tvrm_auction_result_20240811_ch.pdf": {
+      "file": "data/tvrm_physical/pdfs/2024-08-11_d384c17efb.pdf",
+      "sha256": "b80f9f854a9454dff9c79462ff5938c7f4b55a2db5fc800f1bf1fd93c7b94325"
+    },
+    "https://www.td.gov.hk/filemanager/sc/content_4804/tvrm_auction_result_20241201_ch.pdf": {
+      "file": "data/tvrm_physical/pdfs/2024-12-01_0299120c4a.pdf",
+      "sha256": "9b82cb19e7913162793bbc12da88b67216f874bfbf6ef18a67c2185a2ab774c8"
+    },
+    "https://www.td.gov.hk/filemanager/sc/content_4804/tvrm_auction_result_20250510_ch.pdf": {
+      "file": "data/tvrm_physical/pdfs/2025-05-10_64d7b48fb8.pdf",
+      "sha256": "005c629de9efef58128839954058722dfaf67e4558a8de51bc01b72e97112d11"
+    },
+    "https://www.td.gov.hk/filemanager/sc/content_4804/tvrm_auction_result_20250706_ch.pdf": {
+      "file": "data/tvrm_physical/pdfs/2025-07-06_c1cbbe6843.pdf",
+      "sha256": "4e8097263ab71ed789e84d353d278cfdf4f096aa8fdac36980041704f0e722dc"
+    },
+    "https://www.td.gov.hk/filemanager/sc/content_4804/tvrm_auction_result_20251019_ch.pdf": {
+      "file": "data/tvrm_physical/pdfs/2025-10-19_8329a5b54e.pdf",
+      "sha256": "e646f56d14a95dcc746a8e6fef1cead54f798a28ee333f802f4ac56dbae2589b"
+    },
+    "https://www.td.gov.hk/filemanager/sc/content_4804/tvrm_result_20230910_ch.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-09-10_d067affb06.pdf",
+      "sha256": "ff63a6f53130c5a5cf9ca2023acf7f97b6c64a2d7ef3e8fcc3b12ad2f2c10953"
+    },
+    "https://www.td.gov.hk/filemanager/sc/content_4804/tvrm_result_20230916_ch.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-09-16_cfca5d5775.pdf",
+      "sha256": "76ae054ca7f743d4d8d372ea3eb1890331faf38f58cb43d6b6485345ff61863c"
+    },
+    "https://www.td.gov.hk/filemanager/sc/content_4804/tvrm_result_20231111_ch.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-11-11_d8d9929e35.pdf",
+      "sha256": "80d8eb375276509180ac05e67410442f467c26526b2fb96f7b642b39fb3ca17d"
+    },
+    "https://www.td.gov.hk/filemanager/sc/content_4804/tvrm_result_20231125_ch.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-11-25_60c8466eca.pdf",
+      "sha256": "c900ad3fbe84bdaa82f1876545953ac9dae7d512781ded1245921cb297f95670"
+    },
+    "https://www.td.gov.hk/filemanager/sc/content_4804/tvrm_result_20231202_ch.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-12-02_cd4f81fe01.pdf",
+      "sha256": "aeb54dca924ebdff94bc9ceb802fd5c30abdc2154fb6e14e9e189cd755beb775"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/E-Auction%20Result%20Handout%2010-14%20April%202025.Chin.pdf": {
+      "file": "data/tvrm_eauction/pdfs/2025-04-10_6362824d65.pdf",
+      "sha256": "5a40275ff770b5f52bc8f8edeb79f8ba98265b5259cc31fb4826581455e5b33d"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/E-Auction%20Result%20Handout%2011-15%20June%202026.Chin.pdf": {
+      "file": "data/tvrm_eauction/pdfs/2026-06-11_710dc6f8ff.pdf",
+      "sha256": "18b879344261470d90df7df0b15380bec851abedc5d1b57731c4c16113c9a054"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/E-Auction%20Result%20Handout%2012-16%20March%202026.Chin.pdf": {
+      "file": "data/tvrm_eauction/pdfs/2026-03-12_db82611f06.pdf",
+      "sha256": "b8455cf3db1457ced90b88e06996f4d082b9ce10edb3c8903a558b1dff5e6702"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/E-Auction%20Result%20Handout%2014-18%20May%20%202026.Chin.pdf": {
+      "file": "data/tvrm_eauction/pdfs/2026-05-14_567130f8dd.pdf",
+      "sha256": "df9dab9909b1f9fd43ac1319ab83c64c1e7fa3dfc75895d65ea9d7a0946b2310"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/E-Auction%20Result%20Handout%2016-20%20April%202026.Chin.pdf": {
+      "file": "data/tvrm_eauction/pdfs/2026-04-16_73250e1b83.pdf",
+      "sha256": "d25a0a11c82d059347c559509959b14a958fa3b556830cc569fa934db6f6330a"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/E-Auction%20Result%20Handout%2017-21%20July%202025.Chin.pdf": {
+      "file": "data/tvrm_eauction/pdfs/2025-07-17_48b696e8ae.pdf",
+      "sha256": "5f5a522a53bae4e9bd727fd2365a85d4191a1d8072e8994a01cd020e7f3289ee"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/E-Auction%20Result%20Handout%2017-21%20September%202026.Chin.pdf": {
+      "file": "data/tvrm_eauction/pdfs/2026-09-17_b0b49ec9bf.pdf",
+      "sha256": "17f3ea69014684125a292fb2d82c0c21099dd1d05c38a74ead69753135949768"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/E-Auction%20Result%20Handout%2018-22%20December%202025.Chin.pdf": {
+      "file": "data/tvrm_eauction/pdfs/2025-12-18_1eb87a131a.pdf",
+      "sha256": "6bd524720057dcc7a6245d3be385fc29f1e5450b323bad8d7ac862a51569e6f9"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/E-Auction%20Result%20Handout%2019-23%20June%202025.Chin.pdf": {
+      "file": "data/tvrm_eauction/pdfs/2025-06-19_5ef1a16d79.pdf",
+      "sha256": "fad777f608554ea09d1a13d9c6fae38ffd02d05ebb887f1eed116a119d4624a4"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/E-Auction%20Result%20Handout%2020-24%20August%202026.Chin.pdf": {
+      "file": "data/tvrm_eauction/pdfs/2026-08-20_dc6d5b8c67.pdf",
+      "sha256": "aceed59c4c00653361a10bd29bea0e97eaf309a217e593123fd8f5295847ea36"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/E-Auction%20Result%20Handout%2020-24%20March%202025.Chin.pdf": {
+      "file": "data/tvrm_eauction/pdfs/2025-03-20_b091d90dd0.pdf",
+      "sha256": "99aeeef6e6ed2468e2991fd33c1a404f2dc7c73264ad738a8deb0a4141c89fba"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/E-Auction%20Result%20Handout%2020-24%20November%202025.Chin.pdf": {
+      "file": "data/tvrm_eauction/pdfs/2025-11-20_27104520b7.pdf",
+      "sha256": "c767d82cbcb4bf4510a0a935172e99d839e43727f972e61de6d241ee2610cff2"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/E-Auction%20Result%20Handout%2022-26%20January%202026.Chin.pdf": {
+      "file": "data/tvrm_eauction/pdfs/2026-01-22_5f812fcba7.pdf",
+      "sha256": "ec0c49c1e68dead7347ef4ead6ca97977a6e0552b6f615e146fbf1e75ee24a93"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/E-Auction%20Result%20Handout%2022-26%20May%202025.Chin.pdf": {
+      "file": "data/tvrm_eauction/pdfs/2025-05-22_b50dac6d3e.pdf",
+      "sha256": "885c9d3c9d685e699c5fa6c89a818f027927eaf1f834e0b2cf66d97d2e7c09cc"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/E-Auction%20Result%20Handout%2023-27%20July%202026.Chin.pdf": {
+      "file": "data/tvrm_eauction/pdfs/2026-07-23_1fca796977.pdf",
+      "sha256": "82fe97fe6d887c08bfe9daa5c9c84257bc7a007adb2cfaedcec3b32f32481f8f"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/E-Auction%20Result%20Handout%2023-27%20October%202025.Chin.pdf": {
+      "file": "data/tvrm_eauction/pdfs/2025-10-23_299e7f3c47.pdf",
+      "sha256": "51d791ffc09b71c4f4dcc038c00d5992cbea7857774f5facf014df3dba22a495"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/E-Auction%20Result%20Handout%2024-28%20April%202025.Chin.pdf": {
+      "file": "data/tvrm_eauction/pdfs/2025-04-24_302b7146a5.pdf",
+      "sha256": "7da433451962b997b2387f3579a37c5cde3f3e9ed287cf33706cdf9ea1b09084"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/E-Auction%20Result%20Handout%2025-29%20June%202026.Chin.pdf": {
+      "file": "data/tvrm_eauction/pdfs/2026-06-25_dd0b37f817.pdf",
+      "sha256": "d99df216a4576d292a37228eec17b8ee22c8d3bab5e1a6e37779c06002b4225b"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/E-Auction%20Result%20Handout%2026%20February%20-%202%20March%202026.Chin.pdf": {
+      "file": "data/tvrm_eauction/pdfs/2026-02-26_8cb76e7b05.pdf",
+      "sha256": "36249433a21a285169006edb453c355bf66292a520a9cf96ee2843f56b023f24"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/E-Auction%20Result%20Handout%2028%20May-1%20June%20%202026.Chin.pdf": {
+      "file": "data/tvrm_eauction/pdfs/2026-05-28_3b532d79fa.pdf",
+      "sha256": "53d7444cc86d873dbdfe169b0454c01e063ee6df6f4e129835ea461bf2ccf8ca"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/E-Auction%20Result%20Handout%203-7%20July%202025.Chin.pdf": {
+      "file": "data/tvrm_eauction/pdfs/2025-07-03_7e8375bb88.pdf",
+      "sha256": "5f19fabc20adf13fa3172f9e1c101afb85d9f77eedf298f412b0e6757a5026c2"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/E-Auction%20Result%20Handout%2030%20April-4%20May%20%202026.Chin.pdf": {
+      "file": "data/tvrm_eauction/pdfs/2026-04-30_26ad42415c.pdf",
+      "sha256": "440ee41c76061861aaf556d2da2b2c4b8ff0f614ea03d550fcd662a37d4e5ced"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/E-Auction%20Result%20Handout%204-8%20December%202025.Chin.pdf": {
+      "file": "data/tvrm_eauction/pdfs/2025-12-04_5713234f72.pdf",
+      "sha256": "9f5a6b9bd8c150b2b2c41bcebe6f999c22d9d3cef48a7975500dc414efe932ec"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/E-Auction%20Result%20Handout%204-8%20September%202025.Chin.pdf": {
+      "file": "data/tvrm_eauction/pdfs/2025-09-04_5c47af0ec2.pdf",
+      "sha256": "9378392e0e3d930ff2a0a1d7f4f8c476064873f2c9774bb9b13ef4f4012a92d7"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/E-Auction%20Result%20Handout%205-9%20February%202026.Chin.pdf": {
+      "file": "data/tvrm_eauction/pdfs/2026-02-05_5c34bf48b5.pdf",
+      "sha256": "8d3d4e331dc8555739874ec8a0d91ad69cf12ec4178f6f5d4823617adbc93e99"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/E-Auction%20Result%20Handout%205-9%20June%202025.Chin.pdf": {
+      "file": "data/tvrm_eauction/pdfs/2025-06-05_6a2b274f59.pdf",
+      "sha256": "c93a1ac27e59389361aec8f7c84d9046fa8380cff266067958ed0b7b305dec35"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/E-Auction%20Result%20Handout%206-10%20August%202026.Chin.pdf": {
+      "file": "data/tvrm_eauction/pdfs/2026-08-06_d8959f0ac9.pdf",
+      "sha256": "befc49186a6750336e9383d4f80a7c7864e0c665a4b56e38b7efc74b71fbfe95"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/E-Auction%20Result%20Handout%206-10%20November%202025.Chin.pdf": {
+      "file": "data/tvrm_eauction/pdfs/2025-11-06_79a5c5c953.pdf",
+      "sha256": "999894989740bdf01f99116ce7fe75021984324567af633a4e51a38f3e3770c3"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/E-Auction%20Result%20Handout%207-11%20August%202025.Chin.pdf": {
+      "file": "data/tvrm_eauction/pdfs/2025-08-07_f13790ecff.pdf",
+      "sha256": "df9e83364423cb873480894f79259d83772e94e58fa7e5e706c6bdaa06ff319e"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/E-Auction%20Result%20Handout%208-12%20May%202025.Chin.pdf": {
+      "file": "data/tvrm_eauction/pdfs/2025-05-08_edcb05caa3.pdf",
+      "sha256": "9dad2837ba2a25930f5ff64070039a5647959408b90bfb32a9d32507742e7dc7"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/E-Auction%20Result%20Handout%209-13%20July%202026.Chin.pdf": {
+      "file": "data/tvrm_eauction/pdfs/2026-07-09_c760ca923c.pdf",
+      "sha256": "458e9be14536df7f3dfeb7c5d1e608e249a83552bf48cac077f1cf54c860fbeb"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/E-Auction%20Result%20Handout%209-13%20October%202025.Chin.pdf": {
+      "file": "data/tvrm_eauction/pdfs/2025-10-09_596afea9f7.pdf",
+      "sha256": "cf53359a438ec59bcb8d5796cc62380522a80ceb571a8ba7a0e74e96e97ebd0c"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/TVRMs%20Auction%20Result%20Handout%2012%20Sept%202026_CH.pdf": {
+      "file": "data/tvrm_physical/pdfs/2026-09-12_1e3cc10d5e.pdf",
+      "sha256": "0cb6fdccefc8892f5484c7fce64698b78dbf229fb761998e18c57f9161a9da5e"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/TVRMs%20Auction%20Result%20Handout%2014%20September%202024.Chin.pdf": {
+      "file": "data/tvrm_physical/pdfs/TVRMs%20Auction%20Result%20Handout%2014%20September%202024.Chin.pdf",
+      "sha256": "ecc7af761b36d74da2c2487d97c0e756f9a9e3607abf5437f9ac8dd68affdbf6"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/TVRMs%20Auction%20Result%20Handout%2018%20May%202025.Chin.pdf": {
+      "file": "data/tvrm_physical/pdfs/TVRMs%20Auction%20Result%20Handout%2018%20May%202025.Chin.pdf",
+      "sha256": "851d1c5c375abec1e45a43459ad83b1852754d857bce66e0dce4712f49a0c632"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/TVRMs%20Auction%20Result%20Handout%202%20November%202024.Chin.pdf": {
+      "file": "data/tvrm_physical/pdfs/TVRMs%20Auction%20Result%20Handout%202%20November%202024.Chin.pdf",
+      "sha256": "f68b3d1662b4e29e5b7a78c9069a7ca30dbd125018e2a2f9e28069f42264900b"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/TVRMs%20Auction%20Result%20Handout%2025%20May%202025.Chin.pdf": {
+      "file": "data/tvrm_physical/pdfs/TVRMs%20Auction%20Result%20Handout%2025%20May%202025.Chin.pdf",
+      "sha256": "0d97275d48319bd0bc9bc146a07be76da12a540417a0166dda0875133f52b97b"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/TVRMs%20Auction%20Result%20Handout%204%20August%202024.Chin.pdf": {
+      "file": "data/tvrm_physical/pdfs/TVRMs%20Auction%20Result%20Handout%204%20August%202024.Chin.pdf",
+      "sha256": "63bbfc7b0528a273acaff709cc950abedc32b7d349fde1b07317245938a83e61"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/TVRMs%20Auction%20Result%20Handout%206%20October%202024.Chin.pdf": {
+      "file": "data/tvrm_physical/pdfs/TVRMs%20Auction%20Result%20Handout%206%20October%202024.Chin.pdf",
+      "sha256": "4acf6602bd643f71cc2e62c0945d751eb3850096ca0fb059a1e418b166de5ec2"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/tvrm_auction_result_20221022_chi.pdf": {
+      "file": "data/tvrm_physical/pdfs/2022-10-22_25211ebf4d.pdf",
+      "sha256": "cd7c9a6839da4ba2ec9bcc48ec27a216c6891dc59477c790682f434e6b8cb704"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/tvrm_auction_result_20221105_chi.pdf": {
+      "file": "data/tvrm_physical/pdfs/2022-11-05_2d763fb420.pdf",
+      "sha256": "f247491b76471490b4d6f021f32c8af0c39a1c01997af5ac342d7513cf3c5490"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/tvrm_auction_result_20221211_chi.pdf": {
+      "file": "data/tvrm_physical/pdfs/2022-12-11_5e857fed99.pdf",
+      "sha256": "5ff41a30e73e66c1593e388f15563b5fb1ade2b57fec0b6c7d4542943bee51c8"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/tvrm_auction_result_20230219_chi.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-02-19_782b634c92.pdf",
+      "sha256": "911538efa95bc8c7d21659c24701b380b3b9b8534eabc19f7b636a9d150c0f02"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/tvrm_auction_result_20230423_chi.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-04-23_2497989438.pdf",
+      "sha256": "96d0202f57cb8d42a03e1d0782b86c8250eacdf6de7b1e7005bee796d1d5e63f"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/tvrm_auction_result_20230430_chi.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-04-30_6bd18e39b8.pdf",
+      "sha256": "b2c2669f4ca61b364479c6cdf9a15c7d79472f781246d2c7608bd24323df35d6"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/tvrm_auction_result_20230514_chi.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-05-14_2ed877d712.pdf",
+      "sha256": "867a2d5fd2829ae85d247673c9e5bc0215de3ea83d78b40e42b1aad4805d5569"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/tvrm_auction_result_20230521_chi.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-05-21_6ce9130f06.pdf",
+      "sha256": "7fa20286b4f2d34d92149d301ea2866440569c1bed352fe116e22f57b7fb68f6"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/tvrm_auction_result_20230611_chi.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-06-11_6f6bc5d0e3.pdf",
+      "sha256": "5248aca8338cfd222bdbfe586eb1306f6d986282ca14ccf913bd9c3f99ac49ce"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/tvrm_auction_result_20230618_chi.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-06-18_cb70c59d77.pdf",
+      "sha256": "2b6f82ea3e76c5328c44ae05a66343c0e4aefad699652f3faf6a432ec35a5d92"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/tvrm_auction_result_20230702_chi.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-07-02_2c21422515.pdf",
+      "sha256": "0d5cd3eb78fb53d8fe38ad4c39a85ea660660ee897ca5b23393788cfde9e1678"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/tvrm_auction_result_20230826_chi.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-08-26_587083d85e.pdf",
+      "sha256": "a5e48d26e1cd242f33c03c245438f90005b759458f76b797f25ac0e87cad0958"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/tvrm_auction_result_20231007_chi.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-10-07_b0bc3829d8.pdf",
+      "sha256": "67a78ccecc1ca46ea1b57cf57fa77ef8b1f8bd873fe5d0c256a4e5c2d5a270ad"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/tvrm_auction_result_20231021_chi.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-10-21_daaa5e8144.pdf",
+      "sha256": "8384daded6cd402c92b9535fc9f71ae34b1f64db36f9d8c139123488a1a36cf4"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/tvrm_auction_result_20231022_chi.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-10-22_ebaa26ca06.pdf",
+      "sha256": "e29eefc71fb2698c757a7523eae02256d3dbd79c7ed0e8419c8e391d09cbc979"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/tvrm_auction_result_20231118_chi.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-11-18_41883be492.pdf",
+      "sha256": "9a617ba52cb0d2eba653ffc78a5452a087ff1d1489401b9b47912ea2384403d7"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/tvrm_auction_result_20231119_chi.pdf": {
+      "file": "data/tvrm_physical/pdfs/2023-11-19_a9aeffebb8.pdf",
+      "sha256": "a41e300d8b443b542d87163dabe55e7bb4a8ef18b4ac4ea700e2bd0d53d701ef"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/tvrm_auction_result_20240113_chi.pdf": {
+      "file": "data/tvrm_physical/pdfs/2024-01-13_9e9b91a7e4.pdf",
+      "sha256": "43d566b7522eac05abaf292bbdc2dac7c93da6cdbdae3a85c1545877d2e9b15f"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/tvrm_auction_result_20240120_chi.pdf": {
+      "file": "data/tvrm_physical/pdfs/2024-01-20_2d6bc76a8e.pdf",
+      "sha256": "d2cdc8d8912c8ba6d2aebabd636312bc2f73a0ab02eb174f72601da47a13a1c9"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/tvrm_auction_result_20240128_chi.pdf": {
+      "file": "data/tvrm_physical/pdfs/2024-01-28_ff1d96455a.pdf",
+      "sha256": "147c1b6f66fb5546ce63b83077f63984d77772fd86131512d8cfae8cf51824e1"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/tvrm_auction_result_20240203_chi.pdf": {
+      "file": "data/tvrm_physical/pdfs/2024-02-03_b1ce2e18d7.pdf",
+      "sha256": "f989a68dcc78f3e108996c11874267e36c6c4562f08076405ddd9dde99741d05"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/tvrm_auction_result_20240217_chi.pdf": {
+      "file": "data/tvrm_physical/pdfs/2024-02-17_e248b369f8.pdf",
+      "sha256": "3effb509fc7b7d636f9289c17af6d9e1ea4c6d81f7092dd6cb3a9e0bc7d76501"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/tvrm_auction_result_20240309_chi.pdf": {
+      "file": "data/tvrm_physical/pdfs/2024-03-09_52326359a4.pdf",
+      "sha256": "58f344ffe1115a0cfbf0b042bc48516978e70a7c5bb9e7b83e2c2c49dc2d5c61"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/tvrm_auction_result_20240316_chi.pdf": {
+      "file": "data/tvrm_physical/pdfs/2024-03-16_c6c9bccb12.pdf",
+      "sha256": "6ea18a8cc4083a3afbe1f4ac1951bcfc28b56f356fe8ca7873b07bd1fd47a0a8"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/tvrm_auction_result_20240406_chi.pdf": {
+      "file": "data/tvrm_physical/pdfs/2024-04-06_d75e3a5e1b.pdf",
+      "sha256": "2cf3d30219b2b7e4e23fdcc3c24c3781bce306d3940efa42321436e6425ff135"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/tvrm_auction_result_20240504_chi.pdf": {
+      "file": "data/tvrm_physical/pdfs/2024-05-04_45b3aa92d5.pdf",
+      "sha256": "60bab612dfbf089062b9bbcbbe90bc0002036a8e68c5366d1d235bd9dd220662"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/tvrm_auction_result_20240525_chi.pdf": {
+      "file": "data/tvrm_physical/pdfs/2024-05-25_63d973d5f2.pdf",
+      "sha256": "433f6702bd0df4434ec744b6f1eee4059450650b940c25fdbcaf9d12c84f6713"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/tvrm_auction_result_20240601_chi.pdf": {
+      "file": "data/tvrm_physical/pdfs/2024-06-01_a88c421ec5.pdf",
+      "sha256": "2f73cf2931b4e43a2d023092add76f7c558eb589b568fa416a50b1ae6291177f"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/tvrm_auction_result_20240608_chi.pdf": {
+      "file": "data/tvrm_physical/pdfs/2024-06-08_bcf030be76.pdf",
+      "sha256": "dc07459a2b60eb92e2812c920a3d2d4df683c18541cf45adb2e8700f478f8a41"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/tvrm_auction_result_20240706_chi.pdf": {
+      "file": "data/tvrm_physical/pdfs/2024-07-06_43ee340e78.pdf",
+      "sha256": "77e73bc7ae4fa14e6349ae656c6b077d4be81ca329e96df449b14b20fa91f4d1"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/tvrm_auction_result_20240713_chi.pdf": {
+      "file": "data/tvrm_physical/pdfs/2024-07-13_401aa6acc7.pdf",
+      "sha256": "94bb09a84db646a303b03f928e54a3fb41c2c550ef1bdb45b4cec2a3b436fe09"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/tvrm_auction_result_20240803_chi.pdf": {
+      "file": "data/tvrm_physical/pdfs/2024-08-03_63e40ee2bc.pdf",
+      "sha256": "9ffb1ac6da6768d9b9c4fdb989120f748bb7ef8e8b73eae86c92142caeb7317a"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/tvrm_auction_result_20240810_chi.pdf": {
+      "file": "data/tvrm_physical/pdfs/2024-08-10_f8f719bcfd.pdf",
+      "sha256": "b93c75b607d45d5751847a7d88913afa69d6f417907f0002ef406e5acff6313c"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/tvrm_auction_result_20240907_chi.pdf": {
+      "file": "data/tvrm_physical/pdfs/2024-09-07_79e14d0415.pdf",
+      "sha256": "ddf18fa93acab8b0ef8393a0ed47a1ffd31fa9e532bbbd8a49c1bdd2c97a3ad6"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/tvrm_auction_result_20241005_chi.pdf": {
+      "file": "data/tvrm_physical/pdfs/2024-10-05_9b329dac7a.pdf",
+      "sha256": "ef3601bc0588b08929fbeb18c849a39c6a8cbbbf675b3bd105b00a4843caace0"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/tvrm_auction_result_20241116_chi.pdf": {
+      "file": "data/tvrm_physical/pdfs/2024-11-16_ad005f537e.pdf",
+      "sha256": "8809ec0d99467f1504d9adf1e86db02fc62ef174d21d002fdcd6d5ecdcc809ef"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/tvrm_auction_result_20241207_chi.pdf": {
+      "file": "data/tvrm_physical/pdfs/2024-12-07_facef5f72d.pdf",
+      "sha256": "2d43c7cc44793ce1be2559d18ce1dd0ee3834abbd0c581400632791bfd8c9cee"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/tvrm_auction_result_20250517_chi.pdf": {
+      "file": "data/tvrm_physical/pdfs/2025-05-17_d8071401b4.pdf",
+      "sha256": "9d35f4a119d064104f94d667dd135149ec6c37bee49b2607319b6a6c6c3e4633"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/tvrm_auction_result_20250524_chi.pdf": {
+      "file": "data/tvrm_physical/pdfs/2025-05-24_4787fc40d4.pdf",
+      "sha256": "2a93717e8b6a9a0b0047458619b6fc84c37169f90159b257dc0a7d34b9f94919"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/tvrm_auction_result_20250607_chi.pdf": {
+      "file": "data/tvrm_physical/pdfs/2025-06-07_f562fe91f5.pdf",
+      "sha256": "5596a061776e5759c34d3d1ede7623b702537a23188d15408105dc1751c4145b"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/tvrm_auction_result_20251025_chi.pdf": {
+      "file": "data/tvrm_physical/pdfs/2025-10-25_b049a38280.pdf",
+      "sha256": "7af56ca6754477325ef043ef43a1f309e98760b7bbb21802860a8bc158803aee"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/tvrm_auction_result_20251213_chi.pdf": {
+      "file": "data/tvrm_physical/pdfs/2025-12-13_9719d72656.pdf",
+      "sha256": "a6c160358cf712632c1acf970f7518b74b8a4d1e49dfccaed32361e7b72799a7"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/tvrm_auction_result_20260418_chi.pdf": {
+      "file": "data/tvrm_physical/pdfs/2026-04-18_8e8eaab471.pdf",
+      "sha256": "f5bc388276195c2012bb7b2e5d3ba3d7261f0a2291e3c4771f2d6f4aff70122e"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/tvrm_auction_result_20260516_chi.pdf": {
+      "file": "data/tvrm_physical/pdfs/2026-05-16_f8e0d74602.pdf",
+      "sha256": "ce8b647d5ef6fce3e8376a9d9a05817e8f337ac566abc4a6c4e90fddd3d4012f"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/tvrm_auction_result_20260613_chi.pdf": {
+      "file": "data/tvrm_physical/pdfs/2026-06-13_c8bf101a5a.pdf",
+      "sha256": "986ec4ff043d32627022f4fac61605dee1fb44a0464db41cded95f9002363367"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/tvrm_auction_result_20260704_chi.pdf": {
+      "file": "data/tvrm_physical/pdfs/2026-07-04_98bf936791.pdf",
+      "sha256": "bb9a6f666d2608d5d2dcc7d7615f53e100837e2939977242b6baf1cf06894374"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/tvrm_auction_result_20260801_chi.pdf": {
+      "file": "data/tvrm_physical/pdfs/2026-08-01_1149a47af9.pdf",
+      "sha256": "8fd384bf3423710d348799a05637c97a39213b1e5c419f9d8f736c0e80c11a5f"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/tvrm_auction_result_20260905_chi.pdf": {
+      "file": "data/tvrm_physical/pdfs/2026-09-05_7ae293f966.pdf",
+      "sha256": "ea1db4adfcf54a9d82c8e1846fc4ac25347ece69772e7329a06911711c2a15ea"
+    },
+    "https://www.td.gov.hk/filemanager/tc/content_4804/tvrm_auction_result_20261003_chi.pdf": {
+      "file": "data/tvrm_physical/pdfs/2026-10-03_248891b03f.pdf",
+      "sha256": "73d5536f89103770d570476677d309d5e5bb3a1578344603d39da1d7d64e996c"
+    }
+  },
+  "price_corrections": [
+    {
+      "dataset": "pvrm",
+      "auction_date": "2009-03-21",
+      "mark": "JY",
+      "previous_amount_hkd": 200000,
+      "amount_hkd": 1200000,
+      "page": 2,
+      "source_url": "https://www.td.gov.hk/filemanager/tc/content_5437/20090321_pvrm%20auction%20result%20handout.pdf",
+      "file": "data/pdfs/2009-03-21_49315a4dab.pdf",
+      "sha256": "c2feb9d4293adca73d5352c56775c1d2e6de438502f160476d830255e8a86edd"
+    }
+  ]
+}

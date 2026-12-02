@@ -101,6 +101,7 @@ async function loadAllVisibleTotal(env, request) {
 }
 
 function publicIssueMetadata(dataset, issue, auctionMeta) {
+  const archivedPdf = issue.archived_pdf_url || auctionMeta?.archived_pdf_url;
   return {
     ...(dataset === "all"
       ? {
@@ -119,10 +120,8 @@ function publicIssueMetadata(dataset, issue, auctionMeta) {
       ? (auctionMeta?.year_range == null ? null : String(auctionMeta.year_range))
       : String(issue.year_range),
     is_lny: issue.is_lny != null ? Boolean(issue.is_lny) : Boolean(auctionMeta?.is_lny),
-    pdf_url: issue.pdf_url || auctionMeta?.pdf_url || null,
-    ...((issue.archived_pdf_url || auctionMeta?.archived_pdf_url)
-      ? { archived_pdf_url: issue.archived_pdf_url || auctionMeta.archived_pdf_url }
-      : {}),
+    pdf_url: archivedPdf || issue.pdf_url || auctionMeta?.pdf_url || null,
+    ...(archivedPdf ? { archived_pdf_url: archivedPdf } : {}),
     total_sale_proceeds_hkd: issue.total_sale_proceeds_hkd == null
       ? (auctionMeta?.total_sale_proceeds_hkd == null ? null : Number(auctionMeta.total_sale_proceeds_hkd))
       : Number(issue.total_sale_proceeds_hkd),

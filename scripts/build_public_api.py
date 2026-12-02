@@ -30,6 +30,15 @@ def _write_json(p: Path, obj) -> None:
     p.write_text(json.dumps(obj, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
 
+def prefer_archived_pdf(item: dict) -> None:
+    archive = item.get("archived_pdf_url")
+    original = item.get("pdf_url")
+    if archive and original != archive:
+        if original:
+            item.setdefault("source_url", original)
+        item["pdf_url"] = archive
+
+
 def build() -> int:
     all_manifest = _read_json(dataset_directory(DATA, "all") / "issues.manifest.json")
     dataset_generated_at = str(all_manifest.get("generated_at") or "").strip()
@@ -65,8 +74,10 @@ def build() -> int:
         }
 
         # Copy core files
-        copy_file_bytes(base / "issues.manifest.json", out / "issues.manifest.json")
-        copy_file_bytes(base / "auctions.json", out / "auctions.json")
+        for item in [*manifest_issues, *auctions]:
+            prefer_archived_pdf(item)
+        _write_json(out / "issues.manifest.json", manifest)
+        _write_json(out / "auctions.json", auctions)
         copy_file_bytes(base / "results.slim.json", out / "results.slim.json")
         copy_file_bytes(base / "preset.amount_desc.top1000.json", out / "preset.amount_desc.top1000.json")
         total_rows = int(manifest.get("total_rows") or 0)

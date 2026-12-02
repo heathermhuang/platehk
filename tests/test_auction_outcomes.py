@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from auction_outcomes import LABELS, enrich_sources, raw_status
+from auction_outcomes import LABELS, archived_pdf_url, enrich_sources, load_auction_record_repairs, raw_status
 from verified_auction_rounds import load_verified_rounds
 from verify_data_integrity import verify_dataset
 
@@ -90,14 +90,16 @@ class AuctionOutcomeTests(unittest.TestCase):
             enrich_sources(data, [])
             first = results.read_bytes()
             actual = json.loads(first)
-            self.assertEqual([r["pdf_url"] for r in actual], [current, current, other, old])
-            self.assertEqual([r["amount_hkd"] for r in actual], [r["amount_hkd"] for r in rows])
-            self.assertEqual([r["result_status"] for r in actual], ["sold", "unknown", "unknown", "unknown"])
+            self.assertEqual([r["pdf_url"] for r in actual[:4]], [current, current, other, old])
+            self.assertEqual([r["amount_hkd"] for r in actual[:4]], [r["amount_hkd"] for r in rows])
+            self.assertEqual([r["result_status"] for r in actual[:4]], ["sold", "unknown", "unknown", "unknown"])
+            self.assertEqual(len(actual[4:]), 14)
+            self.assertTrue(all(r["result_status"] == "unsold" and r["amount_hkd"] is None for r in actual[4:]))
             summaries = json.loads(auctions_path.read_bytes())
             self.assertEqual(summaries[0]["pdf_url"], current)
             self.assertEqual(summaries[0]["lny_pdf_urls"], [old])
             self.assertEqual(summaries[1]["pdf_url"], old)
-            self.assertEqual(json.loads((base / "issues" / f"{day}.json").read_bytes()), actual[:3])
+            self.assertEqual(json.loads((base / "issues" / f"{day}.json").read_bytes()), actual[:3] + actual[4:])
             enrich_sources(data, [])
             self.assertEqual(results.read_bytes(), first)
 
@@ -121,7 +123,13 @@ class AuctionOutcomeTests(unittest.TestCase):
             auctions = base / "auctions.json"
             auctions.write_text(json.dumps([{"auction_date": day, "pdf_url": original}]))
             enrich_sources(data, [])
-            output = json.loads((base / "issues" / f"{day}.json").read_text())[0]
+            issue_rows = json.loads((base / "issues" / f"{day}.json").read_text())
+            output = issue_rows[0]
+            self.assertEqual(len(issue_rows), 357)
+            for mark, page in (("HY 424", 1), ("HP 151", 2)):
+                unsold = next(item for item in issue_rows if item["single_line"] == mark)
+                self.assertEqual((unsold["result_status"], unsold["amount_hkd"], unsold["page"], unsold["pdf_url"]),
+                                 ("unsold", None, page, published))
             self.assertEqual((output["source_url"], output["pdf_url"], output["result_status"]),
                              (original, published, "sold"))
             self.assertIn(f'href="{published}"', source_link_html(output))
@@ -141,6 +149,53 @@ class AuctionOutcomeTests(unittest.TestCase):
                 (root / path).write_bytes(raw + b"corrupt")
                 with self.assertRaisesRegex(ValueError, "handout bytes changed"):
                     publish.copy_verified_sale_pdfs(root / "public")
+
+    def test_verified_price_correction_is_source_bound_and_repeatable(self):
+        repairs = load_auction_record_repairs()
+        correction = repairs["price_corrections"][0]
+        day = correction["auction_date"]
+        with tempfile.TemporaryDirectory() as directory:
+            data = Path(directory)
+            (data / "issues").mkdir()
+            results = data / "results.slim.json"
+            row = {"auction_date": day, "single_line": "JY", "amount_hkd": 200000,
+                   "result_status": "sold", "pdf_url": correction["source_url"]}
+            (data / "auctions.json").write_text(json.dumps([{"auction_date": day, "pdf_url": row["pdf_url"]}]))
+            (data / "issues.manifest.json").write_text(json.dumps({"issues": [{"auction_date": day}]}))
+            results.write_text(json.dumps([row]))
+            enrich_sources(data, [])
+            corrected = json.loads(results.read_bytes())[0]
+            self.assertEqual((corrected["amount_hkd"], corrected["page"], corrected["result_status"]),
+                             (1200000, 2, "sold"))
+            enrich_sources(data, [])
+            self.assertEqual(json.loads(results.read_bytes())[0], corrected)
+            results.write_text(json.dumps([{**row, "pdf_url": "https://www.td.gov.hk/other.pdf"}]))
+            with self.assertRaisesRegex(ValueError, "price correction missing"):
+                enrich_sources(data, [])
+
+    def test_retired_record_and_issue_use_the_verified_public_pdf(self):
+        from build_public_api import prefer_archived_pdf
+
+        original = "https://www.td.gov.hk/filemanager/tc/content_4804/tvrm_auction_result_20260905_chi.pdf"
+        archive = load_auction_record_repairs()["archived_pdfs"][original]
+        day = "2026-09-05"
+        with tempfile.TemporaryDirectory() as directory:
+            data = Path(directory)
+            base = data / "tvrm_physical"
+            (base / "issues").mkdir(parents=True)
+            original_row = {"auction_date": day, "single_line": "HW 9988", "amount_hkd": 6000,
+                            "result_status": "sold", "pdf_url": original}
+            (base / "results.slim.json").write_text(json.dumps([original_row]))
+            (base / "issues.manifest.json").write_text(json.dumps({"issues": [{"auction_date": day}]}))
+            (base / "auctions.json").write_text(json.dumps([{"auction_date": day, "pdf_url": original}]))
+            enrich_sources(data, [])
+            row = json.loads((base / "results.slim.json").read_bytes())[0]
+            self.assertEqual((row["source_url"], row["pdf_url"], row["result_status"]),
+                             (original, archived_pdf_url(archive), "sold"))
+            issue = json.loads((base / "auctions.json").read_bytes())[0]
+            self.assertEqual(issue["pdf_url"], original)
+            prefer_archived_pdf(issue)
+            self.assertEqual((issue["source_url"], issue["pdf_url"]), (original, archived_pdf_url(archive)))
 
     def test_all_verified_handout_rows_survive_in_each_public_dataset(self):
         for auction in load_verified_rounds():
