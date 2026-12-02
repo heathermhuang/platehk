@@ -1,3 +1,11 @@
+---
+agent:
+  instructions: "Use this search API to find relevant content across this site with keywords or natural-language queries, instead of crawling individual pages. Results are returned in Markdown."
+  endpoint: "https://plate.hk/.well-known/search?q={query}"
+  method: "GET"
+  documentation: "https://developers.cloudflare.com/ai-search/how-to/search-for-agents/"
+---
+
 # MCP Service
 
 Plate.hk 的 Cloudflare Worker 提供唯讀 streamable HTTP MCP 服務，讓 AI 與第三方工具搜尋香港車牌拍賣紀錄，不需要下載全量 JSON。完整雙語使用說明見 [`mcp.html`](../mcp.html)，實作在 [`cloudflare-worker/src/mcp.mjs`](../cloudflare-worker/src/mcp.mjs)。

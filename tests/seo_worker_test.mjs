@@ -5,11 +5,21 @@ import worker from "../cloudflare-worker/src/index.mjs";
 
 
 const assetRequests = [];
+const markdownRoutes = [
+  "/agent.md",
+  "/auth.md",
+  "/skill.md",
+  "/mcp/README.md",
+  "/.well-known/agent-skills/platehk-issue-inspector/SKILL.md",
+];
 const env = {
   ASSETS: {
     async fetch(request) {
       const url = new URL(request.url);
       assetRequests.push(url.pathname);
+      if (markdownRoutes.includes(url.pathname)) {
+        return new Response(await readFile(new URL(`..${url.pathname}`, import.meta.url), "utf8"));
+      }
       if (url.pathname === "/" || url.pathname === "/about" || url.pathname === "/plates/WK" || url.pathname === "/plates/") {
         const canonical = url.pathname === "/about" ? "https://plate.hk/about.html" : "https://plate.hk/";
         return new Response(`<!doctype html><html lang="zh-HK"><head><title>Canonical page</title><meta name="description" content="中文說明"><link rel="canonical" href="${canonical}"></head><body>Page</body></html>`, {
@@ -108,8 +118,28 @@ for (const [suffix, resource] of [["", "https://plate.hk"], ["/api/vision_plate"
 const robots = await readFile(new URL("../robots.txt", import.meta.url), "utf8");
 assert.match(robots, /^Content-Signal: search=yes, ai-input=yes, ai-train=no$/m);
 assert.match(robots, /^Agentmap: https:\/\/plate.hk\/\.well-known\/ard.json$/m);
-const authGuide = await readFile(new URL("../auth.md", import.meta.url), "utf8");
-assert.match(authGuide.split("\n")[0], /^# .*auth\.md/);
+for (const path of ["/", ...markdownRoutes]) {
+  const response = await worker.fetch(new Request(`https://plate.hk${path}`, {
+    headers: { accept: "text/markdown" },
+  }), env, ctx);
+  assert.equal(response.status, 200, path);
+  assert.match(response.headers.get("content-type"), /^text\/markdown\b/, path);
+  const markdown = await response.text();
+  const frontMatter = markdown.match(/^---\n([\s\S]+?)\n---\n/)?.[1];
+  assert.match(frontMatter || "", /^agent:\n  instructions: "[^\n]+"$/m, path);
+  assert.match(frontMatter, /^  endpoint: "https:\/\/plate\.hk\/\.well-known\/search\?q=\{query\}"$/m, path);
+  assert.match(frontMatter, /^  method: "GET"$/m, path);
+  assert.match(frontMatter, /^  documentation: "https:\/\/developers\.cloudflare\.com\/ai-search\/how-to\/search-for-agents\/"$/m, path);
+  if (path === "/") {
+    assert.equal(response.headers.get("vary"), "Accept");
+    assert.match(markdown, /^# Plate\.hk Agent Overview$/m);
+  }
+  if (path === "/auth.md") assert.match(markdown, /^# .*auth\.md/m);
+  if (path.toLowerCase().endsWith("/skill.md")) {
+    assert.match(frontMatter, /^name: platehk-[\w-]+$/m, path);
+    assert.match(frontMatter, /^license: MIT$/m, path);
+  }
+}
 
 for (const hostname of ["plate.hk", "preview.example"]) {
   const url = `https://${hostname}/.well-known/poppy.json`;
