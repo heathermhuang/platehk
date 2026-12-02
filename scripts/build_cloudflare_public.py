@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import shutil
@@ -183,6 +184,20 @@ def copy_eauction_source_pdfs(target: Path) -> None:
         copy_path(source, target / "auction-sources/eauction" / f"{round_id}.pdf")
 
 
+def copy_verified_sale_pdfs(target: Path) -> None:
+    from auction_outcomes import load_verified_sale_handouts
+
+    for handout in load_verified_sale_handouts():
+        archive_path = handout.get("archive_path")
+        if not archive_path:
+            continue
+        source = ROOT / "data/tvrm_physical/pdfs" / handout["archive_filename"]
+        raw = source.read_bytes()
+        if not raw.startswith(b"%PDF-") or hashlib.sha256(raw).hexdigest() != handout["source_sha256"]:
+            raise ValueError(f"Verified sale handout bytes changed: {handout['auction_date']}")
+        copy_path(source, target / archive_path)
+
+
 def copy_public_data_files(target: Path) -> None:
     data_root = ROOT / "data"
     target_data = target / "data"
@@ -299,6 +314,7 @@ def build_assets(target: Path, *, require_market_snapshot: bool = False, allow_s
 
     copy_public_data_files(target)
     copy_eauction_source_pdfs(target)
+    copy_verified_sale_pdfs(target)
     copy_private_market_signals(target, required=require_market_snapshot, allow_stale=allow_stale_market_snapshot)
 
     for rel in SPECIAL_ROOT_DIRS:

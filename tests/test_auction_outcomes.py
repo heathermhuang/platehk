@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -59,6 +60,87 @@ class AuctionOutcomeTests(unittest.TestCase):
             rounds[0]["rows"][0]["amount_hkd"] = 10000
             with self.assertRaisesRegex(ValueError, "conflicts"):
                 enrich_sources(base, rounds)
+
+    def test_lny_outcomes_use_the_dated_source_and_exact_price(self):
+        old = "https://www.td.gov.hk/filemanager/tc/content_4806/lny_auction_result_20260301_CHI.pdf"
+        current = "https://www.td.gov.hk/filemanager/tc/content_5420/lny_auction_result_20260301_CHI.pdf"
+        other = "https://www.td.gov.hk/filemanager/tc/another.pdf"
+        day, other_day = "2026-03-01", "2026-03-02"
+        sale = {"auction_date": day, "single_line": "30", "amount_hkd": 4550000, "pdf_url": old}
+        rows = [
+            sale,
+            {**sale, "amount_hkd": 4500000},
+            {**sale, "pdf_url": other},
+            {**sale, "auction_date": other_day},
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            data = Path(directory)
+            base = data / "tvrm_physical"
+            (base / "issues").mkdir(parents=True)
+            auctions_path = base / "auctions.json"
+            auctions_path.write_text(json.dumps([
+                {"auction_date": day, "pdf_url": old, "is_lny": True},
+                {"auction_date": other_day, "pdf_url": old},
+            ]))
+            manifest = [{"auction_date": d} for d in (day, other_day)]
+            (base / "issues.manifest.json").write_text(json.dumps({"issues": manifest}))
+            results = base / "results.slim.json"
+            results.write_text(json.dumps(rows))
+
+            enrich_sources(data, [])
+            first = results.read_bytes()
+            actual = json.loads(first)
+            self.assertEqual([r["pdf_url"] for r in actual], [current, current, other, old])
+            self.assertEqual([r["amount_hkd"] for r in actual], [r["amount_hkd"] for r in rows])
+            self.assertEqual([r["result_status"] for r in actual], ["sold", "unknown", "unknown", "unknown"])
+            summaries = json.loads(auctions_path.read_bytes())
+            self.assertEqual(summaries[0]["pdf_url"], current)
+            self.assertEqual(summaries[0]["lny_pdf_urls"], [old])
+            self.assertEqual(summaries[1]["pdf_url"], old)
+            self.assertEqual(json.loads((base / "issues" / f"{day}.json").read_bytes()), actual[:3])
+            enrich_sources(data, [])
+            self.assertEqual(results.read_bytes(), first)
+
+    def test_retired_physical_handout_gets_a_verified_public_archive(self):
+        import build_cloudflare_public as publish
+        from build_popular_plate_pages import source_link_html
+
+        day = "2026-06-27"
+        published = f"https://plate.hk/auction-sources/tvrm-physical/{day}.pdf"
+        original = ("https://www.td.gov.hk/filemanager/sc/content_4804/"
+                    "TVRMs%20Auction%20Result%20Handout%2027%20June%202026_Ch.pdf")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            data = root / "data"
+            base = data / "tvrm_physical"
+            (base / "issues").mkdir(parents=True)
+            row = {"auction_date": day, "single_line": "HK 866", "amount_hkd": 200000,
+                   "pdf_url": original, "page": 1}
+            (base / "results.slim.json").write_text(json.dumps([row]))
+            (base / "issues.manifest.json").write_text(json.dumps({"issues": [{"auction_date": day}]}))
+            auctions = base / "auctions.json"
+            auctions.write_text(json.dumps([{"auction_date": day, "pdf_url": original}]))
+            enrich_sources(data, [])
+            output = json.loads((base / "issues" / f"{day}.json").read_text())[0]
+            self.assertEqual((output["source_url"], output["pdf_url"], output["result_status"]),
+                             (original, published, "sold"))
+            self.assertIn(f'href="{published}"', source_link_html(output))
+            summary = json.loads(auctions.read_text())[0]
+            self.assertEqual((summary["pdf_url"], summary["archived_pdf_url"]), (original, published))
+            enrich_sources(data, [])
+            self.assertEqual(json.loads((base / "issues" / f"{day}.json").read_text())[0], output)
+
+            path = Path("data/tvrm_physical/pdfs/2026-06-27_78ef571b84.pdf")
+            (root / path).parent.mkdir()
+            raw = (ROOT / path).read_bytes()
+            (root / path).write_bytes(raw)
+            with patch.object(publish, "ROOT", root):
+                publish.copy_verified_sale_pdfs(root / "public")
+                archived = root / "public" / f"auction-sources/tvrm-physical/{day}.pdf"
+                self.assertEqual(archived.read_bytes(), raw)
+                (root / path).write_bytes(raw + b"corrupt")
+                with self.assertRaisesRegex(ValueError, "handout bytes changed"):
+                    publish.copy_verified_sale_pdfs(root / "public")
 
     def test_all_verified_handout_rows_survive_in_each_public_dataset(self):
         for auction in load_verified_rounds():
