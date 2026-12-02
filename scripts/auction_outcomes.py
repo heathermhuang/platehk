@@ -16,7 +16,9 @@ except ModuleNotFoundError as error:
     from scripts.auction_datasets import CHILD_DATASETS, dataset_directory
 
 
-SALE_HANDOUTS = Path(__file__).resolve().parents[1] / "config" / "verified_sale_handouts.json"
+CONFIG = Path(__file__).resolve().parents[1] / "config"
+SALE_HANDOUTS = CONFIG / "verified_sale_handouts.json"
+RECORD_REPAIRS = CONFIG / "auction_record_repairs.json"
 
 LABELS = {
     "sold": ("拍賣售出", "Auction sale"),
@@ -66,6 +68,46 @@ def write_json(path: Path, value) -> None:
         path.write_text(encoded, encoding="utf-8")
 
 
+def is_td_pdf(url: str) -> bool:
+    parts = urlsplit(url)
+    return (parts.scheme == "https" and parts.netloc == "www.td.gov.hk"
+            and not (parts.query or parts.fragment)
+            and parts.path.startswith("/filemanager/") and parts.path.lower().endswith(".pdf"))
+
+
+def load_auction_record_repairs(path: Path = RECORD_REPAIRS) -> dict:
+    repairs = json.loads(path.read_text(encoding="utf-8"))
+    archives = repairs["archived_pdfs"]
+    corrections = repairs["price_corrections"]
+    for url, source in archives.items():
+        if not is_td_pdf(url) or not re.fullmatch(r"data/tvrm_(?:physical|eauction)/pdfs/[A-Za-z0-9_.% -]+\.pdf", source["file"]):
+            raise ValueError("Invalid retired TD PDF source")
+    seen = set()
+    for correction in corrections:
+        day, mark = correction["auction_date"], correction["mark"]
+        key = correction["dataset"], day, mark
+        if (key in seen or key[0] not in CHILD_DATASETS or date.fromisoformat(day).isoformat() != day
+                or not re.fullmatch(r"[A-Z0-9]{1,8}", mark)
+                or not is_td_pdf(correction["source_url"])
+                or not re.fullmatch(r"data/pdfs/[A-Za-z0-9_.% -]+\.pdf", correction["file"])
+                or any(type(correction[k]) is not int or correction[k] <= 0
+                       for k in ("amount_hkd", "previous_amount_hkd", "page"))):
+            raise ValueError(f"Invalid verified auction price correction: {key}")
+        seen.add(key)
+    for source in [*archives.values(), *corrections]:
+        if not re.fullmatch(r"[a-f0-9]{64}", source["sha256"]):
+            raise ValueError("Missing verified auction PDF hash")
+    return repairs
+
+
+def archived_pdf_path(source: dict) -> str:
+    return f"auction-sources/td/{source['sha256']}.pdf"
+
+
+def archived_pdf_url(source: dict) -> str:
+    return f"https://plate.hk/{archived_pdf_path(source)}"
+
+
 def load_verified_sale_handouts(path: Path = SALE_HANDOUTS) -> list[dict]:
     """Read handouts reconciled to the official sale proceeds."""
     handouts = json.loads(path.read_text(encoding="utf-8"))
@@ -84,12 +126,14 @@ def load_verified_sale_handouts(path: Path = SALE_HANDOUTS) -> list[dict]:
         urls = [handout["source_url"], *handout["previous_urls"]]
         if len(urls) != len(set(urls)):
             raise ValueError(f"Duplicate verified sale handout URL: {day}")
-        for url in urls:
-            parts = urlsplit(url)
-            if (parts.scheme != "https" or parts.netloc != "www.td.gov.hk"
-                    or parts.query or parts.fragment or not parts.path.startswith("/filemanager/")
-                    or not parts.path.lower().endswith(".pdf")):
-                raise ValueError(f"Invalid verified sale handout URL: {day}")
+        if not all(is_td_pdf(url) for url in urls):
+            raise ValueError(f"Invalid verified sale handout URL: {day}")
+        unsold = handout.get("unsold_marks", {})
+        if sales.keys() & unsold.keys() or any(
+            not re.fullmatch(r"(?:[A-Z]{1,2})?[0-9]{1,4}", mark)
+            or type(page) is not int or page <= 0 for mark, page in unsold.items()
+        ):
+            raise ValueError(f"Invalid verified unsold marks: {day}")
         filename = handout.get("archive_filename")
         if filename:
             if not re.fullmatch(rf"{day}_[a-f0-9]{{10}}\.pdf", filename):
@@ -108,6 +152,8 @@ def enrich_sources(data: Path, rounds: list[dict]) -> dict:
     already-indexed rounds can gain omitted unsold rows from a verified handout.
     """
     sale_handouts = load_verified_sale_handouts()
+    repairs = load_auction_record_repairs()
+    archives = repairs["archived_pdfs"]
     counts = {}
     for dataset in CHILD_DATASETS:
         handouts_by_source = {
@@ -143,15 +189,48 @@ def enrich_sources(data: Path, rounds: list[dict]) -> dict:
                     rows.append({"auction_date": auction["start_date"], "single_line": record["mark"],
                                  "double_line": None, "amount_hkd": None, "pdf_url": auction["source_url"],
                                  "page": record["page"]})
+        if dataset == "tvrm_physical":
+            existing_marks = {identity(row)[:2] for row in rows}
+            for handout in sale_handouts:
+                day = handout["auction_date"]
+                if day not in dates:
+                    continue
+                for mark, page in handout.get("unsold_marks", {}).items():
+                    if (day, mark) not in existing_marks:
+                        display = re.sub(r"^([A-Z]+)([0-9]+)$", r"\1 \2", mark)
+                        rows.append({"auction_date": day, "single_line": display,
+                                     "double_line": None, "amount_hkd": None,
+                                     "pdf_url": handout["source_url"], "page": page})
+                verified.update({
+                    (day, mark): {"status": "unsold", "amount_hkd": None}
+                    for mark in handout.get("unsold_marks", {})
+                })
+        corrections = {
+            (item["auction_date"], item["mark"]): item for item in repairs["price_corrections"]
+            if item["dataset"] == dataset and item["auction_date"] in dates
+        }
+        corrected = set()
         for row in rows:
             key = identity(row)
-            handout = handouts_by_source.get((key[0], row.get("pdf_url")))
+            original_url = row.get("pdf_url")
+            handout = handouts_by_source.get((key[0], original_url))
             if handout:
                 row["pdf_url"] = handout["published_url"]
                 if handout.get("archive_path"):
                     row.update(source_url=handout["source_url"], source_format="pdf", source_type="td_handout")
+            if archive := archives.get(original_url):
+                row["pdf_url"] = archived_pdf_url(archive)
+                if not row.get("source_url"):
+                    row.update(source_url=original_url, source_format="pdf", source_type="td_handout")
             record = verified.get(key[:2])
-            if record:
+            correction = corrections.get(key[:2])
+            if correction and original_url == correction["source_url"]:
+                if key[:2] in corrected or key[2] not in (correction["previous_amount_hkd"], correction["amount_hkd"]):
+                    raise ValueError(f"Verified price correction conflicts with index: {dataset} {key[:2]}")
+                row.update(amount_hkd=correction["amount_hkd"], page=correction["page"])
+                value = "sold"
+                corrected.add(key[:2])
+            elif record:
                 if row.get("amount_hkd") != record["amount_hkd"]:
                     raise ValueError(f"Verified amount conflicts with index: {dataset} {key[:2]}")
                 value = status({"result_status": record["status"]})
@@ -169,6 +248,8 @@ def enrich_sources(data: Path, rounds: list[dict]) -> dict:
                 raise ValueError(f"Priced outcome has no positive amount: {dataset} {key}")
             row["result_status"] = value
             row["result_text"] = LABELS[value][1]
+        if corrections.keys() != corrected:
+            raise ValueError(f"Verified price correction missing from index: {dataset} {corrections.keys() - corrected}")
         by_date = defaultdict(list)
         for row in rows:
             by_date[row["auction_date"]].append(row)
@@ -206,6 +287,8 @@ def enrich_sources(data: Path, rounds: list[dict]) -> dict:
                 )
             day = auction.get("auction_date")
             previous_url = auction.get("pdf_url")
+            if archive := archives.get(previous_url):
+                auction["archived_pdf_url"] = archived_pdf_url(archive)
             handout = handouts_by_source.get((day, previous_url))
             if dataset == "tvrm_physical" and handout and previous_url in handout["previous_urls"]:
                 auction.setdefault("lny_pdf_urls", [previous_url])

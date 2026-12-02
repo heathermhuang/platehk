@@ -198,6 +198,21 @@ def copy_verified_sale_pdfs(target: Path) -> None:
         copy_path(source, target / archive_path)
 
 
+def copy_retired_td_pdfs(target: Path) -> None:
+    from auction_outcomes import archived_pdf_path, load_auction_record_repairs
+
+    repairs = load_auction_record_repairs()
+    for source in repairs["archived_pdfs"].values():
+        path = ROOT / source["file"]
+        raw = path.read_bytes()
+        if not raw.startswith(b"%PDF-") or hashlib.sha256(raw).hexdigest() != source["sha256"]:
+            raise ValueError(f"Retained TD handout bytes changed: {source['file']}")
+        copy_path(path, target / archived_pdf_path(source))
+    for correction in repairs["price_corrections"]:
+        if hashlib.sha256((ROOT / correction["file"]).read_bytes()).hexdigest() != correction["sha256"]:
+            raise ValueError(f"Verified price correction handout bytes changed: {correction['file']}")
+
+
 def copy_public_data_files(target: Path) -> None:
     data_root = ROOT / "data"
     target_data = target / "data"
@@ -315,6 +330,7 @@ def build_assets(target: Path, *, require_market_snapshot: bool = False, allow_s
     copy_public_data_files(target)
     copy_eauction_source_pdfs(target)
     copy_verified_sale_pdfs(target)
+    copy_retired_td_pdfs(target)
     copy_private_market_signals(target, required=require_market_snapshot, allow_stale=allow_stale_market_snapshot)
 
     for rel in SPECIAL_ROOT_DIRS:

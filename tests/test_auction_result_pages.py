@@ -17,6 +17,7 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 import build_auction_result_pages as pages
 import build_popular_plate_pages as popular
 import verify_auction_result_sources as sources
+from auction_outcomes import load_auction_record_repairs
 from verified_auction_rounds import load_verified_rounds
 
 
@@ -24,6 +25,12 @@ class AuctionResultPageTests(unittest.TestCase):
     def setUp(self):
         self.sorted_rounds = load_verified_rounds()
         self.rounds = {r['id']: r for r in self.sorted_rounds}
+        archives = load_auction_record_repairs()['archived_pdfs']
+        self.published_sources = {
+            r['id']: (f"https://plate.hk/auction-sources/td/{archives[r['source_url']]['sha256']}.pdf"
+                      if r['source_url'] in archives else r['source_url'])
+            for r in self.sorted_rounds
+        }
 
     def test_source_counts_and_known_dispositions(self):
         expected = {
@@ -161,7 +168,11 @@ class AuctionResultPageTests(unittest.TestCase):
             with tempfile.TemporaryDirectory() as folder:
                 root = Path(folder)
                 pages.build(root)
-                self.assertEqual((root / pages.feed_path(lang).lstrip('/')).read_text(), rendered)
+                published = ET.parse(root / pages.feed_path(lang).lstrip('/'))
+                published_entries = published.findall('a:entry', ns)
+                self.assertEqual(len(published_entries), len(self.sorted_rounds))
+                for entry, r in zip(published_entries, self.sorted_rounds):
+                    self.assertEqual(entry.find("a:link[@rel='related']", ns).get('href'), self.published_sources[r['id']])
 
     def test_older_online_rounds_use_their_own_source_date_ranges(self):
         for key in ('tvrm_eauction-2026-09-03', 'tvrm_eauction-2026-08-20'):
@@ -187,4 +198,5 @@ class AuctionResultPageTests(unittest.TestCase):
                 for card, r in zip(cards, self.sorted_rounds):
                     self.assertEqual(card.select_one('h2 a')['href'], pages.public_path(r, lang))
                     self.assertIn(pages.money(r['official_proceeds_hkd']), card.get_text(' ', strip=True))
-                    self.assertIsNotNone(card.select_one(f'a[href="{r["source_url"]}"]'))
+                    source = self.published_sources[r['id']]
+                    self.assertIsNotNone(card.select_one(f'a[href="{source}"]'))

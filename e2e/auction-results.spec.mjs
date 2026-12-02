@@ -9,7 +9,10 @@ test('auction tool leads to complete result tables and exact historical search',
   await expect(page.locator('tr[data-status="unsold"]')).toHaveCount(163);
   await expect(page.locator('#mark-9549')).toContainText('Unsold (U/S)');
   await expect(page.locator('#mark-1314')).toContainText('HK$310,000');
-  await expect(page.locator('#mark-1314').getByRole('link', { name: 'Official PDF p. 1' })).toHaveAttribute('href', /www\.td\.gov\.hk\/.*#page=1$/);
+  const source = new URL(await page.locator('#mark-1314').getByRole('link', { name: 'Official PDF p. 1' }).getAttribute('href'), page.url());
+  expect(source.origin).toBe(new URL(page.url()).origin);
+  expect(source.pathname).toMatch(/^\/auction-sources\/td\/[a-f0-9]{64}\.pdf$/);
+  expect(source.hash).toBe('#page=1');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.locator('#mark-1314').getByRole('link', { name: 'Search record' }).click();
   await expect(page.locator('#rows tr[data-plate="1314"]')).toHaveCount(1);

@@ -40,7 +40,8 @@ test('a plate without an exact sale can show qualified historical comparisons', 
   await expect(page.locator('#plateComparables')).toContainText('distinct comparable plates');
   await expect(page.locator('#plateComparables')).toContainText('Median');
   await expect(page.locator('#plateComparables article.decision-result').first()).toContainText('168');
-  await expect(page.locator('#plateComparables article.decision-result').first().getByRole('link', { name: 'Check source' })).toHaveAttribute('href', /https:\/\/www\.td\.gov\.hk\//);
+  const candidateSource = new URL(cohort.rows[0].pdf_url || cohort.rows[0].source_url, 'https://plate.hk/').href;
+  await expect(page.locator('#plateComparables article.decision-result').first().getByRole('link', { name: 'Check source' })).toHaveAttribute('href', candidateSource);
   if (cohort.sample_size > cohort.rows.length) {
     const nextPage = await request.get('/api/comparables?q=AH168&page=2&page_size=8');
     expect(nextPage.ok()).toBe(true);

@@ -12,10 +12,10 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 if __package__:
-    from .auction_outcomes import LABELS as OUTCOME_LABELS
+    from .auction_outcomes import LABELS as OUTCOME_LABELS, archived_pdf_url, load_auction_record_repairs
     from .verified_auction_rounds import HANDOUT_STATUSES, load_verified_rounds
 else:
-    from auction_outcomes import LABELS as OUTCOME_LABELS
+    from auction_outcomes import LABELS as OUTCOME_LABELS, archived_pdf_url, load_auction_record_repairs
     from verified_auction_rounds import HANDOUT_STATUSES, load_verified_rounds
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -238,6 +238,12 @@ def render_index(lang: str, rounds: list[dict]) -> str:
 
 def build(target: Path = ROOT) -> list[dict[str, str]]:
     rounds = load_verified_rounds()
+    archives = load_auction_record_repairs()["archived_pdfs"]
+    for auction in rounds:
+        if archive := archives.get(auction["source_url"]):
+            if archive["sha256"] != auction["source_sha256"]:
+                raise ValueError(f"Archive does not match verified auction: {auction['id']}")
+            auction["source_url"] = archived_pdf_url(archive)
     for lang in ('zh', 'en'):
         pages = [(None, render_index(lang, rounds)), *((r, render_round(r, lang, rounds)) for r in rounds)]
         for r, page in pages:

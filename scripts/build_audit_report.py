@@ -6,11 +6,11 @@ import re
 from dataclasses import dataclass
 from collections import Counter
 try:
-    from auction_outcomes import status
+    from auction_outcomes import archived_pdf_url, load_auction_record_repairs, status
 except ModuleNotFoundError as error:
     if error.name != "auction_outcomes":
         raise
-    from scripts.auction_outcomes import status
+    from scripts.auction_outcomes import archived_pdf_url, load_auction_record_repairs, status
 from auction_datasets import CHILD_DATASETS, dataset_directory
 from verified_auction_rounds import load_verified_rounds
 from datetime import date
@@ -148,6 +148,7 @@ class FileRow:
 
 def build() -> int:
     today = date.today().isoformat()
+    archives = load_auction_record_repairs()["archived_pdfs"]
     files: list[dict] = []
     summary: dict[str, dict] = {}
     validation: dict[str, dict] = {}
@@ -284,12 +285,15 @@ def build() -> int:
                     pdf_ok = exists and _is_pdf_magic(pdf_local) and _filesize(pdf_local) > 1024
                 if pdf_ok:
                     ok += 1
+                archive = issue.get("archived_pdf_url") if url == issue.get("pdf_url") else None
+                if url in archives:
+                    archive = archived_pdf_url(archives[url])
                 files.append(
                     FileRow(
                         dataset=key,
                         issue_date=issue_date,
                         issue_label=issue_label,
-                        pdf_url=url,
+                        pdf_url=archive or url,
                         pdf_title=_url_basename(url),
                         local_path=_safe_local_path(pdf_local),
                         local_name=pdf_local.name if fname else "",

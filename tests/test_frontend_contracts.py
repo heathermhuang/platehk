@@ -828,6 +828,7 @@ class FrontendContractsTests(unittest.TestCase):
             self.assertTrue(
                 "Official source" in page_html
                 or "Source file" in page_html
+                or "Archived official PDF" in page_html
                 or "Source unavailable" in page_html,
                 path.name,
             )
@@ -852,7 +853,8 @@ class FrontendContractsTests(unittest.TestCase):
             for source in dataset.get("isBasedOn", []):
                 self.assertTrue(
                     source.startswith("https://www.td.gov.hk/")
-                    or source.startswith("https://plate.hk/data/"),
+                    or source.startswith("https://plate.hk/data/")
+                    or re.fullmatch(r"https://plate\.hk/auction-sources/(?:td/[a-f0-9]{64}|tvrm-physical/[0-9-]+|eauction/[0-9-]+)\.pdf", source),
                     f"{path.name}: {source}",
                 )
 
