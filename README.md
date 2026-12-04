@@ -1,6 +1,6 @@
 # Plate.hk
 
-![Plate.hk repository cover](docs/repo-cover-home.png)
+[![Live Plate.hk auction records search showing matches for 8889](docs/repo-cover-home.png)](https://plate.hk/?lang=zh&q=8889)
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache%202.0-111111.svg)](./LICENSE)
 ![Runtime: Python + Node](https://img.shields.io/badge/runtime-Python%20%2B%20Node-0f766e.svg)
