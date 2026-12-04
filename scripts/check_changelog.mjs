@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { releaseNotes } from "../assets/changelog-releases.mjs";
 
 const notesPath = "assets/changelog-releases.mjs";
-const publicPaths = /^(?:[^/]+\.html$|assets\/|cloudflare-worker\/|refresh-worker\/|services\/|api\/openapi\.yaml$|scripts\/(?:build_|update_|parse_|sync_))/;
+const publicFiles = /^(?:[^/]+\.html|agent\.md|auth\.md|skill\.md|llms\.txt|robots\.txt|sw\.js)$/;
+const publicDirectories = /^(?:(?:\.well-known|api|assets|auction-results|cloudflare-worker|data|mcp|plates|refresh-worker|services)\/|scripts\/(?:build_|update_|parse_|sync_))/;
 const isText = (value) => typeof value === "string" && value.trim().length > 0;
 
 const ids = new Set();
@@ -45,7 +46,7 @@ if (eventPath) {
   if (priorNotes.some(({ id }) => !ids.has(id))) {
     throw new Error("Keep existing changelog IDs and entries so published links stay valid.");
   }
-  if (changedPaths.some((path) => publicPaths.test(path)) && !addedNote && !rationale) {
+  if (changedPaths.some((path) => publicFiles.test(path) || publicDirectories.test(path)) && !addedNote && !rationale) {
     throw new Error("Add a bilingual entry to assets/changelog-releases.mjs or include 'Changelog: no public impact - <reason>' in the PR description.");
   }
 }
