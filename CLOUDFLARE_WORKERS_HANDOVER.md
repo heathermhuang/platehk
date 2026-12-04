@@ -1,4 +1,8 @@
-# Cloudflare Workers Handover for Claude Code
+# Cloudflare Workers migration handover
+
+> Historical handover. Use [Architecture](./docs/ARCHITECTURE.md) for current
+> runtime and component ownership, [Maintainer updates](./UPDATE.md) for
+> production deployment, and [Security](./SECURITY.md) for access controls.
 
 This project now has a full Cloudflare Workers runtime for the public site:
 - static frontend files are served from Workers Assets
@@ -121,7 +125,7 @@ npm run cf:deploy
 
 `npm run cf:deploy` builds the public assets, verifies required Worker secrets, then deploys.
 
-## Important follow-up work for Claude Code
+## Migration-era follow-up notes
 
 1. Replace isolate-local rate limiting with a Cloudflare-native control:
    - Rate Limiting binding
@@ -134,7 +138,7 @@ npm run cf:deploy
 3. Validate Service Worker behavior under the new host and asset origin.
 4. Keep public API docs and OpenAPI examples aligned to the clean Worker routes.
 
-## Risk notes
+## Migration-era risk notes
 
 - The Worker runtime is designed to preserve the current API contract first.
 - The biggest remaining migration risk is operational parity around:
