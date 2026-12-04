@@ -1,0 +1,235 @@
+// Dates follow the Hong Kong calendar for the linked change or deployment.
+export const releaseNotes = [
+  {
+    id: "auction-pdf-archive",
+    date: "2026-12-02",
+    prs: [92, 93, 94],
+    en: {
+      title: "Restored auction handouts and corrected historical results",
+      points: [
+        "Restored source links for 137 URLs used by auction records and 42 additional auction summaries, using verified copies of retired Transport Department PDFs.",
+        "Verified 704 sale outcomes, added 492 marks explicitly listed as unsold, and corrected the 21 March 2009 sale of JY to HK$1,200,000."
+      ]
+    },
+    zh: {
+      title: "恢復拍賣結果 PDF 並修正歷史紀錄",
+      points: [
+        "以經核對的運輸署 PDF 存檔，恢復拍賣紀錄使用的 137 個來源連結及另 42 個拍賣摘要連結。",
+        "核實 704 筆成交結果，補入 492 個官方列明未售出的號碼，並將 2009 年 3 月 21 日 JY 的成交價修正為 HK$1,200,000。"
+      ]
+    }
+  },
+  {
+    id: "search-for-agents",
+    date: "2026-12-02",
+    prs: [91],
+    en: {
+      title: "Made site search discoverable from Markdown",
+      points: ["AI tools reading the Plate.hk agent, authentication or MCP guides as Markdown can discover the same site search endpoint advertised in HTML."]
+    },
+    zh: {
+      title: "在 Markdown 指南公開網站搜尋入口",
+      points: ["AI 工具讀取 Plate.hk 的代理、驗證或 MCP Markdown 指南時，亦可發現 HTML 頁面所列的同一網站搜尋端點。"]
+    }
+  },
+  {
+    id: "verified-refresh-publication",
+    date: "2026-11-29",
+    prs: [90],
+    en: {
+      title: "Made data refresh verification safer to roll back",
+      points: ["The refresh pipeline publishes the verification receipt and correction queue together, so rolling back a release preserves newer source corrections."]
+    },
+    zh: {
+      title: "改善資料更新的核對及回復程序",
+      points: ["更新程序會一併發佈核對記錄及待處理更正，回復至舊版本時仍可保留其後發現的來源更正。"]
+    }
+  },
+  {
+    id: "january-online-round",
+    date: "2026-11-28",
+    prs: [86, 87, 88],
+    en: {
+      title: "Corrected the January online round and preserved old links",
+      points: [
+        "Classified the 8–12 January 2026 round as E-Auction after matching all 220 marks to the official handout and workbook. Recorded proceeds total HK$1,550,000.",
+        "Existing issue links and offline API paths resolve to the corrected results."
+      ]
+    },
+    zh: {
+      title: "修正一月拍牌易場次並保留舊連結",
+      points: [
+        "根據官方結果冊及工作簿逐一核對 220 個號碼後，將 2026 年 1 月 8 至 12 日場次歸類為拍牌易，總成交金額為 HK$1,550,000。",
+        "原有場次連結及離線 API 路徑可繼續查閱修正後的結果。"
+      ]
+    }
+  },
+  {
+    id: "privacy-aware-usage-measurement",
+    date: "2026-11-25",
+    prs: [85],
+    en: {
+      title: "Updated the privacy notice for site usage measurement",
+      points: ["Page-section and exact-match activity can be measured without sending plate numbers, search text or URL queries to the AEO collector. Existing privacy opt-outs apply."]
+    },
+    zh: {
+      title: "更新網站使用統計的私隱聲明",
+      points: ["網站可統計頁面區段及完全相符查詢的使用情況，毋須向 AEO 統計服務發送車牌、搜尋文字或網址查詢參數。現有退出統計設定繼續適用。"]
+    }
+  },
+  {
+    id: "lookup-and-auction-workflows",
+    date: "2026-11-22",
+    prs: [84],
+    en: {
+      title: "Improved lookup, reminders, and verified result pages",
+      points: [
+        "Made exact history, budget discovery and official availability easier to reach from search, and brought manual entry forward on the camera page.",
+        "Added closing reminders for active online auctions and made full results and the official PDF easier to find on verified round pages."
+      ]
+    },
+    zh: {
+      title: "改善車牌查詢、拍賣提醒及已核對結果頁",
+      points: [
+        "搜尋工具旁可直接查閱完整號碼的成交紀錄、按預算找車牌及前往官方可用號碼服務；相機頁優先顯示手動輸入。",
+        "進行中的拍牌易場次可設定截止提醒；已核對場次頁更容易找到完整結果及官方 PDF。"
+      ]
+    }
+  },
+  {
+    id: "e-auction-coverage-recovery",
+    date: "2026-11-15",
+    prs: [81, 82],
+    en: {
+      title: "Recovered three missing E-Auction rounds",
+      points: [
+        "Imported 660 records across the 8–12 October, 22–26 October and 5–9 November rounds, including 10 special-fee allocations.",
+        "The freshness audit now requires recent source coverage and checks for official handouts that have yet to be published."
+      ]
+    },
+    zh: {
+      title: "補回三場拍牌易結果",
+      points: [
+        "補入 10 月 8 至 12 日、10 月 22 至 26 日及 11 月 5 至 9 日共 660 筆紀錄，包括 10 筆特別費用分配。",
+        "資料時效審核現須確認近期官方來源覆蓋，並檢查是否仍有官方結果冊未收錄。"
+      ]
+    }
+  },
+  {
+    id: "advertised-seller-mobiles",
+    date: "2026-11-10",
+    prs: [77],
+    en: {
+      title: "Extended paid contact access to advertised seller mobiles",
+      points: ["Eligible listings with a single advertised Hong Kong mobile can use the existing HK$99 checkout. The listing and checkout indicate when WhatsApp availability is unverified."]
+    },
+    zh: {
+      title: "付費聯絡資料涵蓋賣家刊登的香港手機號碼",
+      points: ["刊有單一香港手機號碼的合資格放售資料可使用現有 HK$99 付款流程。頁面及付款流程會說明 WhatsApp 是否未經核實。"]
+    }
+  },
+  {
+    id: "community-page",
+    date: "2026-10-25",
+    prs: [66, 71],
+    en: {
+      title: "Published a bilingual community page",
+      points: ["The lightweight community page carries Plate.hk’s HK.app badge and links back to the site without requiring JavaScript."]
+    },
+    zh: {
+      title: "推出中英文社群頁面",
+      points: ["簡潔的社群頁面展示 Plate.hk 的 HK.app 徽章並連回網站，無需執行 JavaScript。"]
+    }
+  },
+  {
+    id: "public-agent-access",
+    date: "2026-10-19",
+    prs: [63, 64, 65],
+    en: {
+      title: "Added self-service API keys for public auction data",
+      points: [
+        "Agents can discover the API and MCP tools, create a revocable 24-hour key for public auction reads, and hand off revocation control with a one-time claim link."
+      ]
+    },
+    zh: {
+      title: "推出公開拍賣資料自助 API 金鑰",
+      points: [
+        "AI 代理可發現 API 及 MCP 工具，自助建立 24 小時有效、可撤銷的公開拍賣資料金鑰，並透過一次性認領連結交接撤銷權限。"
+      ]
+    }
+  },
+  {
+    id: "seller-contact-checkout",
+    date: "2026-10-15",
+    prs: [40, 54, 56, 61],
+    en: {
+      title: "Introduced HK$99 checkout for eligible seller contacts",
+      points: [
+        "Eligible listings can reveal the advertised seller contact through a one-time Stripe payment. Checkout collects the buyer’s support contact details for purchase recovery or refunds.",
+        "Listings without an eligible contact display an availability status."
+      ]
+    },
+    zh: {
+      title: "為合資格的賣家聯絡資料推出 HK$99 付款流程",
+      points: [
+        "買家可經 Stripe 一次付款，查看合資格放售資料中刊登的賣家聯絡資料；付款時提供的買家聯絡資料用於購買支援或退款。",
+        "未有合資格聯絡資料的放售項目會顯示可用狀態。"
+      ]
+    }
+  },
+  {
+    id: "photo-plate-scan",
+    date: "2026-10-10",
+    prs: [47, 48, 49],
+    en: {
+      title: "Added plate scanning from uploaded photos",
+      points: [
+        "Choose and preview a photo locally, then select AI Scan to look up the plate. The camera page also accepts full-width text in manual searches.",
+        "Fixed live-camera recognition and kept scan results reachable on taller phones."
+      ]
+    },
+    zh: {
+      title: "加入相片車牌辨識",
+      points: [
+        "可在裝置上選擇及預覽相片，再按「AI 掃描」查詢車牌。相機頁手動搜尋亦支援全形文字。",
+        "修正即時相機辨識，並讓較長螢幕的手機可順利瀏覽辨識結果。"
+      ]
+    }
+  },
+  {
+    id: "transport-department-migration",
+    date: "2026-10-09",
+    prs: [42, 44, 46],
+    en: {
+      title: "Restored updates after official source pages moved",
+      points: [
+        "Switched auction refreshes to the Transport Department’s new result and calendar pages, retaining historical sources and handling new date and link formats."
+      ]
+    },
+    zh: {
+      title: "運輸署網頁遷移後恢復資料更新",
+      points: [
+        "改用運輸署新版拍賣結果及日程頁面更新資料，保留歷史來源，並支援新的日期與連結格式。"
+      ]
+    }
+  },
+  {
+    id: "auction-records-first",
+    date: "2026-10-05",
+    prs: [32, 34, 35],
+    en: {
+      title: "Streamlined auction search on desktop and mobile",
+      points: [
+        "The homepage groups search, prices, dates and sources together. Partial matching is the default and exact lookup remains available.",
+        "Plate badges retain their original one-line or two-line layout, and verified round summaries are available in the auction archive."
+      ]
+    },
+    zh: {
+      title: "改善桌面及手機的拍賣搜尋",
+      points: [
+        "首頁集中顯示搜尋、成交價、日期與來源。搜尋預設為部分比對，亦可選擇完全相符。",
+        "車牌保留原有單行或雙行樣式；已核對的場次摘要可在拍賣結果存檔查閱。"
+      ]
+    }
+  }
+];

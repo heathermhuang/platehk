@@ -84,3 +84,22 @@ test('topbar navigation keeps its links and current page when language changes i
     await expect(more).not.toHaveAttribute('open');
   }
 });
+
+
+test('changelog shows translated releases, sources and archived entries', async ({page}) => {
+  for (const [lang, latestTitle, releasesLabel] of [
+    ['en', 'Restored auction handouts and corrected historical results', 'GitHub Releases'],
+    ['zh', '恢復拍賣結果 PDF 並修正歷史紀錄', 'GitHub 發佈記錄'],
+  ]) {
+    await page.goto(`/changelog.html?lang=${lang}#photo-plate-scan`);
+    const latest = page.locator('#auction-pdf-archive');
+    await expect(latest.getByRole('heading')).toContainText(latestTitle);
+    await expect(latest.getByRole('link', {name: '#93', exact: true})).toHaveAttribute('href', 'https://github.com/heathermhuang/platehk/pull/93');
+    await expect(page.getByRole('link', {name: releasesLabel, exact: true})).toHaveAttribute('href', 'https://github.com/heathermhuang/platehk/releases');
+    const archive = page.locator('.changelog-archive');
+    await expect(archive).toHaveAttribute('open', '');
+    await expect(archive.locator('#photo-plate-scan')).toBeVisible();
+    await expect(archive.getByRole('heading', {name: /^2026-09-29/})).toBeVisible();
+    await expect(page.locator('#changelogStatus > div')).toHaveCount(3);
+  }
+});

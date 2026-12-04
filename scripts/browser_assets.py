@@ -26,6 +26,7 @@ STAMPED_ASSETS = (
     "auction-outcomes.js", "camera.js", "audit.js", "api-page.js", "search-key.js", "auction-tools.js",
     "auction-datasets.js", "index.preferences.js", "index.market.js", "plate.market.js", "contact-unlock.js",
     "request-deadline.js", "auction-event-range.js", "auction-event-feed.js", "auction-result-page.js",
+    "changelog.js",
 )
 
 

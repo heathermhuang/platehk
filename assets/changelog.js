@@ -1,9 +1,13 @@
+import { releaseNotes } from "./changelog-releases.mjs";
+
       const I18N = {
         zh: {
           pageTitle: "更新日誌 | Plate.hk",
           title: "更新日誌",
           back: "← 返回首頁",
-          updated: "文件修訂：2026年9月28日",
+          updated: (date) => `最新更新：${date}`,
+          releaseLinks: "GitHub 發佈記錄",
+          sourceLabel: "相關變更",
           currentNote: "產品更新與每日資料同步分開顯示；下方狀態直接讀取最新審核輸出。",
           archiveLabel: (count) => `較早的更新（${count}）`,
           statusLoading: "正在讀取最新資料狀態…",
@@ -515,7 +519,9 @@
           pageTitle: "Changelog | Plate.hk",
           title: "Changelog",
           back: "← Back to Home",
-          updated: "Product notes revised: 28 September 2026",
+          updated: (date) => `Latest product update: ${date}`,
+          releaseLinks: "GitHub Releases",
+          sourceLabel: "Related changes",
           currentNote: "Product releases and daily data refreshes are shown separately. The status below reads the latest audit output directly.",
           archiveLabel: (count) => `Earlier updates (${count})`,
           statusLoading: "Loading the latest data status…",
@@ -995,28 +1001,43 @@
       document.documentElement.lang = lang === "en" ? "en" : "zh-HK";
       document.title = t.pageTitle;
       document.getElementById("title").textContent = t.title;
-      document.getElementById("updated").textContent = t.updated;
+      const items = [
+        ...releaseNotes.map(({ id, date, prs, [lang]: translation }) => ({ id, date, prs, ...translation })),
+        ...t.items
+      ];
+      document.getElementById("updated").textContent = t.updated(items[0].date);
       const backLink = document.getElementById("backLink");
       backLink.textContent = t.back;
       backLink.href = `./index.html?lang=${lang}`;
 
+      const github = "https://github.com/heathermhuang/platehk";
       const entryMarkup = (item) => `
-          <section class="entry">
+          <section class="entry"${item.id ? ` id="${item.id}"` : ""}>
             <h3>${item.date} · ${item.title}</h3>
             <ul>${item.points.map((p) => `<li>${p}</li>`).join("")}</ul>
+            ${item.prs ? `<p class="meta">${t.sourceLabel} · ${item.prs.map((number) =>
+              `<a href="${github}/pull/${number}">#${number}</a>`
+            ).join(" · ")}</p>` : ""}
           </section>`;
       const entries = document.getElementById("entries");
-      const recent = t.items.slice(0, 8);
-      const archived = t.items.slice(8);
+      const recent = items.slice(0, 8);
+      const archived = items.slice(8);
       entries.innerHTML = `
         <div class="changelog-current">
-          <p>${t.currentNote}</p>
+          <p>${t.currentNote} <a href="${github}/releases">${t.releaseLinks}</a></p>
           <div class="info-live-status" id="changelogStatus" aria-live="polite">
             <div><strong>${t.statusLoading}</strong></div>
           </div>
         </div>
         ${recent.map(entryMarkup).join("")}
         ${archived.length ? `<details class="changelog-archive"><summary>${t.archiveLabel(archived.length)}</summary>${archived.map(entryMarkup).join("")}</details>` : ""}`;
+
+      if (location.hash) {
+        const linkedEntry = document.getElementById(location.hash.slice(1));
+        const archive = linkedEntry?.closest("details");
+        if (archive) archive.open = true;
+        linkedEntry?.scrollIntoView();
+      }
 
       async function renderStatus() {
         const status = document.getElementById("changelogStatus");
@@ -1035,4 +1056,3 @@
         }
       }
       renderStatus();
-    

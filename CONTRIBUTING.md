@@ -56,9 +56,14 @@ Deployment staging builds its own inventory from the versioned HTML.
 ## Pull requests
 
 - Keep changes scoped and explain whether they affect generated data, frontend behavior, or both.
+- Add a dated entry in `assets/changelog-releases.mjs` for public changes. Give it a stable ID, English and Traditional Chinese copy, and the related PR number or numbers. Use the Hong Kong calendar date. For internal changes covered by the check, give a reason in the PR description as `Changelog: no public impact - reason`.
 - Include the official source URL or document reference when adding or correcting auction data.
 - Call out any intentional schema, cache, or service-worker changes.
 - Do not commit secrets, credentials, or local config files.
+
+## GitHub releases
+
+After verifying production, publish a GitHub Release for a user-facing milestone with a dated tag and the deployed source commit. Link the relevant public changelog entries. Routine generated data refreshes appear in the site’s audit status.
 
 ## Security
 
