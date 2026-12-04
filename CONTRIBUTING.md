@@ -10,15 +10,12 @@ Thanks for contributing to Plate.hk.
 
 ## Local setup
 
-```bash
-python3 -m pip install --user -r requirements.txt
-npm install
-```
-
-Start the local site:
+Follow the [Quick Start](./README.md#quick-start) to install the locked dependencies
+and start the local site. For the full validation suite, also install the
+introduction service's test dependencies:
 
 ```bash
-./scripts/run_local.sh 8080
+npm ci --prefix services/whatsapp-introductions
 ```
 
 ## Common workflows

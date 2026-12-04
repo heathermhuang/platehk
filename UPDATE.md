@@ -297,11 +297,9 @@ npm run cf:secrets:check
 npm run cf:deploy
 ```
 
-GitHub Actions 使用較窄的 CI 部署命令，避免自動更新因 secret-list 查詢逾時而卡住：
-
-```bash
-npm run cf:deploy:ci
-```
+GitHub Actions 的市場更新使用 `npm run cf:deploy:ci`，需要最新且完整的市場快照。
+官方拍賣資料更新使用 `npm run cf:deploy:official`，可沿用上一份完整快照；網站仍會隱藏過期訊號。
+兩個命令都會先核對必要的 Worker secret。詳見[市場資料失效處理](#marketplace-failure-and-expiry)。
 
 4. 部署後驗證：
 - `/api/search?dataset=all&q=88&page=1&page_size=5&sort=amount_desc`

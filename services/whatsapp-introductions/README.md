@@ -1,6 +1,6 @@
 # Plate.hk WhatsApp Introductions
 
-Low-volume, buyer-confirmed introductions for Plate.hk. This service is deliberately separate from the auction-data Worker and the privacy-minimised 28car signal feed.
+This HK$199 pilot covers low-volume, buyer-confirmed introductions. For the current buyer-facing checkout, see [the HK$99 seller mobile unlock](../../docs/whatsapp-contact-unlock.md).
 
 ## What it does
 
@@ -29,7 +29,7 @@ Required Render secrets:
 
 After the first deploy, scan the QR printed in Render logs using the existing Plate.hk WhatsApp account. The browser profile and encrypted workflow state live only on the persistent disk. The workflow ignores ordinary direct messages and unrelated group messages before recording message IDs or sending replies. It handles structured Plate.hk buyer/seller drafts and consent commands, and accepts group confirmation only from the matched buyer in the matching introduction group. OpenWA still links to the account as a WhatsApp Web session; this application filter does not limit the linked device's account access.
 
-Set `INTRODUCTION_SERVICE_URL` and `INTRODUCTION_WHATSAPP_NUMBER` on the Plate.hk Cloudflare Worker only after `/health` reports WhatsApp `READY` and a test Stripe payment/refund passes. The browser uses the public number to compose drafts locally; it does not route offer details through Render before the user presses Send. Until activation, the existing direct WhatsApp flow remains active and seller-introduction controls stay hidden.
+Set `INTRODUCTION_SERVICE_URL` and `INTRODUCTION_WHATSAPP_NUMBER` on the Plate.hk Cloudflare Worker only after `/health` reports WhatsApp `READY` and a test Stripe payment/refund passes. The browser uses the public number to compose drafts locally; it does not route offer details through Render before the user presses Send. The public site currently uses the paid seller mobile unlock for eligible listings.
 
 ## Local verification
 
