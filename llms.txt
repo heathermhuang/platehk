@@ -76,6 +76,7 @@ Search auction records without JavaScript:
 Public server-side search API:
 - Health check: /api/health
 - Exact plate search: https://plate.hk/api/search?dataset=all&q=5555&mode=exact&sort=amount_desc&page=1&page_size=20
+- Partial search: /api/search?dataset=all&q=88&sort=amount_desc&page=1&page_size=20
 - Historical comparisons: /api/comparables?q=AH168 (same complete number and two-letter prefix tier; structural comparison, not an official mark category; may return a cohort without an exact AH168 sale)
 - Issues: /api/issues?dataset=pvrm
 - Issue: /api/issue?dataset=pvrm&auction_date=2026-01-17
