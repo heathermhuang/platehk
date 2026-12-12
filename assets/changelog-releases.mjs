@@ -1,6 +1,19 @@
 // Dates follow the Hong Kong calendar for the linked change or deployment.
 export const releaseNotes = [
   {
+    id: "html-auction-search",
+    date: "2026-12-12",
+    prs: [99],
+    en: {
+      title: "Added auction search without JavaScript",
+      points: ["Search results at /search now include historical amounts, auction dates or year ranges, official source links, and the matching JSON request in the initial HTML."]
+    },
+    zh: {
+      title: "新增毋須 JavaScript 的拍賣搜尋",
+      points: ["/search 的初始 HTML 已包含歷史拍賣金額、拍賣日期或年份範圍、官方來源連結及相應的 JSON 查詢。"]
+    }
+  },
+  {
     id: "auction-pdf-archive",
     date: "2026-12-02",
     prs: [92, 93, 94],

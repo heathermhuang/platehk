@@ -36,7 +36,8 @@ Plate.hk is the independent, non-government search layer across PVRM, TVRM physi
 ## Best machine-readable entrypoints
 
 - API index: `/api/v1/index.json`
-- Search API: `/api/search?dataset=all&q=88&page=1&page_size=20&sort=amount_desc`
+- HTML search with records in the initial response: [5555 example](/search?q=5555&lang=en)
+- Exact plate JSON search: `/api/search?dataset=all&q=5555&mode=exact&page=1&page_size=20&sort=amount_desc`
 - Historical comparisons: `/api/comparables?q=AH168` (other two-letter traditional-pattern marks with the same complete number and prefix tier; structural comparison, not an official category or valuation)
 - Issue list API: `/api/issues?dataset=pvrm`
 - Single issue API: `/api/issue?dataset=pvrm&auction_date=2026-01-17`

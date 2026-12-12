@@ -172,7 +172,7 @@ self.addEventListener('fetch', (event) => {
   if (req.headers.has("authorization")) return;
   // Calendar exports confirm the current event, while the agenda can replay its cache.
   if (url.pathname.endsWith("/data/events.json") && req.headers.get("x-platehk-event-read") === "network") return;
-  if (url.pathname === "/api/market_signal"
+  if (["/search", "/search/"].includes(url.pathname) || url.pathname === "/api/market_signal"
       || url.pathname.startsWith("/api/contact/") || url.pathname.startsWith("/api/agent/")
       || ["/contact.html", "/agent/claim", "/agent-claim", "/agent-claim.html"].includes(url.pathname)) return;
 
