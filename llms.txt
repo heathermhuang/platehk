@@ -66,9 +66,16 @@ Agent-readable guidance:
 - MCP Server Card (SEP path): /.well-known/mcp-server-card
 - MCP transport: /mcp
 
+Search auction records without JavaScript:
+- HTML search form: https://plate.hk/search
+- Exact plate example: https://plate.hk/search?q=5555&lang=en
+- The initial HTML includes auction records, dates or year ranges, recorded amounts, source links, pagination, and a link to the matching JSON response.
+- HTML search matches the complete normalized plate by default (mode=exact). Use mode= for a partial match. Optional parameters include dataset, issue, sort, page, and page_size. The defaults are dataset=all, sort=amount_desc, page=1, and page_size=20.
+- The JSON API defaults to partial matching. Pass mode=exact to look up a complete plate without mixing in longer marks that contain the same text.
+
 Public server-side search API:
 - Health check: /api/health
-- Search: /api/search?dataset=all&q=88&sort=amount_desc&page=1&page_size=20
+- Exact plate search: https://plate.hk/api/search?dataset=all&q=5555&mode=exact&sort=amount_desc&page=1&page_size=20
 - Historical comparisons: /api/comparables?q=AH168 (same complete number and two-letter prefix tier; structural comparison, not an official mark category; may return a cohort without an exact AH168 sale)
 - Issues: /api/issues?dataset=pvrm
 - Issue: /api/issue?dataset=pvrm&auction_date=2026-01-17

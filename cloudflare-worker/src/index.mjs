@@ -1,6 +1,7 @@
 import { getStaticText } from "./static-assets.mjs";
 import { handleContactUnlock, handleContactWebhook } from "./contact-unlock.mjs";
 import { handleApiRequest } from "./api.mjs";
+import { renderSearchResponse } from "./search-page.mjs";
 import { guardAgentRead, handleAgentRegistration } from "./agent-registration.mjs";
 export { AgentRegistrationStore } from "./agent-registration.mjs";
 import { ApiError, handleApiError } from "./http.mjs";
@@ -454,6 +455,18 @@ export default {
     }
     const canonicalHtmlRedirect = redirectToCanonicalHtml(request, url);
     if (canonicalHtmlRedirect) return canonicalHtmlRedirect;
+    if (url.pathname === "/search/" && ["GET", "HEAD"].includes(request.method)) {
+      url.pathname = "/search";
+      return Response.redirect(url, 301);
+    }
+    if (url.pathname === "/search" || url.pathname === "/search/") {
+      const response = await renderSearchResponse(request, env, url);
+      const primaryHost = isPrimaryHost(url.hostname);
+      const headers = securityHeadersForAsset(request, response, { noindex: !primaryHost });
+      if (primaryHost && url.searchParams.has("q")) headers.set("x-robots-tag", "noindex, follow");
+      if (primaryHost) appendDiscoveryLinkHeaders(headers, url);
+      return new Response(response.body, { status: response.status, headers });
+    }
     if (["/agent/claim", "/agent-claim", "/agent-claim.html"].includes(url.pathname)) {
       if (!["GET", "HEAD"].includes(request.method)) return new Response(null, { status: 405, headers: { allow: "GET, HEAD", "cache-control": "no-store" } });
       // Fetch the clean asset path directly. Cloudflare redirects .html assets;
