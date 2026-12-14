@@ -1,6 +1,19 @@
 // Dates follow the Hong Kong calendar for the linked change or deployment.
 export const releaseNotes = [
   {
+    id: "search-language-links",
+    date: "2026-12-14",
+    prs: [100],
+    en: {
+      title: "Simplified links to auction search",
+      points: ["Switching to Traditional Chinese on the English search form now takes you directly to /search. Each language has its own preferred URL for search engines."]
+    },
+    zh: {
+      title: "簡化拍賣搜尋頁面的語言連結",
+      points: ["從英文搜尋頁面切換至繁體中文時，現在會直接前往 /search。中英文頁面亦各自標明供搜尋引擎使用的標準網址。"]
+    }
+  },
+  {
     id: "html-auction-search",
     date: "2026-12-12",
     prs: [99],

@@ -161,15 +161,24 @@ export async function renderSearchResponse(request, env, url) {
   const title = escapedQuery ? `${escapedQuery} · ${labels.title}` : labels.title;
   const jsonHref = status >= 400 ? "/api/search?dataset=all&amp;q=5555&amp;mode=exact&amp;page_size=20"
     : escapeHtml(apiUrl.pathname + apiUrl.search);
-  const languageUrl = query && status === 200 ? new URL(resultsUrl) : new URL("/search", url);
-  languageUrl.searchParams.set("lang", lang === "en" ? "zh-HK" : "en");
-  const languageHref = escapeHtml(languageUrl.pathname + languageUrl.search);
+  const formPaths = { "zh-HK": "/search", en: "/search?lang=en" };
+  const otherLang = lang === "en" ? "zh-HK" : "en";
+  let languageHref = formPaths[otherLang];
+  if (query && status === 200) {
+    resultsUrl.searchParams.set("lang", otherLang);
+    languageHref = escapeHtml(resultsUrl.pathname + resultsUrl.search);
+  }
+  const formLinks = url.searchParams.has("q") ? "" : `
+  <link rel="canonical" href="https://plate.hk${formPaths[lang]}">
+  <link rel="alternate" hreflang="zh-HK" href="https://plate.hk${formPaths["zh-HK"]}">
+  <link rel="alternate" hreflang="en" href="https://plate.hk${formPaths.en}">
+  <link rel="alternate" hreflang="x-default" href="https://plate.hk${formPaths["zh-HK"]}">`;
   return new Response(`<!doctype html>
 <html lang="${lang}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>${title} | Plate.hk</title>
+  <title>${title} | Plate.hk</title>${formLinks}
   <link rel="alternate" type="application/json" href="${jsonHref}">
   <link rel="describedby" type="text/plain" href="/llms.txt">
   <style>
@@ -186,7 +195,7 @@ export async function renderSearchResponse(request, env, url) {
   </style>
 </head>
 <body>
-  <header><a href="/">Plate.hk</a> <a href="${languageHref}" lang="${lang === "en" ? "zh-HK" : "en"}">${lang === "en" ? "繁體中文" : "English"}</a></header>
+  <header><a href="/">Plate.hk</a> <a href="${languageHref}" lang="${otherLang}">${lang === "en" ? "繁體中文" : "English"}</a></header>
   <main>
     <h1>${title}</h1>
     <form action="/search" method="get">
