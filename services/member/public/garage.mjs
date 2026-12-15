@@ -118,29 +118,34 @@ link(nav, t('Search plates', '搜尋車牌'), `https://plate.hk/?lang=${zh ? 'zh
 const language = new URL(location.href);
 language.searchParams.set('lang', zh ? 'en' : 'zh');
 if (signIn) language.hash = new URLSearchParams({ signIn }).toString();
-link(nav, t('繁體中文', 'English'), language.href);
+const languageLink = link(nav, t('繁體中文', 'English'), language.href);
 let signOutButton;
 let activeMember = null;
 if (features.marketplace) button(nav, t('Marketplace', '交易平台'), () => marketplace(activeMember));
 
-function signInView() {
+function authPanel(title, focus = false) {
   view.replaceChildren();
+  const box = section(title);
+  box.className = 'auth-panel';
+  if (focus) {
+    const heading = box.querySelector('h2');
+    heading.tabIndex = -1;
+    heading.focus();
+  }
+  return box;
+}
+
+function signInView(emailAddress = '', focus = false) {
   if (!features.signIn) {
-    const pending = section(t('Membership is opening in stages', '會員服務分階段開放'));
+    const pending = authPanel(t('Membership is opening in stages', '會員服務分階段開放'), focus);
     element('p', t('Guest search and the public auction history are available on Plate.hk.',
       '你可繼續在 Plate.hk 使用訪客搜尋及查閱公開拍賣紀錄。'), pending);
     return;
   }
-  const box = section(t('Sign in by email', '以電郵登入'));
-  if (signIn) {
-    element('p', t('Continue in the browser that requested this link.', '請在申請此連結的瀏覽器繼續。'), box);
-    button(box, t('Confirm sign-in', '確認登入'), async () => {
-      await api('/api/auth/confirm', 'POST', { signIn });
-      location.replace('/?lang=' + (zh ? 'zh' : 'en'));
-    }, true);
-  }
+  const box = authPanel(t('Sign in by email', '以電郵登入'), focus);
+  element('p', t('We’ll email you a link to sign in to My Garage.', '我們會發送電郵連結，讓你登入我的車房。'), box);
   const form = element('form', '', box);
-  const email = input(form, t('Email address', '電郵地址'), 'email');
+  const email = input(form, t('Email address', '電郵地址'), 'email', emailAddress);
   email.required = true;
   email.autocomplete = 'email';
   const send = element('button', t('Send sign-in link', '發送登入連結'), form);
@@ -148,15 +153,44 @@ function signInView() {
   form.addEventListener('submit', async event => {
     event.preventDefault();
     send.disabled = true;
+    notice('');
+    const address = email.value.trim();
     try {
-      await api('/api/auth/start', 'POST', { email: email.value, lang: zh ? 'zh' : 'en' });
+      await api('/api/auth/start', 'POST', { email: address, lang: zh ? 'zh' : 'en' });
+      const inbox = authPanel(t('Check your inbox', '請查閱電郵'), true);
+      element('p', address, inbox).className = 'sign-in-address';
       notice(features.synthetic ? t('Check your test inbox for a link. Open it in this browser within 15 minutes.',
         '請在測試信箱查閱連結，並於 15 分鐘內以此瀏覽器開啟。')
         : t('If this address can sign in, a link will arrive by email. Open it in this browser within 15 minutes.',
           '如這個電郵地址可登入，你將收到連結。請於 15 分鐘內以此瀏覽器開啟。'));
+      button(inbox, t('Use a different address or request a fresh link', '使用其他電郵地址或重新申請連結'), () => signInView(address, true));
     } catch (error) { showError(error); }
     finally { send.disabled = false; }
   });
+}
+
+function requestNewLink() {
+  language.hash = '';
+  languageLink.href = language.href;
+  signInView('', true);
+}
+
+function confirmSignInView() {
+  const box = authPanel(t('Confirm sign-in', '確認登入'));
+  element('p', t('Confirm to open My Garage on this browser.', '確認後即可在此瀏覽器開啟我的車房。'), box);
+  button(box, t('Confirm sign-in', '確認登入'), async () => {
+    try {
+      await api('/api/auth/confirm', 'POST', { signIn });
+    } catch (error) {
+      if (error.message !== 'invalid_link') throw error;
+      const recovery = authPanel(t('This link can’t sign you in', '此連結無法用於登入'), true);
+      element('p', t(...errors.invalid_link), recovery);
+      button(recovery, t('Request a fresh link', '重新申請連結'), requestNewLink, true);
+      return;
+    }
+    location.replace('/?lang=' + (zh ? 'zh' : 'en'));
+  }, true);
+  button(box, t('Request a fresh link', '重新申請連結'), requestNewLink).className = 'link-button';
 }
 
 async function garage(member) {
@@ -691,14 +725,15 @@ async function renderMarketQueue(member, role) {
 
 try {
   const member = await api('/api/member');
-  if (signIn) signInView();
+  if (signIn) confirmSignInView();
   else if (selectedOffer && features.marketplace) {
     activeMember = member;
     await marketplace(member);
   } else await garage(member);
 } catch (error) {
   if (error.message === 'sign_in_required') {
-    if (selectedOffer && !signIn && features.marketplace) await marketplace(null);
+    if (signIn) confirmSignInView();
+    else if (selectedOffer && features.marketplace) await marketplace(null);
     else signInView();
   }
   else showError(error);

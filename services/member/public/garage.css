@@ -30,3 +30,21 @@ li { margin: 8px 0; }
 .preview { display: block; max-width: 100%; max-height: 360px; cursor: crosshair; margin: 8px 0; touch-action: none; }
 
 footer { width: min(920px, 92%); margin: 0 auto; border-top: 1px solid var(--rule); padding: 18px 0 32px; }
+
+.auth-panel { max-width: 480px; padding: clamp(20px, 5vw, 32px); }
+.auth-panel p { color: var(--muted); }
+.auth-panel form { margin-top: 20px; }
+.auth-panel label { font-weight: 650; margin: 0 0 16px; }
+.auth-panel input { display: block; width: 100%; margin-top: 6px; background: #fff; }
+.auth-panel .primary { width: 100%; }
+.auth-panel .link-button {
+  display: block;
+  margin: 8px auto 0;
+  background: transparent;
+  border-color: transparent;
+  color: var(--green);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.auth-panel .sign-in-address { overflow-wrap: anywhere; font-weight: 650; color: var(--ink); }
+.auth-panel h2[tabindex="-1"]:focus { outline: none; }
