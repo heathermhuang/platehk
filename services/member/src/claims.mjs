@@ -1,4 +1,4 @@
-import { sendMail } from './auth.mjs';
+import { canDeliverMail, sendMail } from './auth.mjs';
 import { digest, markInput, nowSeconds, privateHeaders, readJson, reply, requireInput } from './http.mjs';
 import { sanitizePng } from './image.mjs';
 
@@ -81,7 +81,7 @@ async function claimView(env, claim, now, reviewer = false) {
     expires: claim.code_expires, canIssueFullCode: claim.deadline - now >= DAY,
     code: (draftActive || (reviewer && submitted)) && claim.sealed_code ? await unseal(env, claim) : null,
     slots: slots(claim), ready, receipt: claim.receipt, reason: claim.reason,
-    reviewDeadline: claim.review_deadline, notice: noticeVersion(env), remindersAvailable: Boolean(env.MAILER),
+    reviewDeadline: claim.review_deadline, notice: noticeVersion(env), remindersAvailable: canDeliverMail(env),
   };
 }
 
@@ -170,7 +170,7 @@ async function issue(request, env, claim) {
 
 async function setReminder(request, env, claim) {
   const { version, enabled } = await readJson(request);
-  requireInput(!enabled || env.MAILER, 503, 'delivery_unavailable');
+  requireInput(!enabled || canDeliverMail(env), 503, 'delivery_unavailable');
   const now = nowSeconds();
   checkActive(claim, now, version);
   requireInput(typeof enabled === 'boolean');
@@ -415,11 +415,20 @@ export async function runClaimJobs(env, now) {
       .bind(now, id, generation, now - 300).run();
     if (!lease.meta.changes) continue;
     const current = await DB.prepare(reminderRead + ' AND c.id=? AND c.generation=?').bind(...dueAt, id, generation).first();
-    if (!current) continue;
+    if (!current || !canDeliverMail(env)) continue;
+    if (!env.MAILER) {
+      // Cloudflare Email has no deduplication key. Reserve one dispatch before invoking the service.
+      const dispatch = await DB.prepare(`UPDATE claims SET notified=?1 WHERE id=?2 AND generation=?3 AND reminder_lease=?1
+        AND state='draft' AND reminder=1 AND notified IS NULL AND deadline>?1 AND EXISTS(SELECT 1 FROM challenges h WHERE h.claim_id=claims.id AND h.generation=claims.generation AND h.expires>?1)`)
+        .bind(now, id, generation).run();
+      if (!dispatch.meta.changes) continue;
+    }
     try {
       await sendMail(env, { kind: 'challenge-reminder', email: current.email,
         url: 'https://my.plate.hk/', dedupeKey: id + ':' + generation });
-      await DB.prepare('UPDATE claims SET notified=? WHERE id=? AND generation=?').bind(now, id, generation).run();
+      if (env.MAILER) {
+        await DB.prepare('UPDATE claims SET notified=? WHERE id=? AND generation=?').bind(now, id, generation).run();
+      }
     } catch { failure = true; }
   }
   if (failure) throw new Error('Claim jobs have pending retries');

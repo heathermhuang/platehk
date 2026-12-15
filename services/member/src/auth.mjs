@@ -44,16 +44,25 @@ export async function startSignIn(request, env, origin, staff) {
   return reply({ ok: true }, 202, headers);
 }
 
+export function canDeliverMail(env) {
+  return Boolean(env.MAILER || (env.EMAIL && env.EMAIL_FROM));
+}
+
 export async function sendMail(env, message) {
   if (!env.MAILER) {
-    requireInput(env.EMAIL && env.EMAIL_FROM && message.kind === 'sign-in', 503, 'delivery_unavailable');
+    requireInput(canDeliverMail(env) && ['sign-in','challenge-reminder'].includes(message.kind), 503, 'delivery_unavailable');
     const zh = message.lang === 'zh';
+    const reminder = message.kind === 'challenge-reminder';
+    const subject = reminder ? 'Plate.hk claim reminder · 認領提醒' : (zh ? 'Plate.hk 登入連結' : 'Sign in to Plate.hk');
+    const text = reminder
+      ? 'Your Plate.hk verification code expires soon. Open My Garage to check the deadline.\n你的 Plate.hk 驗證碼快將到期。請開啟我的車房查看限期。\n\n'
+      : (zh ? '請在申請此連結的瀏覽器開啟以下網址，並於 15 分鐘內確認登入。\n\n'
+        : 'Open this link in the browser that requested it and confirm within 15 minutes.\n\n');
     await env.EMAIL.send({
       from: { email: env.EMAIL_FROM, name: 'Plate.hk' },
       to: message.email,
-      subject: zh ? 'Plate.hk 登入連結' : 'Sign in to Plate.hk',
-      text: zh ? '請在申請此連結的瀏覽器開啟以下網址，並於 15 分鐘內確認登入。\n\n' + message.url
-        : 'Open this link in the browser that requested it and confirm within 15 minutes.\n\n' + message.url,
+      subject,
+      text: text + message.url,
     });
     return;
   }

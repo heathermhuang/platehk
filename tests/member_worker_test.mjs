@@ -531,3 +531,26 @@ test('staff identity requires a valid signature, specific app audience and allow
   parts[1] = base64({...claims,exp:now+900});
   assert.equal(await verify(parts.join('.')),null);
 });
+
+test('native production reminder attempts one private message across overlapping jobs', async t => {
+  const { browser, db, mf } = await fixture(t);
+  const alice = browser();
+  await alice.login('alice@example.test');
+  const draft = await json(await begin(alice,'HK 99','retained'),201);
+  const path = '/api/claims/' + draft.id;
+  const challenge = await json(await alice.request(path + '/challenges','POST',{version:draft.version}));
+  await json(await alice.request(path + '/reminder','POST',{enabled:true,version:challenge.version}));
+  const sent = [];
+  const job = {
+    DB:db, EVIDENCE:await mf.getR2Bucket('EVIDENCE'), EMAIL_FROM:'no-reply@example.test',
+    EMAIL:{ send:async message => { sent.push(message); } },
+  };
+  const due = challenge.expires - 7200;
+  await Promise.all([runClaimJobs(job,due),runClaimJobs(job,due)]);
+  await runClaimJobs(job,due+1);
+  assert.equal(sent.length,1);
+  assert.equal(sent[0].to,'alice@example.test');
+  assert.match(sent[0].text,/https:\/\/my\.plate\.hk\/$/);
+  assert.ok(!sent[0].text.includes(challenge.code));
+  assert.ok(!sent[0].text.includes(draft.display));
+});
