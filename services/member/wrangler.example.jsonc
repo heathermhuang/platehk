@@ -1,0 +1,42 @@
+{
+  "name": "platehk-member",
+  "main": "src/index.mjs",
+  "compatibility_date": "2026-12-15",
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "html_handling": "none"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "platehk-member",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "r2_buckets": [{ "binding": "EVIDENCE", "bucket_name": "platehk-member-evidence" }],
+  "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["members@plate.hk"] }],
+  "triggers": { "crons": ["* * * * *"] },
+  "vars": {
+    "MEMBER_MODE": "disabled",
+    "EMAIL_FROM": "members@plate.hk",
+    "MEMBER_EMAIL_ALLOWLIST": "",
+    "PUBLIC_MEMBER_ENROLMENT": "false",
+    "STAFF_ORIGIN": "",
+    "STAFF_ACCESS_ISSUER": "",
+    "STAFF_ACCESS_AUD": "",
+    "STAFF_DOCUMENT_EMAILS": "",
+    "STAFF_IDENTITY_EMAILS": "",
+    "STAFF_LISTING_EMAILS": "",
+    "STAFF_DISPUTE_EMAILS": "",
+    "CLAIMS_INTAKE": "false",
+    "CLAIMS_NOTICE_VERSION": "",
+    "CLAIMS_PRIVACY_URL": "",
+    "MARKET_WORKFLOW": "false",
+    "MARKET_PUBLIC": "false"
+  }
+}

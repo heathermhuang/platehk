@@ -1,0 +1,533 @@
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { test } from 'node:test';
+import { deflateSync, crc32 } from 'node:zlib';
+import { runClaimJobs } from '../services/member/src/claims.mjs';
+import memberWorker from '../services/member/src/index.mjs';
+import { staffAccess } from '../services/member/src/staff.mjs';
+import { startLocalMember } from '../services/member/local-runtime.mjs';
+
+const require = createRequire(import.meta.url);
+const origin = 'http://localhost';
+
+async function fixture(t) {
+  const mail = [];
+  const { runtime: mf, db } = await startLocalMember(message => { mail.push(message); });
+  t.after(() => mf.dispose());
+  const browser = () => {
+    const cookies = new Map();
+    const request = async (path, method = 'GET', body, headers = {}) => {
+      const raw = body instanceof Uint8Array;
+      const response = await mf.dispatchFetch(origin + path, {
+        method,
+        headers: {
+          Origin: origin,
+          'X-PlateHK-Request': '1',
+          Cookie: [...cookies.values()].join('; '),
+          ...(body === undefined ? {} : { 'Content-Type': raw ? 'image/png' : 'application/json' }),
+          ...headers,
+        },
+        body: body === undefined || raw ? body : JSON.stringify(body),
+      });
+      for (const cookie of response.headers.getSetCookie()) {
+        const pair = cookie.split(';')[0];
+        cookies.set(pair.split('=')[0], pair);
+      }
+      return response;
+    };
+    const start = async email => {
+      assert.equal((await request('/api/auth/start', 'POST', { email })).status, 202);
+      return new URLSearchParams(new URL(mail.at(-1).url).hash.slice(1)).get('signIn');
+    };
+    const confirm = signIn => request('/api/auth/confirm', 'POST', { signIn });
+    const login = async email => assert.equal((await confirm(await start(email))).status, 200);
+    return { cookies, request, start, confirm, login };
+  };
+  return { mf, db, browser, mail };
+}
+
+test('passwordless sign-in, private favourites and explicit import', async t => {
+  const { browser, db } = await fixture(t);
+  const alice = browser();
+  const bob = browser();
+  const otherDevice = browser();
+  const anonymous = await alice.request('/api/favourites');
+  assert.equal(anonymous.status, 401);
+  assert.equal(anonymous.headers.get('Cache-Control'), 'private, no-store');
+  const secret = await alice.start('alice@example.test');
+  assert.equal((await alice.request('/')).status, 200);
+  assert.equal((await bob.confirm(secret)).status, 400);
+  assert.equal((await alice.confirm(secret)).status, 200);
+  assert.match(alice.cookies.get('__Host-platehk-session'), /^__Host-platehk-session=[a-f0-9]{64}$/);
+  assert.equal((await alice.confirm(secret)).status, 400);
+
+  const expired = await bob.start('bob@example.test');
+  await db.prepare("UPDATE sign_in_links SET expires=0 WHERE email='bob@example.test'").run();
+  assert.equal((await bob.confirm(expired)).status, 400);
+  await bob.login('bob@example.test');
+  await otherDevice.login('alice@example.test');
+
+  const list = async client => (await (await client.request('/api/favourites')).json()).marks;
+  assert.deepEqual(await list(alice), []);
+  assert.equal((await alice.request('/api/favourites/import', 'POST', { marks: ['AB12'] })).status, 422);
+  assert.equal((await alice.request('/api/favourites', 'POST', { mark: 'CD3' }, { Origin: 'https://plate.hk' })).status, 403);
+  assert.equal((await alice.request('/api/favourites/import', 'POST', { marks: ['AB 12', 'AB12', 'Q12'], confirm: true })).status, 200);
+  assert.deepEqual(await list(otherDevice), ['AB12', 'Q12']);
+  assert.deepEqual(await list(bob), []);
+  assert.equal((await otherDevice.request('/api/favourites/AB12', 'DELETE')).status, 200);
+  assert.deepEqual(await list(alice), ['Q12']);
+
+  const old = alice.cookies.get('__Host-platehk-session');
+  const rotated = await alice.confirm(await alice.start('alice@example.test'));
+  assert.match(rotated.headers.get('Set-Cookie'), /Path=\/; Secure; HttpOnly; SameSite=Lax/);
+  assert.notEqual(alice.cookies.get('__Host-platehk-session'), old);
+  assert.equal((await alice.request('/api/member', 'GET', undefined, { Cookie: old })).status, 401);
+  const revoked = alice.cookies.get('__Host-platehk-session');
+  assert.equal((await alice.request('/api/auth/logout', 'POST')).status, 200);
+  assert.equal((await alice.request('/api/member', 'GET', undefined, { Cookie: revoked })).status, 401);
+  assert.deepEqual(await list(otherDevice), ['Q12']);
+});
+
+const chunk = (type, data) => {
+  const body = Buffer.concat([Buffer.from(type), data]);
+  const result = Buffer.alloc(body.length + 8);
+  result.writeUInt32BE(data.length);
+  body.copy(result, 4);
+  result.writeUInt32BE(crc32(body), result.length - 4);
+  return result;
+};
+
+const png = Buffer.concat([
+  Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+  chunk('IHDR', Buffer.from([0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0])),
+  chunk('tEXt', Buffer.from('Comment\0fictional private metadata')),
+  chunk('IDAT', deflateSync(Buffer.from([0, 8, 24, 32]))),
+  chunk('IEND', Buffer.alloc(0)),
+]);
+
+async function json(response, expected = 200) {
+  const body = await response.json();
+  assert.equal(response.status, expected, JSON.stringify(body));
+  return body;
+}
+
+const begin = (client, mark, route, representative = false) => client.request('/api/claims', 'POST',
+  { mark, route, representative, confirm: true });
+const putPhoto = (client, base, slot, version, photo = png) => client.request(base + '/evidence/' + slot,
+  'PUT', photo, { 'X-Claim-Version': String(version) });
+
+test('vehicle claim from two devices, frozen submission, assigned document review and purge', async t => {
+  const { browser, db, mf, mail } = await fixture(t);
+  const alice = browser(), phone = browser(), bob = browser(), reviewer = browser();
+  await alice.login('alice@example.test');
+  await phone.login('alice@example.test');
+  await bob.login('bob@example.test');
+  await reviewer.login('reviewer@example.test');
+  const before = Math.floor(Date.now() / 1000);
+  const draft = await json(await begin(alice, 'AB 1234', 'vehicle'), 201);
+  const base = '/api/claims/' + draft.id;
+  const reviewPath = '/api/review/' + draft.id;
+  assert.equal(draft.code, null);
+  assert.equal(draft.generation, 0);
+  assert.ok(draft.deadline >= before + 7 * 86400);
+  assert.equal((await bob.request(base)).status, 404);
+  assert.equal((await reviewer.request(reviewPath)).status, 404);
+  assert.equal((await begin(alice, 'AO 1234', 'vehicle')).status, 422);
+  const attempts = await Promise.all([
+    alice.request(base + '/challenges', 'POST', { version: draft.version }),
+    phone.request(base + '/challenges', 'POST', { version: draft.version }),
+  ]);
+  assert.deepEqual(attempts.map(response => response.status).sort(), [200, 409]);
+  const challenge = await json(attempts.find(response => response.ok));
+  assert.match(challenge.code, /^[23456789ABCDEFGHJKLMNPRSTUVWXYZ]{6}$/);
+  assert.equal(challenge.display, 'AB 1234');
+  assert.deepEqual(await json(await phone.request(base)), challenge);
+  assert.equal((await db.prepare('SELECT expires-issued AS duration FROM challenges').first()).duration, 86400);
+  assert.equal((await putPhoto(alice, base, 'registration', challenge.version)).status, 200);
+  const early = await json(await phone.request(base));
+  const submitHeaders = { 'Idempotency-Key': crypto.randomUUID() };
+  const attempt = { version: early.version, consent: true, notice: early.notice };
+  assert.equal((await phone.request(base + '/submit', 'POST', attempt, submitHeaders)).status, 422);
+  assert.equal((await putPhoto(phone, base, 'vehicle', early.version, Buffer.from('not a PNG'))).status, 422);
+  assert.equal((await putPhoto(phone, base, 'vehicle', early.version)).status, 200);
+
+  const image = await phone.request(base + '/evidence/registration');
+  assert.equal(image.headers.get('Content-Type'), 'image/png');
+  assert.equal(image.headers.get('Cache-Control'), 'private, no-store');
+  assert.equal(Buffer.from(await image.arrayBuffer()).includes('fictional private metadata'), false);
+  assert.equal((await bob.request(base + '/evidence/registration')).status, 404);
+  const complete = await json(await alice.request(base));
+  assert.equal(complete.ready.length, 2);
+  attempt.version = complete.version;
+  const [first, replay] = await Promise.all([
+    alice.request(base + '/submit', 'POST', attempt, submitHeaders),
+    phone.request(base + '/submit', 'POST', attempt, submitHeaders),
+  ]);
+  assert.deepEqual([first.status, replay.status].sort(), [200, 201]);
+  assert.deepEqual(await first.json(), await replay.json());
+  assert.equal((await phone.request(base + '/submit', 'POST', { ...attempt, consent: false }, submitHeaders)).status, 422);
+  assert.equal((await putPhoto(alice, base, 'vehicle', complete.version)).status, 409);
+  const final = await json(await alice.request(base));
+  assert.equal(final.code, null);
+
+  const aliceId = (await db.prepare("SELECT id FROM members WHERE email='alice@example.test'").first()).id;
+  const reviewerId = (await db.prepare("SELECT id FROM members WHERE email='reviewer@example.test'").first()).id;
+  await db.prepare('INSERT INTO reviewer_assignments VALUES(?,?)').bind(draft.id, aliceId).run();
+  assert.equal((await alice.request(reviewPath)).status, 404);
+  await db.prepare('UPDATE reviewer_assignments SET reviewer_id=? WHERE claim_id=?').bind(reviewerId, draft.id).run();
+  const queue = await json(await reviewer.request('/api/review'));
+  assert.equal(queue.cases.length, 1);
+  assert.equal(Object.hasOwn(queue.cases[0], 'display'), false);
+  const review = await json(await reviewer.request(reviewPath));
+  assert.equal(review.code, challenge.code);
+  assert.equal((await reviewer.request(reviewPath + '/evidence/vehicle')).status, 200);
+  assert.equal((await reviewer.request(reviewPath + '/decision', 'POST', {
+    decision: 'reviewed', reason: 'matching_evidence', version: review.version,
+  })).status, 200);
+  const reviewed = await json(await phone.request(base));
+  assert.equal(reviewed.state, 'reviewed');
+  assert.equal(reviewed.reason, 'matching_evidence');
+  assert.equal(Object.hasOwn(reviewed, 'sellerEligible'), false);
+  assert.equal((await alice.request(base + '/evidence/registration')).status, 410);
+  assert.equal((await db.prepare('SELECT count(*) AS n FROM review_audit').first()).n, 3);
+  const bucket = await mf.getR2Bucket('EVIDENCE');
+  assert.equal((await bucket.list()).objects.length, 2);
+  await runClaimJobs({ DB: db, EVIDENCE: bucket }, before + 7 * 86400 + 60);
+  assert.equal((await bucket.list()).objects.length, 0);
+  assert.equal((await db.prepare('SELECT sealed_code FROM challenges').first()).sealed_code, null);
+  assert.equal(mail.filter(message => message.kind === 'challenge-reminder').length, 0);
+});
+
+test('retained and representative routes, draft and code clocks, opt-in jobs and withdrawal', async t => {
+  const { browser, db, mf, mail } = await fixture(t);
+  const alice = browser();
+  await alice.login('alice@example.test');
+  const now = Math.floor(Date.now() / 1000);
+  const draft = await json(await begin(alice, 'HK 88', 'retained'), 201);
+  const base = '/api/claims/' + draft.id;
+  assert.deepEqual(draft.slots, ['retention']);
+  const challenge = await json(await alice.request(base + '/challenges', 'POST', { version: 1 }));
+  assert.equal((await putPhoto(alice, base, 'vehicle', challenge.version)).status, 422);
+  assert.equal((await putPhoto(alice, base, 'retention', challenge.version)).status, 200);
+  const firstEvidence = await json(await alice.request(base));
+  assert.equal((await alice.request(base + '/reminder', 'POST', { version: firstEvidence.version, enabled: true })).status, 200);
+  const bucket = await mf.getR2Bucket('EVIDENCE');
+  const mailer = { fetch: async (_url, request) => {
+    mail.push(JSON.parse(request.body));
+    return new Response(null, { status: 204 });
+  } };
+  const jobs = timestamp => runClaimJobs({ DB: db, EVIDENCE: bucket, MAILER: mailer }, timestamp);
+  await jobs(challenge.expires - 7201);
+  assert.equal(mail.length, 1);
+  await jobs(challenge.expires - 7200);
+  await jobs(challenge.expires - 7199);
+  assert.equal(mail.length, 2);
+  assert.equal(mail[1].url, 'https://my.plate.hk/');
+  const beforeReplace = await json(await alice.request(base));
+  assert.equal((await alice.request(base + '/challenges', 'POST', { version: beforeReplace.version })).status, 409);
+  const replacement = await json(await alice.request(base + '/challenges', 'POST', {
+    version: beforeReplace.version, replace: true,
+  }));
+  assert.notEqual(replacement.code, challenge.code);
+  assert.deepEqual(replacement.ready, []);
+  assert.equal(replacement.reminder, false);
+  await jobs(now);
+  assert.equal((await bucket.list()).objects.length, 0);
+  assert.equal((await putPhoto(alice, base, 'retention', replacement.version)).status, 200);
+  const complete = await json(await alice.request(base));
+  const receipt = await json(await alice.request(base + '/submit', 'POST', {
+    version: complete.version, consent: true, notice: complete.notice,
+  }, { 'Idempotency-Key': crypto.randomUUID() }), 201);
+  assert.match(receipt.receipt, /^[a-f0-9-]{36}$/);
+  const submitted = await json(await alice.request(base));
+  assert.equal((await alice.request(base + '/withdraw', 'POST', { version: submitted.version })).status, 200);
+  assert.equal((await alice.request(base + '/evidence/retention')).status, 410);
+  await jobs(now);
+  assert.equal((await bucket.list()).objects.length, 0);
+
+  const auction = await json(await begin(alice, 'XX 10', 'auction', true), 201);
+  const next = '/api/claims/' + auction.id;
+  assert.deepEqual(auction.slots, ['receipt', 'memorandum', 'authorisation']);
+  await db.prepare('UPDATE claims SET deadline=? WHERE id=?').bind(now + 100, auction.id).run();
+  assert.equal((await alice.request(next + '/challenges', 'POST', { version: 1 })).status, 409);
+  const fresh = await json(await alice.request(next + '/restart', 'POST', { version: 1, confirm: true }), 201);
+  assert.notEqual(auction.id, fresh.id);
+  assert.equal(fresh.code, null);
+  assert.deepEqual(fresh.slots, auction.slots);
+  const freshBase = '/api/claims/' + fresh.id;
+  const issued = await json(await alice.request(freshBase + '/challenges', 'POST', { version: 1 }));
+  await db.prepare('UPDATE challenges SET expires=? WHERE claim_id=?').bind(now, fresh.id).run();
+  assert.equal((await putPhoto(alice, freshBase, 'receipt', issued.version)).status, 410);
+  await db.prepare('UPDATE claims SET deadline=? WHERE id=?').bind(now, fresh.id).run();
+  assert.equal((await json(await alice.request(freshBase))).state, 'expired');
+});
+
+test('browser sign-in, shortlist opt-in and a retained-mark upload', {
+  skip: !process.env.PLATEHK_MEMBER_BROWSER,
+}, async t => {
+  const { mf, mail } = await fixture(t);
+  const { chromium } = require('playwright');
+  const chrome = await chromium.launch({ executablePath: process.env.PLATEHK_MEMBER_BROWSER });
+  t.after(() => chrome.close());
+  const desktop = await chrome.newContext();
+  const phone = await chrome.newContext({ viewport: { width: 390, height: 844 }, isMobile: true });
+  const page = await desktop.newPage();
+  const mobile = await phone.newPage();
+  page.setDefaultTimeout(10000);
+  mobile.setDefaultTimeout(10000);
+  const url = (await mf.ready).href;
+  const signIn = async (client, suffix, language) => {
+    await client.goto(url + suffix);
+    const en = language === 'en';
+    await client.getByLabel(en ? 'Email address' : '電郵地址').fill('alice@example.test');
+    const previous = mail.length;
+    await client.getByRole('button', { name: en ? 'Send sign-in link' : '發送登入連結' }).click();
+    await client.getByRole('status').filter({ hasText: en ? 'Check your test inbox' : '請在測試信箱' }).waitFor();
+    assert.equal(mail.length, previous + 1);
+    await client.goto(mail.at(-1).url);
+    await client.getByRole('button', { name: en ? 'Confirm sign-in' : '確認登入' }).click();
+    await client.getByRole('heading', { name: en ? 'Favourites' : '收藏' }).waitFor();
+  };
+  await signIn(page, '?lang=en#shortlist=HK88', 'en');
+  assert.equal(new URL(page.url()).hash, '');
+  const privacy = await desktop.newPage();
+  const notice = await privacy.goto(url + 'privacy.html');
+  assert.equal(notice.status(), 200);
+  assert.equal(notice.headers()['cache-control'], 'private, no-store');
+  await privacy.getByRole('heading', { name: 'My Garage privacy notice' }).waitFor();
+  await privacy.close();
+  await page.getByText('No favourites yet.').waitFor();
+  await page.getByRole('button', { name: 'Import into my favourites' }).click();
+  await page.getByRole('link', { name: 'HK88', exact: true }).waitFor();
+  await page.getByLabel('Confirm the exact mark shown on your document').fill('HK 88');
+  await page.getByLabel('Registration status').selectOption('retained');
+  await page.getByRole('button', { name: 'Confirm mark and open draft' }).click();
+  await page.getByRole('button', { name: 'Generate code' }).click();
+  const code = await page.locator('.code').textContent();
+  await signIn(mobile, '?lang=zh', 'zh');
+  await mobile.getByRole('button', { name: 'HK 88 · 草稿' }).click();
+  assert.equal(await mobile.locator('.code').textContent(), code);
+  await mobile.getByLabel('選擇相片').setInputFiles({ name: 'sample.png', mimeType: 'image/png', buffer: png });
+  await mobile.getByRole('button', { name: '遮蓋範圍' }).click();
+  await mobile.getByLabel('我已檢查預覽並遮蓋不必要的資料').check();
+  await mobile.getByRole('button', { name: '上傳此相片' }).click();
+  await mobile.getByRole('link', { name: '查看已儲存相片' }).waitFor();
+  await mobile.getByLabel('我獲授權提交此虛構證明').check();
+  await mobile.getByRole('button', { name: '提交審核' }).click();
+  await mobile.getByRole('heading', { name: 'HK 88 · 已提交審核' }).waitFor();
+  await page.getByRole('button', { name: 'Back to My Garage' }).click();
+  await page.getByRole('button', { name: 'HK 88 · Submitted for review' }).waitFor();
+});
+
+test('independent identity, seller permission, publication, enquiries and dispute shutdown', async t => {
+  const { browser, db, mf, mail } = await fixture(t);
+  const holder = browser(), delegate = browser(), buyer = browser(), challenger = browser();
+  const documents = browser(), identity = browser(), eligibility = browser();
+  for (const [client, name] of [[holder,'alice'],[delegate,'bob'],[buyer,'buyer'],[challenger,'challenger'],
+    [documents,'reviewer'],[identity,'identity'],[eligibility,'seller-review']]) await client.login(name + '@example.test');
+  const m = (client, action, id, body = {}) => client.request('/api/market/' + action + (id ? '/' + id : ''), 'POST', body);
+  const publicOffers = async () => (await json(await buyer.request('/api/market/public'))).offers;
+  async function reviewRegistration(client, mark, route, representative = false) {
+    const draft = await json(await begin(client, mark, route, representative), 201);
+    const base = '/api/claims/' + draft.id;
+    const code = await json(await client.request(base + '/challenges', 'POST', { version: 1 }));
+    let version = code.version;
+    for (const slot of code.slots) version = (await json(await putPhoto(client, base, slot, version))).version;
+    await json(await client.request(base + '/submit', 'POST', {
+      version, consent: true, notice: code.notice,
+    }, { 'Idempotency-Key': crypto.randomUUID() }), 201);
+    const queue = await json(await documents.request('/api/review/unassigned'));
+    assert.ok(queue.cases.some(item => item.id === draft.id));
+    const path = '/api/review/' + draft.id;
+    await json(await documents.request(path + '/assign', 'POST', {}));
+    const review = await json(await documents.request(path));
+    await json(await documents.request(path + '/decision', 'POST', {
+      decision:'reviewed', reason:'matching_evidence', version: review.version,
+    }));
+    return draft.id;
+  }
+  const expires = Math.floor(Date.now() / 1000) + 86400;
+  const matched = { decision:'verified', identityMatch:true, registrationCurrent:true, documentExpires:expires };
+  const eligible = { decision:'eligible', registrationClass:'ordinary', vehicleIncluded:true,
+    currentAuthority:true, transactionPathConfirmed:true };
+  const offer = { offer:'vehicle_included', price:18000 };
+  const holderClaim = await reviewRegistration(holder,'AB 88','vehicle');
+  assert.equal((await m(holder,'request-listing',holderClaim,offer)).status,409);
+  const holderCheck = await json(await m(holder,'request-identity',holderClaim,{consent:true}),201);
+  assert.equal((await m(documents,'identity-decision',holderCheck.id,matched)).status,404);
+  assert.equal((await m(holder,'identity-decision',holderCheck.id,matched)).status,404);
+  assert.equal((await m(identity,'identity-decision',holderCheck.id,{...matched,registrationCurrent:false})).status,422);
+  assert.equal((await json(await m(identity,'identity-decision',holderCheck.id,matched))).state,'verified');
+  assert.equal((await m(holder,'request-listing',holderClaim,{offer:'standalone',price:1})).status,422);
+  const listing = await json(await m(holder,'request-listing',holderClaim,offer),201);
+  assert.equal((await m(holder,'publish',listing.id,{consent:true})).status,409);
+  assert.equal((await m(eligibility,'listing-decision',listing.id,{...eligible,registrationClass:'special'})).status,422);
+  await json(await m(eligibility,'listing-decision',listing.id,eligible));
+  assert.deepEqual(await publicOffers(),[]);
+  assert.equal((await m(holder,'publish',listing.id,{})).status,422);
+  await json(await m(holder,'publish',listing.id,{consent:true}));
+  const [published] = await publicOffers();
+  assert.deepEqual(Object.keys(published).sort(),['expires','id','mark','mark_display','offer','price_hkd','reviewed','seller_role']);
+  assert.equal(published.mark_display,'AB 88');
+  if (process.env.PLATEHK_MEMBER_BROWSER) {
+    const { chromium } = require('playwright');
+    const chrome = await chromium.launch({ executablePath: process.env.PLATEHK_MEMBER_BROWSER });
+    try {
+      const page = await chrome.newPage();
+      page.setDefaultTimeout(10000);
+      const runtimeURL = (await mf.ready).href;
+      await page.goto(runtimeURL + '?lang=en&offer=' + listing.id);
+      await page.getByRole('heading',{ name:'AB 88', exact:true }).waitFor();
+      await page.getByRole('button',{ name:'Sign in to enquire' }).click();
+      await page.getByLabel('Email address').fill('buyer@example.test');
+      await page.getByRole('button',{ name:'Send sign-in link' }).click();
+      await page.getByRole('status').filter({hasText:'Check your test inbox'}).waitFor();
+      await page.goto(mail.at(-1).url);
+      await page.getByRole('button',{name:'Confirm sign-in'}).click();
+      await page.getByRole('button',{name:'Submit private enquiry'}).click();
+      await page.getByText('Your enquiry is in My Garage.').waitFor();
+    } finally { await chrome.close(); }
+  }
+  assert.equal((await m(holder,'enquire',listing.id,{topic:'availability'})).status,409);
+  const enquiry = await json(await m(buyer,'enquire',listing.id,{topic:'availability'}),
+    process.env.PLATEHK_MEMBER_BROWSER ? 200 : 201);
+  assert.deepEqual(await json(await m(buyer,'enquire',listing.id,{topic:'availability'})),enquiry);
+  assert.equal((await m(challenger,'respond',enquiry.id,{state:'available'})).status,409);
+  await json(await m(holder,'respond',enquiry.id,{state:'available'}));
+  const buyerInbox = await json(await buyer.request('/api/market'));
+  assert.equal(buyerInbox.enquiries[0].state,'available');
+  assert.equal(buyerInbox.enquiries[0].received,0);
+
+  const delegateClaim = await reviewRegistration(delegate,'AB 88','vehicle',true);
+  const delegateCheck = await json(await m(delegate,'request-identity',delegateClaim,{consent:true}),201);
+  assert.equal((await m(identity,'identity-decision',delegateCheck.id,matched)).status,422);
+  assert.equal((await json(await m(identity,'identity-decision',delegateCheck.id,{
+    ...matched,holderConfirmed:true,mandateExpires:expires - 100,
+  }))).state,'verified');
+  const delegateListing = await json(await m(delegate,'request-listing',delegateClaim,offer),201);
+  await json(await m(eligibility,'listing-decision',delegateListing.id,eligible));
+  assert.equal((await m(delegate,'publish',delegateListing.id,{consent:true})).status,409);
+  await json(await m(holder,'stop',listing.id));
+  await json(await m(delegate,'publish',delegateListing.id,{consent:true}));
+  assert.equal((await publicOffers())[0].seller_role,'representative');
+  await json(await m(holder,'revoke-mandate',delegateCheck.id));
+  assert.deepEqual(await publicOffers(),[]);
+
+  const retained = await reviewRegistration(buyer,'HK 88','retained');
+  const retainedCheck = await json(await m(buyer,'request-identity',retained,{consent:true}),201);
+  const adverse = await json(await m(identity,'identity-decision',retainedCheck.id,{decision:'declined',reason:'identity_mismatch'}));
+  assert.equal(adverse.state,'declined');
+  assert.equal((await m(buyer,'request-listing',retained,offer)).status,409);
+  const appeal = await json(await m(buyer,'appeal',retained,{reason:'identity'}),201);
+  assert.equal((await m(documents,'appeal-decision',appeal.id,{outcome:'fresh_evidence'})).status,409);
+  await json(await m(eligibility,'appeal-decision',appeal.id,{outcome:'fresh_evidence'}));
+  assert.equal((await json(await buyer.request('/api/market'))).appeals[0].outcome,'fresh_evidence');
+
+  const unassigned = await reviewRegistration(buyer,'HK 89','auction');
+  const auctionCheck = await json(await m(buyer,'request-identity',unassigned,{consent:true}),201);
+  await json(await m(identity,'identity-decision',auctionCheck.id,matched));
+  assert.equal((await m(buyer,'request-listing',unassigned,offer)).status,409);
+
+  const relisting = await json(await m(holder,'request-listing',holderClaim,offer),201);
+  const staged = await m(eligibility,'listing-decision',relisting.id,eligible);
+  await json(staged);
+  await json(await m(holder,'publish',relisting.id,{consent:true}));
+  const complaint = await json(await m(buyer,'disputes',null,{mark:'AB88',reason:'authority'}),201);
+  assert.equal((await publicOffers()).length,1);
+  await json(await m(documents,'dispute-decision',complaint.id,{decision:'freeze'}));
+  assert.deepEqual(await publicOffers(),[]);
+  assert.equal((await m(buyer,'enquire',relisting.id,{topic:'viewing'})).status,409);
+  assert.equal((await m(documents,'dispute-decision',complaint.id,{decision:'retain',freshEvidence:true})).status,409);
+  await json(await m(eligibility,'dispute-decision',complaint.id,{decision:'retain',freshEvidence:true}));
+  assert.deepEqual(await publicOffers(),[]);
+  assert.equal((await m(holder,'publish',relisting.id,{consent:true})).status,409);
+
+  const competing = await reviewRegistration(challenger,'AB88','vehicle');
+  const competitor = await json(await m(challenger,'request-identity',competing,{consent:true}),201);
+  assert.equal((await json(await m(identity,'identity-decision',competitor.id,matched))).state,'conflict');
+  const queue = await json(await documents.request('/api/market/staff/dispute'));
+  const conflict = queue.cases.find(item=>item.reason==='competing_claim');
+  assert.ok(conflict);
+  assert.equal((await db.prepare("SELECT count(*) AS n FROM holdings WHERE mark='AB88' AND revoked IS NULL").first()).n,1);
+  await json(await m(documents,'dispute-decision',conflict.id,{decision:'retain',freshEvidence:true}));
+  const third = await json(await m(holder,'request-listing',holderClaim,offer),201);
+  await json(await m(eligibility,'listing-decision',third.id,eligible));
+  await json(await m(holder,'publish',third.id,{consent:true}));
+  await db.prepare('UPDATE listings SET expires=unixepoch() WHERE id=?').bind(third.id).run();
+  assert.deepEqual(await publicOffers(),[]);
+  assert.equal((await m(buyer,'enquire',third.id,{topic:'viewing'})).status,409);
+  await json(await m(holder,'close-account',null,{confirm:true}));
+  assert.equal((await holder.request('/api/member')).status,401);
+  assert.equal((await holder.confirm(await holder.start('alice@example.test'))).status,400);
+  assert.deepEqual(await publicOffers(),[]);
+});
+
+test('production switches and provider adapters fail closed with no live services', async t => {
+  const { db } = await fixture(t);
+  const sent = [];
+  const env = {
+    DB:db, MEMBER_MODE:'production', PRIVATE_SECRET:'synthetic production adapter fixture only',
+    MEMBER_EMAIL_ALLOWLIST:'pilot@example.test', EMAIL_FROM:'members@plate.hk',
+    EMAIL:{ send:async message => { sent.push(message); } },
+    STAFF_ORIGIN:'https://staff.example.test', SYNTHETIC_REVIEWERS:'pilot@example.test',
+  };
+  const production = 'https://my.plate.hk';
+  const invoke = (path, method = 'GET', body, cookie, hostname = production) => memberWorker.fetch(new Request(hostname + path,{
+    method, headers:{ Origin:hostname, 'X-PlateHK-Request':'1',
+      ...(body ? {'Content-Type':'application/json'} : {}), ...(cookie ? {Cookie:cookie} : {}) },
+    body:body ? JSON.stringify(body) : undefined,
+  }),env);
+  assert.equal((await invoke('/api/features','GET',undefined,undefined,'https://staff.example.test')).status,403);
+  assert.equal((await invoke('/api/features','GET',undefined,undefined,'https://preview.example.test')).status,404);
+  assert.deepEqual(await json(await invoke('/api/features')),{
+    synthetic:false, signIn:true, claims:false, market:false, marketplace:false, privacyUrl:null,
+  });
+  assert.equal((await invoke('/api/market/public')).status,404);
+  assert.equal((await invoke('/api/auth/start','POST',{email:'outsider@example.test'})).status,202);
+  assert.equal(sent.length,0);
+  const start = await invoke('/api/auth/start','POST',{email:'pilot@example.test'});
+  assert.equal(start.status,202);
+  assert.equal(sent.length,1);
+  assert.equal(sent[0].to,'pilot@example.test');
+  const loginURL = new URL(sent[0].text.split('\n').at(-1));
+  assert.equal(loginURL.origin,production);
+  const browser = start.headers.get('Set-Cookie').split(';')[0];
+  const signIn = new URLSearchParams(loginURL.hash.slice(1)).get('signIn');
+  const verified = await invoke('/api/auth/confirm','POST',{signIn},browser);
+  assert.equal(verified.status,200);
+  const session = verified.headers.get('Set-Cookie').split(';')[0];
+  assert.equal((await json(await invoke('/api/member','GET',undefined,session))).reviewer,false);
+  assert.equal((await invoke('/api/review','GET',undefined,session)).status,404);
+  assert.equal((await invoke('/api/claims','POST',{mark:'AB88',route:'vehicle',representative:false,confirm:true},session)).status,404);
+});
+
+test('staff identity requires a valid signature, specific app audience and allowlisted role', async () => {
+  const { publicKey, privateKey } = await crypto.subtle.generateKey({
+    name:'RSASSA-PKCS1-v1_5', modulusLength:2048, publicExponent:new Uint8Array([1,0,1]), hash:'SHA-256',
+  },true,['sign','verify']);
+  const key = { ...(await crypto.subtle.exportKey('jwk',publicKey)),kid:'test-key',alg:'RS256' };
+  const issuer = 'https://synthetic-team.cloudflareaccess.com';
+  const now = Math.floor(Date.now()/1000);
+  const env = { STAFF_ACCESS_ISSUER:issuer, STAFF_ACCESS_AUD:'members-staff-test',
+    STAFF_DOCUMENT_EMAILS:'staff@example.test' };
+  const claims = { aud:[env.STAFF_ACCESS_AUD],email:'staff@example.test',iss:issuer,nbf:now-1,exp:now+300,type:'app' };
+  const base64 = body => Buffer.from(JSON.stringify(body)).toString('base64url');
+  const sign = async payload => {
+    const input = base64({alg:'RS256',kid:key.kid}) + '.' + base64(payload);
+    const signature = await crypto.subtle.sign('RSASSA-PKCS1-v1_5',privateKey,new TextEncoder().encode(input));
+    return input + '.' + Buffer.from(signature).toString('base64url');
+  };
+  const verify = assertion => staffAccess(new Request('https://staff.example.test/', {
+    headers:{'Cf-Access-Jwt-Assertion':assertion},
+  }),env,now,async url => {
+    assert.equal(url,issuer+'/cdn-cgi/access/certs');
+    return Response.json({keys:[key]});
+  });
+  assert.deepEqual(await verify(await sign(claims)),{email:'staff@example.test',roles:['document']});
+  for (const invalid of [{aud:['other']},{iss:'https://other.example.test'},{exp:now},{email:'buyer@example.test'},{nbf:now+1}]) {
+    assert.equal(await verify(await sign({...claims,...invalid})),null);
+  }
+  const parts = (await sign(claims)).split('.');
+  parts[1] = base64({...claims,exp:now+900});
+  assert.equal(await verify(parts.join('.')),null);
+});

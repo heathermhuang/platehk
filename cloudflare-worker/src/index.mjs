@@ -442,6 +442,32 @@ async function serveAsset(request, env) {
   });
 }
 
+export async function memberOffers(request, env, url) {
+  const headers = { 'cache-control': 'no-store', 'x-robots-tag': 'noindex' };
+  const json = (body, status = 200) => Response.json(body, { status, headers });
+  if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
+  const mark = url.searchParams.get('mark') ?? '';
+  if (!/^[A-Z0-9]{1,16}$/.test(mark)) return json({ error: 'invalid_mark' }, 400);
+  if (!env.MEMBER_MARKET) return json({ offers: [] });
+  try {
+    const upstream = new URL('https://member-market.internal/api/market/public');
+    upstream.searchParams.set('mark', mark);
+    const response = await env.MEMBER_MARKET.fetch(upstream);
+    if (!response.ok) throw new Error('Unavailable member projection');
+    const { offers } = await response.json();
+    const now = Math.floor(Date.now() / 1000);
+    return json({ offers: offers.filter(item => item.mark === mark && item.expires > now
+      && /^[a-f0-9-]{36}$/.test(item.id) && item.offer === 'vehicle_included'
+      && ['holder', 'representative'].includes(item.seller_role)).slice(0, 1).map(item => ({
+      mark, offer: item.offer, sellerRole: item.seller_role, expires: item.expires,
+      reviewed: item.reviewed, priceHKD: Number.isSafeInteger(item.price_hkd) ? item.price_hkd : null,
+      enquiry: 'https://my.plate.hk/?offer=' + item.id,
+    })) });
+  } catch {
+    return json({ offers: [] }, 503);
+  }
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -477,6 +503,7 @@ export default {
       headers.set("referrer-policy", "no-referrer");
       return new Response(response.body, { status: response.status, headers });
     }
+    if (url.pathname === "/api/member-offers") return memberOffers(request, env, url);
     if (url.pathname.startsWith("/api/agent/")) return handleAgentRegistration(request, env);
     if (url.pathname.startsWith("/api/") || url.pathname === "/mcp") {
       try {

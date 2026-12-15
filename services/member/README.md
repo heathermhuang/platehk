@@ -1,0 +1,56 @@
+# Plate.hk My Garage
+
+The member Worker targets `my.plate.hk`. This checkout runs the synthetic pilot on loopback with temporary local D1 and R2 resources. The apex build publishes its existing public directories and excludes the member service directory.
+
+## Run locally
+
+Install the repository's development dependencies, then run:
+
+```sh
+node services/member/local.mjs
+```
+
+Open the printed loopback URL. Use `alice@example.test` or `bob@example.test` to request a sign-in link. Open the account's JSON file in the printed test inbox directory and follow its URL in the same browser. Open another browser profile and request a fresh link to see the same account's data. The test inbox exists locally and the launcher removes it on normal shutdown. Server state is temporary.
+
+The shortlist bridge can be exercised from the local URL with `?lang=en#shortlist=AB1234,HK88`. The app shows the list and waits for the signed-in member's approval. The public plate links supply only a public mark and language. The guest shortlist itself stays in apex browser storage.
+
+Run `node --test tests/member_worker_test.mjs` for the D1, R2 and Worker integration tests. Set `PLATEHK_MEMBER_BROWSER` to a local Chromium executable path to include the desktop and narrow-screen browser flow. The optional browser test uses an English desktop session and a Traditional Chinese mobile viewport. It exercises local image preview and masking with a fictional PNG.
+
+## Claim states
+
+A draft lasts seven days. Members explicitly generate or replace a 24-hour code. A replacement invalidates the previous generation and starts with empty evidence slots. Assigned vehicles require separate registration and vehicle images. Retained marks require the certificate only. Unassigned auction purchases require a receipt and memorandum. Representatives also provide written authorisation. The claim record retains display spacing and a separate comparison key, and refuses ambiguous I, O or Q input.
+
+The member can preview, crop and mask before upload. The browser exports PNG and the Worker validates the PNG, strips ancillary chunks and stores it in private R2. Submission records the consent notice, freezes the active generation and returns a private receipt. A retry with the original version and request key returns that receipt. An assigned synthetic reviewer can open a pending case, inspect the frozen images and record a private reviewed, declined or clarification outcome. A synthetic reviewer can take an unassigned case. Review and delivery simulations use `reviewer@example.test` and the test inbox.
+
+The scheduled handler and local runner check reminder eligibility and purge inaccessible evidence. Reminder delivery uses a deduplication key that the delivery adapter must honour across retries. Reviewer assignment, sign-in delivery and storage all use sandbox resources.
+
+## Before a real pilot
+
+Production sign-in delivery, staff MFA and assignment administration, the final bilingual collection notice, lifecycle and backup deletion verification, and staged runtime configuration require separate qualification. Identity appointments and marketplace approvals use fictional staff outcomes in this build. The local runner keeps synthetic testing on loopback.
+
+## Synthetic seller-to-buyer walkthrough
+
+1. As a member, submit an assigned-vehicle claim with sample registration and vehicle images.
+2. Sign in as `reviewer@example.test` to take and complete the document review.
+3. Return as the member and consent to an independent identity and registration check. Sign in as `identity@example.test` to record the fictional appointment outcome. A representative also needs a separately confirmed, expiring mandate from an existing verified holder.
+4. Request a vehicle-inclusive listing. Sign in as `seller-review@example.test` to record the registration class, seller authority and approved transaction path. Return as the seller and choose to publish.
+5. Open Marketplace as a guest, then sign in as `buyer@example.test` to submit a private enquiry. The seller can respond in My Garage. No contact details are included in the public offer.
+6. Report a dispute privately. A reviewer can freeze the mark and a second reviewer can resolve it after checking fresh evidence. A freeze stops existing offers. A new publication requires a new eligibility decision and seller approval. Document and identity declines can be appealed independently.
+
+The synthetic transaction policy supports vehicles with the registration included and a documented ordinary or personalised path. Standalone, special, retained and unassigned marks do not enter that publication path. No payments, escrow, title transfer or public gallery use the evidence.
+
+The public Plate.hk Worker exposes a no-store `/api/member-offers?mark=...` projection. It uses an optional `MEMBER_MARKET` Worker service binding and omits offers on errors or when the binding is absent. The service worker excludes this route from caching.
+
+Production requires a provisioned member Worker and resources, approved email delivery and reviewer MFA, reviewer assignments, approved live transaction paths and a retention/restore test. The deployment template defaults to disabled. The production configuration enables account registration and keeps claim intake and publication disabled pending live review qualification.
+
+## Deployment controls
+
+The [Worker configuration template](wrangler.example.jsonc) starts with every public capability disabled. The production configuration uses `my.plate.hk` for members and the separately protected `review.plate.hk` hostname for staff. Use separate databases, R2 buckets, sending allowlists and secrets for each environment. Set `PRIVATE_SECRET` in the Worker secret store before enabling membership. Keep all evidence buckets private. The apex Worker service binding exposes the public projection only.
+
+- `MEMBER_MODE=production` enables the configured hosts. Enrolment begins with `MEMBER_EMAIL_ALLOWLIST`. Extending it to any address requires `PUBLIC_MEMBER_ENROLMENT=true`.
+- Cloudflare Email Service can deliver sign-in links with the restricted `EMAIL` binding. Verify the sending domain and make sure the deployment's plan allows the target recipients. To enable opt-in reminders in production, supply a `MAILER` binding whose delivery honours the provided deduplication key.
+- Protect the entire staff hostname with a Cloudflare Access browser application and an MFA-enforcing identity provider policy. Configure its fixed issuer, application audience and staff role allowlists. The Worker verifies signed assertions against that audience and matches the Access email to the member session. Serving requests without a valid assertion, or from the public hostname, cannot grant staff privileges.
+- Enable `CLAIMS_INTAKE` after confirming the bilingual collection notice and setting its URL and version. The deployed member notice is at `/privacy.html`. Validate private bucket reads, deletion deadlines and restoration before collecting real evidence.
+- Enable `MARKET_WORKFLOW` for qualified internal review. Set `MARKET_PUBLIC` and the apex `MEMBER_MARKET` service binding only after the real transaction paths and public projection have been reviewed. Turning off publication blocks new public reads and enquiries. Sign-out, withdrawal and cleanup remain available.
+
+References [Cloudflare Email Service send bindings](https://developers.cloudflare.com/email-service/configuration/send-bindings/) and [Cloudflare Access JWT validation](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/).

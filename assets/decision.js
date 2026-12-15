@@ -310,12 +310,56 @@ async function loadComparables(plate,host) {
   }
  }catch{requestError(content,()=>loadComparables(plate,host));}
 }
+async function showMemberOffer(mark, host) {
+ if (!/^[A-Z0-9]{1,16}$/.test(mark)) return;
+ const panel = make('section', null, 'decision-actions');
+ let sequence = 0;
+ let expiry;
+ const refresh = async () => {
+  const attempt = ++sequence;
+  clearTimeout(expiry);
+  panel.remove();
+  try {
+   const { offers } = await getJson('/api/member-offers?mark=' + encodeURIComponent(mark));
+   const offer = offers[0];
+   if (attempt !== sequence || !offer || offer.mark !== mark || offer.expires * 1000 <= Date.now()) return;
+   const url = new URL(offer.enquiry);
+   if (url.origin !== 'https://my.plate.hk' || url.pathname !== '/' || !url.searchParams.has('offer')) return;
+   url.searchParams.set('lang', lang);
+   const enquiry = link(text('查詢 Plate.hk 放盤', 'Enquire about Plate.hk listing'), url.href);
+   enquiry.rel = 'noreferrer';
+   const label = offer.priceHKD ? 'HK$' + offer.priceHKD.toLocaleString('en-HK') : text('可查詢', 'Open to enquiries');
+   panel.replaceChildren(make('strong', text('車輛連車牌放盤', 'Vehicle-inclusive listing')), make('span', label), enquiry);
+   host.before(panel);
+   expiry = setTimeout(() => {
+    if (document.hidden) panel.remove();
+    else refresh();
+   }, Math.max(0, Math.min(30000, offer.expires * 1000 - Date.now())));
+  } catch {}
+ };
+ window.addEventListener('pageshow', event => { if (event.persisted) refresh(); });
+ document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+ await refresh();
+}
 const staticDetail=document.querySelector('[data-plate-detail]');
-const query=normalize(staticDetail?.dataset.plateDetail || new URLSearchParams(location.search).get('q'));
+const rawQuery = new URLSearchParams(location.search).get('q');
+const query=normalize(staticDetail?.dataset.plateDetail || rawQuery);
 if((staticDetail||document.body.dataset.decisionPage==='plate')&&validQuery(query)) {
  if(document.body.dataset.decisionPage==='plate'){const heading=document.querySelector(`main h1[data-lang-only=${lang}]`);if(heading)heading.textContent=`${query} · ${text('歷史拍賣紀錄','Auction history')}`;}
  const historyHost=document.querySelector('#plateHistory');if(historyHost)loadHistory(query,historyHost);
+ if (historyHost && !staticDetail && /^[A-Za-z0-9 ]{1,40}$/.test(rawQuery ?? '')) {
+  const claimUrl = new URL('https://my.plate.hk/');
+  claimUrl.search = new URLSearchParams({ claim: rawQuery, lang }).toString();
+  const claimLink = link(text('認領車牌', 'Claim this plate'), claimUrl.href);
+  claimLink.rel = 'noreferrer';
+  historyHost.before(add(make('div', null, 'decision-actions'), saveButton(query), claimLink));
+ }
  const host=staticDetail || document.querySelector('#plateComparables');
+ const exactMark = staticDetail?.dataset.claimMark || rawQuery || '';
+ if (host && /^[A-HJ-NPR-Z0-9 /]{1,40}$/i.test(exactMark)
+   && exactMark.toUpperCase().replace(/[ /]/g, '') === query) {
+  showMemberOffer(query, host);
+ }
  if(host){const controls=make('div',null,'decision-actions');if(!historyHost)controls.append(saveButton(query));controls.append(link(text('我的清單及比較','My shortlist and comparison'),`/shortlist.html?lang=${lang}`));const heroActions=staticDetail?document.querySelector("main .hero .actions"):null;if(heroActions)heroActions.append(controls);else host.before(controls);loadComparables(query,host);refreshSaveButtons();}
  track('plate_detail',{plate:query});
 }
@@ -329,6 +373,17 @@ function renderShortlist(){
  const updateSelection=()=>{resetShortlistComparison();const count=host.querySelectorAll('input:checked').length;if(compare){compare.disabled=count===0||count>4;compare.textContent=text(`比較所選（${count}/4）`,`Compare selected (${count}/4)`);}};
  for(const checkbox of host.querySelectorAll('input'))checkbox.addEventListener('change',()=>{if(host.querySelectorAll('input:checked').length>4){checkbox.checked=false;notice(text('最多選 4 個車牌。','Select up to four plates.'));}updateSelection();});
  updateSelection();
+ if (saved.length) {
+  const importButton = make('button', text('前往我的車房匯入', 'Open import in My Garage'));
+  importButton.type = 'button';
+  importButton.addEventListener('click', () => {
+   const destination = new URL('https://my.plate.hk/');
+   destination.searchParams.set('lang', lang);
+   destination.hash = new URLSearchParams({ shortlist: shortlist.getSaved().join(',') }).toString();
+   location.assign(destination.href);
+  });
+  host.append(importButton);
+ }
  if(saved.length){const exportButton=make('button',text('匯出清單','Export shortlist'));exportButton.type='button';exportButton.addEventListener('click',()=>{const url=URL.createObjectURL(new Blob([saved.join('\n')+'\n'],{type:'text/plain;charset=utf-8'}));const a=link('',url);a.download='platehk-shortlist.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});host.append(exportButton);}
 }
 renderShortlist();
