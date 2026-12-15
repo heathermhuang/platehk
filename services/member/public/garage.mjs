@@ -59,6 +59,8 @@ const errors = {
   reauthenticate: ['Request a fresh sign-in link to confirm this action.', '請重新申請登入連結以確認此操作。'],
   unavailable: ['This action is currently unavailable. Refresh and check the status.', '暫時無法執行此操作。請重新載入並查看狀態。'],
   fresh_evidence_required: ['Submit fresh registration evidence before requesting this check.', '請提交新的登記證明後再申請此核實。'],
+  duplicate_photo: ['This photo is already saved for another item. Take a separate photo for each item.', '此相片已用於另一個項目。請為每個項目分開拍攝。'],
+  missing_photo: ['A saved photo could not be retrieved. Check each photo and replace any that no longer opens.', '無法讀取一張已儲存的相片。請逐一檢查並更換無法開啟的相片。'],
   invalid_image: ['Use a supported photo and try again.', '請選用支援的相片後重試。'],
 };
 function showError(error) {

@@ -54,3 +54,14 @@ The [Worker configuration template](wrangler.example.jsonc) starts with every pu
 - Enable `MARKET_WORKFLOW` for qualified internal review. Set `MARKET_PUBLIC` and the apex `MEMBER_MARKET` service binding only after the real transaction paths and public projection have been reviewed. Turning off publication blocks new public reads and enquiries. Sign-out, withdrawal and cleanup remain available.
 
 References [Cloudflare Email Service send bindings](https://developers.cloudflare.com/email-service/configuration/send-bindings/) and [Cloudflare Access JWT validation](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/).
+
+## Staff-free verification
+
+The automated evidence checks validate the upload format, remove ancillary PNG metadata, check that each required private object still exists at submission and reject the same sanitized photo bytes in separate evidence slots. A keyed comparison is scoped to one claim and code generation. It provides no public status and grants no listing authority. Legacy evidence rows without a tag retain access and submission behavior, subject to the object readback check.
+
+An automated verified listing needs two independent inputs that can be bound to the same member and claim:
+
+- **Identity.** The [Digital Policy Office iAM Smart programme](https://www.digitalpolicy.gov.hk/en/our_work/data_governance/common_data_platforms/iam_smart/organisations/) provides organisation APIs for authentication, signing and form filling. [Cyberport's Sandbox](https://iamsmart.cyberport.hk/faq/) offers an integrated test environment. Qualify the minimum issuer-verified attributes available for an owner match before requesting any personal fields.
+- **Current registration and scope.** The Transport Department describes a [Certificate of Particulars of Vehicle](https://www.td.gov.hk/en/public_services/licences_and_permits/rovaiocovp/index.html) and [electronic issuance](https://www.td.gov.hk/filemanager/en/publication/td318_guidance_notes_202401_eng.pdf#page=3). Confirm whether an owner-consented, machine-verifiable original is available, including its issuer signature, effective date, requested use and freshness. The [vehicle licence QR enquiry](https://vehiclelicence2.td.gov.hk/evlweb/faq?lang=en) checks licence expiry. It does not supply a registered-holder assertion to Plate.hk.
+
+Questions for the official providers are whether the identity service can return a minimum verified owner-match attribute, and whether the Transport Department offers an authorised way to receive or validate original, current registration evidence and its allowed use. Provider onboarding and any consent or use terms need qualification. The existing email session and AI photo analysis are insufficient to assert holder authority.

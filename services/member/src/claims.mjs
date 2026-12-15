@@ -181,14 +181,37 @@ async function setReminder(request, env, claim) {
   return reply({ ok: true });
 }
 
+async function checkStoredPhotos(env, claim) {
+  const { results } = await env.DB.prepare(`SELECT slot,object_key FROM evidence
+    WHERE claim_id=? AND generation=? AND status='ready'`).bind(claim.id, claim.generation).all();
+  const expected = new Map(results.map(evidence => [evidence.slot, evidence.object_key]));
+  const objects = slots(claim).map(slot => expected.get(slot));
+  requireInput(objects.every(Boolean), 422, 'incomplete');
+  const stored = await Promise.all(objects.map(key => env.EVIDENCE.head(key)));
+  requireInput(stored.every(Boolean), 422, 'missing_photo');
+}
+
+async function evidenceTag(env, claim, image) {
+  const content = await crypto.subtle.digest('SHA-256', await image.arrayBuffer());
+  const scope = encoder.encode('platehk-evidence-v1:' + claim.id + ':' + claim.generation + ':');
+  const input = new Uint8Array(scope.length + content.byteLength);
+  input.set(scope);
+  input.set(new Uint8Array(content), scope.length);
+  const signingKey = await crypto.subtle.importKey('raw', encoder.encode(env.PRIVATE_SECRET),
+    { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const tag = await crypto.subtle.sign('HMAC', signingKey, input);
+  return btoa(String.fromCharCode(...new Uint8Array(tag)));
+}
+
 async function submit(request, env, claim) {
   const { version, consent, notice } = await readJson(request);
-  const now = nowSeconds();
   const noticeId = noticeVersion(env);
   const receipt = request.headers.get('Idempotency-Key')?.toLowerCase();
   requireInput(idPattern.test(receipt ?? '') && consent === true && noticeId && notice === noticeId);
   if (claim.receipt === receipt && version === claim.submitted_version) return reply({ receipt });
-  checkActive(claim, now, version);
+  checkActive(claim, nowSeconds(), version);
+  await checkStoredPhotos(env, claim);
+  const now = nowSeconds();
   const result = await env.DB.prepare(`UPDATE claims SET state='submitted',version=version+1,reminder=0,
     submitted=?,submitted_version=?,consent_version=?,receipt=?,review_deadline=?
     WHERE id=? AND version=? AND state='draft' AND deadline>? AND ${activeCode}
@@ -252,11 +275,15 @@ async function writeEvidence(request, env, claim, now, slot) {
   const objectKey = crypto.randomUUID();
   if (method === 'PUT') {
     const image = await sanitizePng(request);
-    const reserved = await DB.prepare(`INSERT INTO evidence(object_key,claim_id,generation,slot,status,created,byte_count)
-      SELECT ?,id,generation,?,'pending',?,? FROM claims WHERE id=? AND version=? AND state='draft'
+    const tag = await evidenceTag(env, claim, image);
+    const duplicate = await DB.prepare(`SELECT 1 FROM evidence WHERE claim_id=? AND generation=? AND photo_tag=?
+      AND status='ready' AND slot<>?`).bind(claim.id, claim.generation, tag, slot).first();
+    requireInput(!duplicate, 422, 'duplicate_photo');
+    const reserved = await DB.prepare(`INSERT INTO evidence(object_key,claim_id,generation,slot,status,created,byte_count,photo_tag)
+      SELECT ?,id,generation,?,'pending',?,?,? FROM claims WHERE id=? AND version=? AND state='draft'
         AND deadline>? AND ${activeCode}
         AND (SELECT count(*) FROM evidence WHERE claim_id=? AND status='pending')<6`)
-      .bind(objectKey, slot, now, image.size, claim.id, version, nowSeconds(), nowSeconds(), claim.id).run();
+      .bind(objectKey, slot, now, image.size, tag, claim.id, version, nowSeconds(), nowSeconds(), claim.id).run();
     requireInput(reserved.meta.changes, 409, 'stale');
     await EVIDENCE.put(objectKey, image.stream());
   }

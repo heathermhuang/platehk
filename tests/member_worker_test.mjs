@@ -103,13 +103,17 @@ const chunk = (type, data) => {
   return result;
 };
 
-const png = Buffer.concat([
+const photo = (tone, metadata = 'fictional private metadata') => Buffer.concat([
   Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
   chunk('IHDR', Buffer.from([0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0])),
-  chunk('tEXt', Buffer.from('Comment\0fictional private metadata')),
-  chunk('IDAT', deflateSync(Buffer.from([0, 8, 24, 32]))),
+  chunk('tEXt', Buffer.from('Comment\0' + metadata)),
+  chunk('IDAT', deflateSync(Buffer.from([0, tone, 24, 32]))),
   chunk('IEND', Buffer.alloc(0)),
 ]);
+
+const png = photo(8);
+const photos = new Map(['registration', 'vehicle', 'retention', 'receipt', 'memorandum', 'authorisation']
+  .map((slot, index) => [slot, photo(index + 8)]));
 
 async function json(response, expected = 200) {
   const body = await response.json();
@@ -119,8 +123,8 @@ async function json(response, expected = 200) {
 
 const begin = (client, mark, route, representative = false) => client.request('/api/claims', 'POST',
   { mark, route, representative, confirm: true });
-const putPhoto = (client, base, slot, version, photo = png) => client.request(base + '/evidence/' + slot,
-  'PUT', photo, { 'X-Claim-Version': String(version) });
+const putPhoto = (client, base, slot, version, bytes = photos.get(slot) ?? png) => client.request(base + '/evidence/' + slot,
+  'PUT', bytes, { 'X-Claim-Version': String(version) });
 
 test('vehicle claim from two devices, frozen submission, assigned document review and purge', async t => {
   const { browser, db, mf, mail } = await fixture(t);
@@ -155,6 +159,8 @@ test('vehicle claim from two devices, frozen submission, assigned document revie
   const attempt = { version: early.version, consent: true, notice: early.notice };
   assert.equal((await phone.request(base + '/submit', 'POST', attempt, submitHeaders)).status, 422);
   assert.equal((await putPhoto(phone, base, 'vehicle', early.version, Buffer.from('not a PNG'))).status, 422);
+  assert.deepEqual(await json(await putPhoto(phone, base, 'vehicle', early.version,
+    photo(8, 'changed metadata')), 422), { error: 'duplicate_photo' });
   assert.equal((await putPhoto(phone, base, 'vehicle', early.version)).status, 200);
 
   const image = await phone.request(base + '/evidence/registration');
@@ -165,6 +171,13 @@ test('vehicle claim from two devices, frozen submission, assigned document revie
   const complete = await json(await alice.request(base));
   assert.equal(complete.ready.length, 2);
   attempt.version = complete.version;
+  const saved = await db.prepare("SELECT object_key FROM evidence WHERE claim_id=? AND slot='vehicle' AND status='ready'").bind(draft.id).first();
+  const testBucket = await mf.getR2Bucket('EVIDENCE');
+  await testBucket.delete(saved.object_key);
+  assert.deepEqual(await json(await alice.request(base + '/submit', 'POST', attempt, submitHeaders), 422),
+    { error: 'missing_photo' });
+  const replacement = await json(await putPhoto(phone, base, 'vehicle', complete.version));
+  attempt.version = replacement.version;
   const [first, replay] = await Promise.all([
     alice.request(base + '/submit', 'POST', attempt, submitHeaders),
     phone.request(base + '/submit', 'POST', attempt, submitHeaders),
