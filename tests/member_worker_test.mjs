@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { deflateSync, crc32 } from 'node:zlib';
 import { runClaimJobs } from '../services/member/src/claims.mjs';
 import memberWorker from '../services/member/src/index.mjs';
+import { inspectClaimPhoto } from '../services/member/src/document-check.mjs';
 import { staffAccess } from '../services/member/src/staff.mjs';
 import { startLocalMember } from '../services/member/local-runtime.mjs';
 
@@ -604,4 +605,82 @@ test('native production reminder attempts one private message across overlapping
   assert.match(sent[0].text,/https:\/\/my\.plate\.hk\/$/);
   assert.ok(!sent[0].text.includes(challenge.code));
   assert.ok(!sent[0].text.includes(draft.display));
+});
+
+
+test('AI reads literal fields and retains only a private assessment', async t => {
+  const { mf, db, browser, mail } = await fixture(t);
+  const owner = browser(), other = browser();
+  await owner.login('alice@example.test');
+  await other.login('bob@example.test');
+  const claim = await json(await begin(owner, 'AB 88', 'vehicle'), 201);
+  const path = '/api/claims/' + claim.id;
+  const challenge = await json(await owner.request(path + '/challenges', 'POST', {version:1}));
+  let version = challenge.version;
+  for (const slot of challenge.slots) version = (await json(await putPhoto(owner, path, slot, version))).version;
+  await json(await owner.request(path + '/submit', 'POST', {version, consent:true, notice:challenge.notice},
+    {'Idempotency-Key':crypto.randomUUID()}), 201);
+  let calls = 0;
+  const fakeAi = { async run(_model, input) {
+    const [system,user] = input.messages;
+    assert.ok(!system.content.includes('AB88') && !system.content.includes(challenge.code));
+    assert.match(user.content[0].image_url.url, /^data:image\/png;base64,/);
+    assert.equal(input.store, false);
+    calls++;
+    return {response: JSON.stringify(calls === 1
+      ? {kind:'registration',mark:'AB 88',code:challenge.code}
+      : {kind:'vehicle',mark:'AB BO',code:null})};
+  } };
+  const bindings = await mf.getBindings();
+  const env = {...bindings, DB:db, EVIDENCE:await mf.getR2Bucket('EVIDENCE'), SYNTHETIC_MODE:'local',
+    AI_DOCUMENT_CHECK:'true', AI:fakeAi};
+  const invoke = (client, endpoint, body) => memberWorker.fetch(new Request(origin + endpoint, {
+    method:body === undefined ? 'GET' : 'POST',
+    headers:{ Origin:origin,'X-PlateHK-Request':'1',
+      'Content-Type':'application/json',Cookie:[...client.cookies.values()].join('; ') },
+    body:body === undefined ? undefined : JSON.stringify(body),
+  }),env);
+  const checkPath = path + '/ai-document-check';
+  assert.equal((await invoke(other,checkPath,{consent:true})).status,404);
+  assert.equal((await invoke(owner,checkPath,{consent:false})).status,422);
+  assert.equal(calls,0);
+  const result = await json(await invoke(owner,checkPath,{consent:true}));
+  assert.deepEqual(result, {status:'complete',canRetry:false,findings:[
+    {slot:'registration',kind:'match',mark:'match',code:'match'},
+    {slot:'vehicle',kind:'match',mark:'different',code:'unclear'},
+  ]});
+  assert.deepEqual(await json(await invoke(owner,checkPath,{consent:true})),result);
+  assert.equal(calls,2);
+  const privateClaim = await json(await invoke(owner,path));
+  assert.equal(privateClaim.state,'submitted');
+  assert.equal(privateClaim.code,null);
+  assert.deepEqual(privateClaim.aiCheck,result);
+  assert.equal((await db.prepare('SELECT count(*) AS n FROM holdings').first()).n,0);
+  const written = await db.prepare('SELECT findings FROM ai_document_checks WHERE claim_id=?').bind(claim.id).first();
+  assert.ok(!written.findings.includes('AB BO') && !written.findings.includes(challenge.code));
+  if (process.env.PLATEHK_MEMBER_BROWSER) {
+    const chromium = await launchMemberBrowser();
+    try {
+      const url = (await mf.ready).href;
+      const context = await chromium.newContext({viewport:{width:390,height:844}});
+      const page = await context.newPage();
+      page.setDefaultTimeout(10000);
+      // Feed the real classified result into the browser while the local runner has no AI credentials.
+      await page.route(address => address.pathname === path, route => route.fulfill({json:privateClaim}));
+      await page.goto(url + '?lang=en');
+      await page.getByLabel('Email address').fill('alice@example.test');
+      await page.getByRole('button',{name:'Send sign-in link'}).click();
+      await page.getByRole('status').filter({hasText:'Check your test inbox'}).waitFor();
+      await page.goto(mail.at(-1).url);
+      await page.getByRole('button',{name:'Confirm sign-in'}).click();
+      await page.getByRole('button',{name:'AB 88 · Submitted for review'}).click();
+      await page.getByRole('heading',{name:'AI document check'}).waitFor();
+      await page.getByText(/Vehicle Registration Document · Type matches · Mark matches · Code matches/).waitFor();
+      await page.getByText(/Mark differs · Code could not read/).waitFor();
+      assert.equal(await page.getByText(challenge.code,{exact:true}).count(),0);
+    } finally { await chromium.close(); }
+  }
+  await assert.rejects(inspectClaimPhoto({async run() {
+    return {response:'{"kind":"vehicle","mark":"AB88","code":null,"owner":"sensitive"}'};
+  }}, new Uint8Array(png), 'vehicle', {mark:'AB88',code:challenge.code}), /ai_check_unavailable/);
 });

@@ -32,6 +32,7 @@
       ]
     }
   ],
+  "ai": { "binding": "AI" },
   "triggers": {
     "crons": [
       "* * * * *"
@@ -50,6 +51,7 @@
     "STAFF_LISTING_EMAILS": "",
     "STAFF_DISPUTE_EMAILS": "",
     "CLAIMS_INTAKE": "false",
+    "AI_DOCUMENT_CHECK": "false",
     "CLAIMS_NOTICE_VERSION": "2026-12-15",
     "CLAIMS_PRIVACY_URL": "/privacy.html",
     "MARKET_WORKFLOW": "false",

@@ -402,6 +402,48 @@ function photoEditor(panel, path, claim, refresh) {
   });
 }
 
+function renderAiDocumentCheck(box, claim, post, refresh) {
+  const panel = element('div', '', box);
+  panel.className = 'evidence';
+  element('h3', t('AI document check', 'AI 文件檢查'), panel);
+  element('p', t('AI reads the document type, exact mark and handwritten code. Seller approval requires separate verification.',
+    'AI 會讀取文件類別、確實車牌及手寫驗證碼。賣家資格須另行核實。'), panel);
+  const check = claim.aiCheck;
+  if (check?.status === 'complete') {
+    const result = {
+      match: ['matches', '相符'], different: ['differs', '不符'], unclear: ['could not read', '未能辨識'],
+    };
+    const list = element('ul', '', panel);
+    for (const item of check.findings) {
+      element('li', [
+        t(...slotLabels[item.slot]),
+        t('Type ', '類別 ') + t(...result[item.kind]),
+        t('Mark ', '車牌 ') + t(...result[item.mark]),
+        t('Code ', '驗證碼 ') + t(...result[item.code]),
+      ].join(' · '), list);
+    }
+    return;
+  }
+  if (check?.status === 'running') {
+    element('p', t('The check is in progress.', '正在檢查。'), panel);
+    button(panel, t('Refresh result', '更新結果'), refresh);
+    return;
+  }
+  if (check?.status === 'unavailable') {
+    element('p', t('AI could not complete the check.', 'AI 未能完成檢查。'), panel);
+    if (!check.canRetry) return;
+  }
+  const consent = input(panel, t('Allow Plate.hk to send these redacted photos to Cloudflare Workers AI for this check.',
+    '允許 Plate.hk 將這些已遮蓋資料的相片送至 Cloudflare Workers AI 進行本次檢查。'), 'checkbox');
+  button(panel, t('Run AI document check', '開始 AI 文件檢查'), async () => {
+    if (!consent.checked) throw new Error('invalid_input');
+    notice(t('Checking your photos…', '正在檢查相片…'));
+    await post('ai-document-check', { consent: true });
+    await refresh();
+    notice('');
+  }, true);
+}
+
 async function renderClaim(member, id, reviewer = false) {
   const base = '/api/' + (reviewer ? 'review/' : 'claims/') + id;
   const claim = await api(base);
@@ -425,6 +467,7 @@ async function renderClaim(member, id, reviewer = false) {
   }
   if (claim.state === 'rejected') appealControl(box, member, claim.id, 'document');
   if (claim.state === 'submitted') element('p', t('Review deadline ', '審核限期 ') + time(claim.reviewDeadline), box);
+  if (!reviewer && claim.aiCheckAvailable) renderAiDocumentCheck(box, claim, post, refresh);
   if (claim.state === 'draft') {
     element('p', t('Draft closes ', '草稿到期 ') + time(claim.deadline), box);
     collectionNotice(box);

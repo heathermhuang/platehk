@@ -1,5 +1,6 @@
 import { canDeliverMail, sendMail } from './auth.mjs';
 import { digest, markInput, nowSeconds, privateHeaders, readJson, reply, requireInput } from './http.mjs';
+import { aiDocumentEnabled, readAiDocumentCheck, runAiDocumentCheck } from './document-check.mjs';
 import { sanitizePng } from './image.mjs';
 
 const DAY = 86400;
@@ -81,6 +82,8 @@ async function claimView(env, claim, now, reviewer = false) {
     expires: claim.code_expires, canIssueFullCode: claim.deadline - now >= DAY,
     code: (draftActive || (reviewer && submitted)) && claim.sealed_code ? await unseal(env, claim) : null,
     slots: slots(claim), ready, receipt: claim.receipt, reason: claim.reason,
+    aiCheck: submitted && aiDocumentEnabled(env) ? await readAiDocumentCheck(env, claim, now) : null,
+    aiCheckAvailable: submitted && aiDocumentEnabled(env),
     reviewDeadline: claim.review_deadline, notice: noticeVersion(env), remindersAvailable: canDeliverMail(env),
   };
 }
@@ -378,7 +381,7 @@ export async function claimApi(request, env, member, now, path) {
       FROM claims WHERE member_id=? ORDER BY created DESC,id LIMIT 100`).bind(member.id).all();
     return reply({ claims: results.map(claim => ({ id: claim.id, display: claim.display, state: stateAt(claim, now) })) });
   }
-  const match = /^\/api\/claims\/([a-f0-9-]{36})(?:\/(challenges|reminder|submit|withdraw|restart|evidence\/([a-z]+)))?$/.exec(path);
+  const match = /^\/api\/claims\/([a-f0-9-]{36})(?:\/(challenges|reminder|submit|withdraw|restart|ai-document-check|evidence\/([a-z]+)))?$/.exec(path);
   requireInput(match, 404, 'not_found');
   const [, id, action, slot] = match;
   const claim = await DB.prepare(exact + ' WHERE c.id=? AND c.member_id=?').bind(id, member.id).first();
@@ -393,6 +396,7 @@ export async function claimApi(request, env, member, now, path) {
   requireInput(method === 'POST', 404, 'not_found');
   if (action === 'challenges') return issue(request, env, claim);
   if (action === 'reminder') return setReminder(request, env, claim);
+  if (action === 'ai-document-check') return runAiDocumentCheck(request, env, claim, slots(claim), () => unseal(env, claim));
   if (action === 'submit') return submit(request, env, claim);
   if (action === 'withdraw') return withdraw(request, env, claim);
   requireInput(action === 'restart', 404, 'not_found');
