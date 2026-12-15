@@ -387,34 +387,51 @@ test('independent identity, seller permission, publication, enquiries and disput
   await json(await m(eligibility,'listing-decision',listing.id,eligible));
   assert.deepEqual(await publicOffers(),[]);
   assert.equal((await m(holder,'publish',listing.id,{})).status,422);
-  await json(await m(holder,'publish',listing.id,{consent:true}));
-  const [published] = await publicOffers();
-  assert.deepEqual(Object.keys(published).sort(),['expires','id','mark','mark_display','offer','price_hkd','reviewed','seller_role']);
-  assert.equal(published.mark_display,'AB 88');
   if (process.env.PLATEHK_MEMBER_BROWSER) {
     const chrome = await launchMemberBrowser();
     try {
-      const page = await chrome.newPage();
-      page.setDefaultTimeout(10000);
+      const sellerPage = await chrome.newPage();
+      const buyerPage = await chrome.newPage();
+      sellerPage.setDefaultTimeout(10000);
+      buyerPage.setDefaultTimeout(10000);
       const runtimeURL = (await mf.ready).href;
-      await page.goto(runtimeURL + '?lang=en&offer=' + listing.id);
-      await page.getByRole('heading',{ name:'AB 88', exact:true }).waitFor();
-      await page.getByRole('button',{ name:'Sign in to enquire' }).click();
-      await page.getByLabel('Email address').fill('buyer@example.test');
-      await page.getByRole('button',{ name:'Send sign-in link' }).click();
-      await page.getByRole('status').filter({hasText:'Check your test inbox'}).waitFor();
-      await page.goto(mail.at(-1).url);
-      await page.getByRole('button',{name:'Confirm sign-in'}).click();
-      await page.getByRole('button',{name:'Submit private enquiry'}).click();
-      await page.getByText('Your enquiry is in My Garage.').waitFor();
+      const signIn = async (page, email) => {
+        await page.getByLabel('Email address').fill(email);
+        await page.getByRole('button',{name:'Send sign-in link'}).click();
+        await page.getByRole('status').filter({hasText:'Check your test inbox'}).waitFor();
+        await page.goto(mail.at(-1).url);
+        await page.getByRole('button',{name:'Confirm sign-in'}).click();
+      };
+      await sellerPage.goto(runtimeURL + '?lang=en');
+      await signIn(sellerPage, 'alice@example.test');
+      sellerPage.once('dialog', dialog => dialog.accept());
+      await sellerPage.getByRole('button',{name:'Publish and accept enquiries'}).click();
+      await sellerPage.getByText('AB 88 · Published',{exact:true}).waitFor();
+
+      await buyerPage.goto(runtimeURL + '?lang=en&offer=' + listing.id);
+      await buyerPage.getByRole('heading',{name:'AB 88',exact:true}).waitFor();
+      await buyerPage.getByRole('button',{name:'Sign in to enquire'}).click();
+      await signIn(buyerPage, 'buyer@example.test');
+      await buyerPage.getByRole('button',{name:'Submit private enquiry'}).click();
+      await buyerPage.getByText('Your enquiry is in My Garage.').waitFor();
+
+      await sellerPage.reload();
+      await sellerPage.getByText('AB88 · Received · Awaiting response',{exact:true}).waitFor();
+      await sellerPage.getByRole('button',{name:'Send private response'}).click();
+      await sellerPage.getByText('AB88 · Received · Available',{exact:true}).waitFor();
     } finally { await chrome.close(); }
+  } else {
+    await json(await m(holder,'publish',listing.id,{consent:true}));
   }
+  const [published] = await publicOffers();
+  assert.deepEqual(Object.keys(published).sort(),['expires','id','mark','mark_display','offer','price_hkd','reviewed','seller_role']);
+  assert.equal(published.mark_display,'AB 88');
   assert.equal((await m(holder,'enquire',listing.id,{topic:'availability'})).status,409);
   const enquiry = await json(await m(buyer,'enquire',listing.id,{topic:'availability'}),
     process.env.PLATEHK_MEMBER_BROWSER ? 200 : 201);
   assert.deepEqual(await json(await m(buyer,'enquire',listing.id,{topic:'availability'})),enquiry);
   assert.equal((await m(challenger,'respond',enquiry.id,{state:'available'})).status,409);
-  await json(await m(holder,'respond',enquiry.id,{state:'available'}));
+  if (!process.env.PLATEHK_MEMBER_BROWSER) await json(await m(holder,'respond',enquiry.id,{state:'available'}));
   const buyerInbox = await json(await buyer.request('/api/market'));
   assert.equal(buyerInbox.enquiries[0].state,'available');
   assert.equal(buyerInbox.enquiries[0].received,0);
