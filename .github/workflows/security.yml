@@ -9,14 +9,8 @@ on:
 
 jobs:
   security-checks:
+    # The pinned Playwright version supports Ubuntu 24.04, not 26.04.
     runs-on: ubuntu-24.04
-    container:
-      # Match the locked Playwright version and use its preinstalled browser dependencies.
-      image: mcr.microsoft.com/playwright:v1.59.1-noble@sha256:b0ab6f3cb99aa7803adbc14d9027ec1785fc6e433b97e134e0f8fe61683b6b53
-      options: --ipc=host
-    defaults:
-      run:
-        shell: bash
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -27,6 +21,8 @@ jobs:
         uses: actions/setup-python@v6
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
 
       - name: Set up Node
         uses: actions/setup-node@v6
@@ -75,10 +71,19 @@ jobs:
           PYTHON_BIN: python
         run: ./scripts/check_site.sh
 
-      - name: Verify member claims and buyer enquiries in Chromium
+      - name: Verify member and public plate flows in Chromium and WebKit
         env:
-          PLATEHK_MEMBER_BROWSER: bundled
-        run: node --test --test-name-pattern 'browser sign-in|independent identity' tests/member_worker_test.mjs
-
-      - name: Verify plate flows and shared design across desktop and mobile browsers
-        run: npx playwright test e2e/agent-registration.spec.mjs e2e/contact-unlock.spec.mjs e2e/camera.spec.mjs e2e/records-ui.spec.mjs e2e/decision.spec.mjs e2e/auction-outcomes.spec.mjs e2e/freshness.spec.mjs e2e/auction-results.spec.mjs e2e/ux.spec.mjs e2e/growth.spec.mjs e2e/design-consistency.spec.mjs e2e/browser-compatibility.spec.mjs e2e/search-layout.spec.mjs --workers=1
+          # Keep browser binaries aligned with the locked Playwright package.
+          PLAYWRIGHT_IMAGE: mcr.microsoft.com/playwright:v1.59.1-noble@sha256:b0ab6f3cb99aa7803adbc14d9027ec1785fc6e433b97e134e0f8fe61683b6b53
+        run: |
+          tooling_path="$(dirname "$(command -v node)"):$(dirname "$(command -v python3)"):/usr/local/bin:/usr/bin:/bin"
+          docker run --rm --ipc=host \
+            --volume "$GITHUB_WORKSPACE:/workspace" --workdir /workspace \
+            --volume "$RUNNER_TOOL_CACHE:$RUNNER_TOOL_CACHE:ro" \
+            --env "PATH=$tooling_path" --env LD_LIBRARY_PATH --env CI=true \
+            --env PLATEHK_MEMBER_BROWSER=bundled \
+            --env GIT_CONFIG_COUNT=1 --env GIT_CONFIG_KEY_0=safe.directory --env GIT_CONFIG_VALUE_0=/workspace \
+            "$PLAYWRIGHT_IMAGE" bash -euc '
+              node --test --test-name-pattern "browser sign-in|independent identity" tests/member_worker_test.mjs
+              npx playwright test e2e/agent-registration.spec.mjs e2e/contact-unlock.spec.mjs e2e/camera.spec.mjs e2e/records-ui.spec.mjs e2e/decision.spec.mjs e2e/auction-outcomes.spec.mjs e2e/freshness.spec.mjs e2e/auction-results.spec.mjs e2e/ux.spec.mjs e2e/growth.spec.mjs e2e/design-consistency.spec.mjs e2e/browser-compatibility.spec.mjs e2e/search-layout.spec.mjs --workers=1
+            '
