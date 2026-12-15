@@ -10,6 +10,12 @@ import { startLocalMember } from '../services/member/local-runtime.mjs';
 const require = createRequire(import.meta.url);
 const origin = 'http://localhost';
 
+async function launchMemberBrowser() {
+  const { chromium } = require('playwright');
+  const executable = process.env.PLATEHK_MEMBER_BROWSER;
+  return chromium.launch(executable === 'bundled' ? {} : { executablePath: executable });
+}
+
 async function fixture(t) {
   const mail = [];
   const { runtime: mf, db } = await startLocalMember(message => { mail.push(message); });
@@ -266,8 +272,7 @@ test('browser sign-in, shortlist opt-in and a retained-mark upload', {
   skip: !process.env.PLATEHK_MEMBER_BROWSER,
 }, async t => {
   const { mf, mail } = await fixture(t);
-  const { chromium } = require('playwright');
-  const chrome = await chromium.launch({ executablePath: process.env.PLATEHK_MEMBER_BROWSER });
+  const chrome = await launchMemberBrowser();
   t.after(() => chrome.close());
   const desktop = await chrome.newContext();
   const phone = await chrome.newContext({ viewport: { width: 390, height: 844 }, isMobile: true });
@@ -387,8 +392,7 @@ test('independent identity, seller permission, publication, enquiries and disput
   assert.deepEqual(Object.keys(published).sort(),['expires','id','mark','mark_display','offer','price_hkd','reviewed','seller_role']);
   assert.equal(published.mark_display,'AB 88');
   if (process.env.PLATEHK_MEMBER_BROWSER) {
-    const { chromium } = require('playwright');
-    const chrome = await chromium.launch({ executablePath: process.env.PLATEHK_MEMBER_BROWSER });
+    const chrome = await launchMemberBrowser();
     try {
       const page = await chrome.newPage();
       page.setDefaultTimeout(10000);

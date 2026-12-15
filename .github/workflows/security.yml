@@ -9,8 +9,14 @@ on:
 
 jobs:
   security-checks:
-    # The pinned Playwright version supports Ubuntu 24.04, not 26.04.
     runs-on: ubuntu-24.04
+    container:
+      # Match the locked Playwright version and use its preinstalled browser dependencies.
+      image: mcr.microsoft.com/playwright:v1.59.1-noble@sha256:b0ab6f3cb99aa7803adbc14d9027ec1785fc6e433b97e134e0f8fe61683b6b53
+      options: --ipc=host
+    defaults:
+      run:
+        shell: bash
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -71,12 +77,10 @@ jobs:
           PYTHON_BIN: python
         run: ./scripts/check_site.sh
 
-      - name: Configure bounded browser dependency downloads
-        run: sudo python3 scripts/configure_ci_apt.py
-
-      - name: Install Chromium and WebKit for browser regression checks
-        timeout-minutes: 10
-        run: npx playwright install --with-deps chromium webkit
+      - name: Verify member claims and buyer enquiries in Chromium
+        env:
+          PLATEHK_MEMBER_BROWSER: bundled
+        run: node --test --test-name-pattern 'browser sign-in|independent identity' tests/member_worker_test.mjs
 
       - name: Verify plate flows and shared design across desktop and mobile browsers
         run: npx playwright test e2e/agent-registration.spec.mjs e2e/contact-unlock.spec.mjs e2e/camera.spec.mjs e2e/records-ui.spec.mjs e2e/decision.spec.mjs e2e/auction-outcomes.spec.mjs e2e/freshness.spec.mjs e2e/auction-results.spec.mjs e2e/ux.spec.mjs e2e/growth.spec.mjs e2e/design-consistency.spec.mjs e2e/browser-compatibility.spec.mjs e2e/search-layout.spec.mjs --workers=1
