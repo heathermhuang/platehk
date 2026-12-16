@@ -335,9 +335,9 @@ test('browser sign-in, shortlist opt-in and a retained-mark upload', {
   await replay.getByLabel('Email address').waitFor();
   assert.equal(await replay.getByRole('button', { name: 'Confirm sign-in' }).count(), 0);
   await replay.close();
-  await page.getByLabel('Confirm the exact mark shown on your document').fill('HK 88');
+  await page.getByLabel('Plate number').fill('HK 88');
   await page.getByLabel('Registration status').selectOption('retained');
-  await page.getByRole('button', { name: 'Confirm mark and open draft' }).click();
+  await page.getByRole('button', { name: 'Open claim draft' }).click();
   await page.getByRole('button', { name: 'Generate code' }).click();
   const code = await page.locator('.code').textContent();
   await signIn(mobile, '?lang=zh', 'zh');

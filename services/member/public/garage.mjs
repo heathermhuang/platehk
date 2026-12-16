@@ -21,8 +21,8 @@ function link(parent, label, href) {
   return node;
 }
 
-function section(title) {
-  const box = element('section');
+function section(title, parent = view) {
+  const box = element('section', '', parent);
   element('h2', title, box);
   return box;
 }
@@ -207,8 +207,6 @@ async function garage(member) {
       location.replace('/?lang=' + (zh ? 'zh' : 'en'));
     });
   }
-  element('p', member.email);
-  button(view, t('Request a fresh sign-in link', '申請新的登入連結'), () => signInView());
   if (pendingMarks.length) {
     const box = section(t('Import guest shortlist', '匯入訪客清單'));
     element('p', pendingMarks.join(' · '), box);
@@ -225,8 +223,16 @@ async function garage(member) {
       await garage(member);
     });
   }
-  const box = section(t('Favourites', '收藏'));
+  const dashboard = element('div');
+  dashboard.className = features.claims ? 'dashboard dashboard--claims' : 'dashboard';
+  await renderClaims(member, dashboard);
+
+  const box = section(t('Favourites', '收藏'), dashboard);
+  box.className = 'favourites-card';
   const mark = input(box, t('Registration mark', '車牌號碼'));
+  mark.placeholder = 'AB 1234';
+  mark.autocapitalize = 'characters';
+  mark.spellcheck = false;
   mark.maxLength = 40;
   button(box, t('Save plate', '收藏車牌'), async () => {
     const { saved } = await api('/api/favourites', 'POST', { mark: mark.value });
@@ -234,7 +240,8 @@ async function garage(member) {
     notice(saved.length ? t('Plate saved.', '已收藏車牌。') : t('Your favourites are full.', '收藏已滿。'));
   }, true);
   if (!marks.length) element('p', t('No favourites yet.', '尚未有收藏。'), box);
-  const list = element('ul', '', box);
+  const list = marks.length ? element('ul', '', box) : null;
+  if (list) list.className = 'favourites-list';
   for (const mark of marks) {
     const row = element('li', '', list);
     row.className = 'row';
@@ -249,7 +256,6 @@ async function garage(member) {
       await garage(member);
     });
   }
-  await renderClaims(member);
   await renderSeller(member);
 }
 
@@ -288,38 +294,56 @@ function collectionNotice(box) {
   if (features.privacyUrl) link(box, t('Collection and retention notice', '收集及保留資料聲明'),
     features.privacyUrl === '/privacy.html' ? features.privacyUrl + (zh ? '#zh' : '#en') : features.privacyUrl);
   element('p', t(
-    (features.synthetic ? 'Use fictional photos only. ' : '') + 'Assigned reviewers use them to check the mark and handwritten code. Withdraw to revoke access. Drafts close after seven days, unresolved reviews after 14 days, and decided evidence is due for deletion within seven days.',
-    (features.synthetic ? '請只使用虛構相片。' : '') + '指定審核員會用相片核對車牌及手寫驗證碼。撤回即可停止存取。草稿七天後到期，未完成的審核十四天後結束，已完成審核的證明須於七天內刪除。'), box);
+    (features.synthetic ? 'Use fictional photos only. ' : '') + 'Drafts expire after seven days. You can withdraw your claim at any time to revoke access to the photos.',
+    (features.synthetic ? '請只使用虛構相片。' : '') + '草稿七天後到期。你可隨時撤回認領，停止存取相片。'), box);
   element('p', t(
     'Cover identity numbers, addresses, signatures, VINs and unrelated details. Leave the mark, holder and relevant dates visible. Do not upload identity cards. Photograph vehicles while safely parked.',
     '遮蓋身分證號碼、地址、簽署、車輛識別號碼及無關資料。保留車牌、持有人和相關日期。請勿上傳身分證。只在安全停泊後拍攝車輛。'), box);
 }
 
-async function renderClaims(member) {
+async function renderClaims(member, parent) {
   const { claims } = await api('/api/claims');
-  const box = section(t('My claims', '我的認領申請'));
-  if (features.claims) {
-    if (!features.synthetic && !features.market) element('p', t('Private pilot for redacted photos and an AI document check.',
-      '這是私人測試，供上傳已遮蓋資料的相片及進行 AI 文件檢查。'), box);
-    const mark = input(box, t('Confirm the exact mark shown on your document', '確認文件上顯示的確實車牌'), 'text', pendingMark ?? '');
-    mark.maxLength = 40;
-    const routeLabel = element('label', t('Registration status ', '登記狀況 '), box);
-    const select = element('select', '', routeLabel);
-    for (const [route, label] of Object.entries(routeLabels)) element('option', t(...label), select).value = route;
-    const representative = input(box, t('Acting for a company or someone else', '代表公司或他人申請'), 'checkbox');
-    button(box, t('Confirm mark and open draft', '確認車牌並開啟草稿'), async () => {
-      const claim = await api('/api/claims', 'POST', { mark: mark.value, route: select.value,
-        representative: representative.checked, confirm: true });
-      pendingMark = null;
-      localSet('garage-claim', null);
-      history.replaceState(null, '', '/?lang=' + (zh ? 'zh' : 'en'));
-      await renderClaim(member, claim.id);
-    }, true);
-  }
-  const cases = element('ul', '', box);
-  for (const claim of claims) {
-    const row = element('li', '', cases);
-    button(row, claim.display + ' · ' + t(...statusLabels[claim.state]), () => renderClaim(member, claim.id));
+  if (features.claims || claims.length) {
+    const box = section(t('My claims', '我的認領申請'), parent);
+    box.className = 'claim-card';
+    if (claims.length) {
+      const cases = element('ul', '', box);
+      cases.className = 'claim-list';
+      for (const claim of claims) {
+        const row = element('li', '', cases);
+        button(row, claim.display + ' · ' + t(...statusLabels[claim.state]), () => renderClaim(member, claim.id));
+      }
+    }
+    if (features.claims) {
+      if (claims.length) element('h3', t('Start another claim', '開始新的認領申請'), box);
+      element('p', t('Enter the exact mark on your document to start a private claim.',
+        '輸入文件上顯示的確實車牌，開始私人認領申請。'), box);
+      const form = element('form', '', box);
+      form.className = 'claim-form';
+      const mark = input(form, t('Plate number', '車牌號碼'), 'text', pendingMark ?? '');
+      mark.required = true;
+      mark.maxLength = 40;
+      mark.placeholder = 'AB 1234';
+      mark.autocapitalize = 'characters';
+      mark.spellcheck = false;
+      const routeLabel = element('label', t('Registration status ', '登記狀況 '), form);
+      const select = element('select', '', routeLabel);
+      for (const [route, label] of Object.entries(routeLabels)) element('option', t(...label), select).value = route;
+      const representative = input(form, t('Acting for a company or someone else', '代表公司或他人申請'), 'checkbox');
+      const open = button(form, t('Open claim draft', '開啟認領草稿'), async () => {
+        if (!form.reportValidity()) return;
+        const claim = await api('/api/claims', 'POST', { mark: mark.value, route: select.value,
+          representative: representative.checked, confirm: true });
+        pendingMark = null;
+        localSet('garage-claim', null);
+        history.replaceState(null, '', '/?lang=' + (zh ? 'zh' : 'en'));
+        await renderClaim(member, claim.id);
+      }, true);
+      form.addEventListener('submit', event => {
+        event.preventDefault();
+        open.click();
+      });
+    }
   }
   if (member.reviewer) {
     const review = section(t('Assigned reviews', '已分配審核'));
@@ -454,6 +478,10 @@ async function renderClaim(member, id, reviewer = false) {
   view.replaceChildren();
   button(view, t('Back to My Garage', '返回我的車房'), () => garage(member));
   const box = section(claim.display + ' · ' + t(...statusLabels[claim.state]));
+  box.className = 'claim-detail';
+  box.querySelector('h2').className = 'claim-title';
+  box.querySelector('h2').tabIndex = -1;
+  box.querySelector('h2').focus();
   element('p', t(...routeLabels[claim.route]), box);
   if (claim.receipt) element('p', t('Private receipt ', '私人收據 ') + claim.receipt, box);
   if (claim.reason) element('p', t(...reasonLabels[claim.reason]), box);
@@ -625,7 +653,9 @@ function appealControl(parent, member, claim, reason) {
 async function renderSeller(member) {
   const market = await api('/api/market');
   const refresh = () => garage(member);
-  const seller = section(t('Selling and enquiries', '放盤及查詢'));
+  const hasSellingActivity = [market.checks, market.authority, market.listings, market.enquiries, market.mandates]
+    .some(items => items.length);
+  const seller = hasSellingActivity ? section(t('Selling and enquiries', '放盤及查詢')) : null;
   for (const check of market.checks) {
     element('p', check.display + ' · ' + t(...marketStates[check.state]), seller);
     if (check.state === 'declined') appealControl(seller, member, check.claim_id, 'identity');
@@ -678,20 +708,28 @@ async function renderSeller(member) {
       await refresh();
     });
   }
-  const support = section(t('Disputes and account', '爭議及帳戶'));
+  const account = element('details');
+  account.className = 'account-settings';
+  element('summary', t('Account settings', '帳戶設定'), account);
+  const support = element('div', '', account);
+  element('p', member.email, support);
+  button(support, t('Request a fresh sign-in link', '申請新的登入連結'), () => signInView());
+  const disputes = market.appeals.length || market.disputes.length
+    ? section(t('Disputes and appeals', '爭議及覆核')) : null;
   for (const appeal of market.appeals) {
     const status = appeal.outcome === 'fresh_evidence' ? t('Fresh evidence requested','需要新證明')
       : appeal.outcome === 'decision_stands' ? t('Decision stands','維持原有決定')
       : t('Awaiting appeal review','等待覆核');
-    element('p', appeal.display + ' · ' + status, support);
+    element('p', appeal.display + ' · ' + status, disputes);
   }
-  for (const dispute of market.disputes) element('p', dispute.mark + ' · ' + t(...marketStates[dispute.state]), support);
+  for (const dispute of market.disputes) element('p', dispute.mark + ' · ' + t(...marketStates[dispute.state]), disputes);
   if (features.market) {
-    const disputeMark = input(support, t('Mark to report', '要報告的車牌'));
-    const reason = marketSelect(support, t('Reason', '原因'), {
+    const report = disputes || element('div', '', support);
+    const disputeMark = input(report, t('Mark to report', '要報告的車牌'));
+    const reason = marketSelect(report, t('Reason', '原因'), {
       authority: ['Authority concern','授權疑慮'], registration_change: ['Registration changed','登記已變更'],
     });
-    button(support, t('Report privately', '私下報告'), async () => {
+    button(report, t('Report privately', '私下報告'), async () => {
       await marketPost('disputes', null, { mark: disputeMark.value, reason: reason.value });
       await refresh();
     });
