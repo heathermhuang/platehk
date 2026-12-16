@@ -810,5 +810,13 @@ test('only trusted automated authority unlocks a consented listing and buyer enq
   assert.equal((await invoke(owner,'/api/market/publish/'+listing.id,{})).status,422);
   await json(await invoke(owner,'/api/market/publish/'+listing.id,{consent:true}));
   await json(await invoke(buyer,'/api/market/enquire/'+listing.id,{topic:'availability'}),201);
-  assert.equal((await json(await invoke(owner,'/api/market'))).enquiries[0].received,1);
+  const draft = await json(await begin(owner, 'AB 821', 'vehicle'), 201);
+  assert.equal(draft.state, 'draft');
+  assert.notEqual(draft.id, claim.id);
+  assert.equal((await json(await begin(owner, 'AB 821', 'vehicle'))).id, draft.id);
+  assert.equal((await json(await invoke(owner, '/api/claims/' + claim.id))).state, 'reviewed');
+  const after = await json(await invoke(owner, '/api/market'));
+  assert.deepEqual(after.authority, before.authority);
+  assert.equal(after.listings[0].state, 'published');
+  assert.equal(after.enquiries[0].received, 1);
 });

@@ -565,6 +565,16 @@ async function renderClaim(member, id, reviewer = false) {
   element('p', t(...routeLabels[claim.route]), box);
   if (claim.receipt) element('p', t('Private receipt ', '私人收據 ') + claim.receipt, box);
   if (claim.reason) element('p', t(...reasonLabels[claim.reason]), box);
+  if (!reviewer && features.claims && claim.state === 'reviewed') {
+    element('p', t('You can open a new draft for this plate and keep your existing claim.',
+      '你可以為此車牌開啟新草稿，並保留現有的認領申請。'), box);
+    button(box, t('Start a new draft for this plate', '為此車牌開啟新草稿'), async () => {
+      const draft = await api('/api/claims', 'POST', {
+        mark: claim.display, route: claim.route, representative: claim.representative, confirm: true,
+      });
+      await renderClaim(member, draft.id);
+    }, true);
+  }
   if (claim.state === 'reviewed' && !['issuer_authority_confirmed','td_portal_confirmed'].includes(claim.reason)) {
     element('p', t('Identity and seller eligibility require separate checks.', '身分及賣家資格須分別核實。'), box);
     if (features.market) button(box, t('Request identity and registration checks', '申請身分及登記核實'), async () => {
@@ -710,7 +720,11 @@ async function renderClaim(member, id, reviewer = false) {
       });
     }
     if (claim.state !== 'withdrawn') button(box, t('Withdraw claim', '撤回申請'), async () => {
-      if (!confirm(t('Withdraw this claim and revoke photo access?', '撤回申請並停止存取相片？'))) return;
+      const message = claim.state === 'reviewed'
+        ? t('Withdraw this claim? This revokes any verification from this claim and stops any listings that rely on it.',
+          '撤回此認領申請？這會撤銷此申請取得的核實，並停止依賴該核實的放盤。')
+        : t('Withdraw this claim and revoke photo access?', '撤回申請並停止存取相片？');
+      if (!confirm(message)) return;
       await post('withdraw');
       await refresh();
     });
