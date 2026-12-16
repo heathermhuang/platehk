@@ -28,7 +28,7 @@ export async function startLocalMember(deliver) {
       },
       ASSETS: async request => {
         const path = new URL(request.url).pathname === '/' ? '/index.html' : new URL(request.url).pathname;
-        const type = path.endsWith('.html') ? 'text/html' : path.endsWith('.css') ? 'text/css' : 'text/javascript';
+        const type = path.endsWith('.html') ? 'text/html' : path.endsWith('.css') ? 'text/css' : path.endsWith('.jpg') ? 'image/jpeg' : 'text/javascript';
         return new Response(await readFile(new URL('public' + path, import.meta.url)), { headers: { 'Content-Type': type } });
       },
     },

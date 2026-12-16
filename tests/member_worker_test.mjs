@@ -338,7 +338,12 @@ test('browser sign-in, shortlist opt-in and a retained-mark upload', {
   await page.getByLabel('Plate number').fill('HK 88');
   await page.getByLabel('Registration status').selectOption('retained');
   await page.getByRole('button', { name: 'Open claim draft' }).click();
+  const guide = page.getByRole('img', { name: /Two example photos/ });
+  await guide.waitFor();
+  assert.equal(await guide.evaluate(image => image.complete && image.naturalWidth > 0), true);
+  assert.equal(await page.getByRole('list', { name: 'Claim progress' }).locator('[aria-current="step"]').textContent(), 'Get your code');
   await page.getByRole('button', { name: 'Generate code' }).click();
+  await page.locator('.claim-steps [aria-current="step"]').filter({ hasText: 'Take and upload photos' }).waitFor();
   const code = await page.locator('.code').textContent();
   await signIn(mobile, '?lang=zh', 'zh');
   await mobile.getByRole('button', { name: 'HK 88 · 草稿' }).click();

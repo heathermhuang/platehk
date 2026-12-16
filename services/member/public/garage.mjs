@@ -291,14 +291,49 @@ const time = seconds => new Intl.DateTimeFormat(t('en-HK', 'zh-HK'), {
 }).format(seconds * 1000) + t(' HKT', ' 香港時間');
 
 function collectionNotice(box) {
+  element('p', t(
+    'Keep the registration mark, holder and relevant dates readable. Cover identity numbers, addresses, signatures and VINs before uploading. Do not upload identity cards.',
+    '請保留可辨識的車牌號碼、持有人及相關日期。請在上傳前遮蓋身分證號碼、住址、簽署及車輛識別號碼。請勿上傳身分證。'), box);
   if (features.privacyUrl) link(box, t('Collection and retention notice', '收集及保留資料聲明'),
     features.privacyUrl === '/privacy.html' ? features.privacyUrl + (zh ? '#zh' : '#en') : features.privacyUrl);
+}
+
+function claimPhotoGuide(box, claim) {
+  const guide = element('div', '', box);
+  guide.className = 'photo-guide';
+  element('h3', t('How to take the photos', '如何拍攝相片'), guide);
   element('p', t(
-    (features.synthetic ? 'Use fictional photos only. ' : '') + 'Drafts expire after seven days. You can withdraw your claim at any time to revoke access to the photos.',
-    (features.synthetic ? '請只使用虛構相片。' : '') + '草稿七天後到期。你可隨時撤回認領，停止存取相片。'), box);
-  element('p', t(
-    'Cover identity numbers, addresses, signatures, VINs and unrelated details. Leave the mark, holder and relevant dates visible. Do not upload identity cards. Photograph vehicles while safely parked.',
-    '遮蓋身分證號碼、地址、簽署、車輛識別號碼及無關資料。保留車牌、持有人和相關日期。請勿上傳身分證。只在安全停泊後拍攝車輛。'), box);
+    'Write your code on paper. Put it beside each item and take one separate photo per item. For a vehicle photo, park safely and keep the plate and code in the same shot.',
+    '把你的驗證碼寫在紙上，放在每個項目旁邊，逐一分開拍攝。拍攝車輛時請安全停泊，並把車牌及驗證碼攝入同一張相片。'), guide);
+  const example = element('figure', '', guide);
+  const photo = element('img', '', example);
+  photo.src = '/claim-photo-example.jpg';
+  photo.alt = t('Two example photos. A handwritten code sits beside a partly masked document in the first photo and beside a visible car plate in the second.',
+    '兩張示範相片。第一張展示手寫驗證碼放在已遮蓋部分資料的文件旁。第二張展示同一驗證碼放在清晰可見的車牌旁。');
+  photo.decoding = 'async';
+  photo.width = 1200;
+  photo.height = 800;
+  element('figcaption', claim.slots.includes('vehicle')
+    ? t('Example only. Take one photo of the document and one of the plate. Use the code shown in your claim.',
+      '只供參考。文件與車牌各拍一張，並使用本次申請顯示的驗證碼。')
+    : t('Example only. Use the same setup for each item listed below and the code shown in your claim.',
+      '只供參考。請按示範方式拍攝下列各項，並使用本次申請顯示的驗證碼。'), example);
+  const fullSize = link(example, t('Open full-size example', '查看原大示範相片'), photo.src);
+  fullSize.target = '_blank';
+  fullSize.rel = 'noopener';
+  collectionNotice(guide);
+}
+
+function claimSteps(box, claim) {
+  const active = !claim.code ? 0 : claim.ready.length < claim.slots.length ? 1 : 2;
+  const steps = element('ol', '', box);
+  steps.className = 'claim-steps';
+  steps.setAttribute('aria-label', t('Claim progress', '認領進度'));
+  [t('Get your code', '取得驗證碼'), t('Take and upload photos', '拍攝及上傳相片'),
+    t('Submit for review', '提交審核')].forEach((title, index) => {
+    const step = element('li', title, steps);
+    if (index === active) step.setAttribute('aria-current', 'step');
+  });
 }
 
 async function renderClaims(member, parent) {
@@ -499,8 +534,8 @@ async function renderClaim(member, id, reviewer = false) {
   if (claim.state === 'submitted') element('p', t('Review deadline ', '審核限期 ') + time(claim.reviewDeadline), box);
   if (!reviewer && claim.aiCheckAvailable) renderAiDocumentCheck(box, claim, post, refresh);
   if (claim.state === 'draft') {
-    element('p', t('Draft closes ', '草稿到期 ') + time(claim.deadline), box);
-    collectionNotice(box);
+    if (!reviewer) claimSteps(box, claim);
+    element('p', t('Draft closes ', '草稿到期 ') + time(claim.deadline), box).className = 'claim-deadline';
     if (features.claims && claim.canIssueFullCode) {
       button(box, claim.generation ? t('Replace code', '更換驗證碼') : t('Generate code', '產生驗證碼'), async () => {
         if (claim.generation && !confirm(t('Discard previous photos? Each photo must show the new handwritten code.',
@@ -514,8 +549,6 @@ async function renderClaim(member, id, reviewer = false) {
     element('strong', claim.code, box).className = 'code';
     if (!reviewer) {
       element('p', t('Code expires ', '驗證碼到期 ') + time(claim.expires), box);
-      element('p', t('Put the same handwritten code on paper beside each item. Take separate photos in any order.',
-        '將同一手寫驗證碼寫在紙上，放在每件物品旁邊；可按任何次序分開拍攝。'), box);
       if (claim.remindersAvailable && (claim.reminder || claim.expires * 1000 > Date.now() + 7200000)) {
         button(box, claim.reminder ? t('Cancel reminder', '取消提醒') : t('Remind me two hours before expiry', '到期前兩小時提醒我'), async () => {
           await post('reminder', { enabled: !claim.reminder });
@@ -524,13 +557,22 @@ async function renderClaim(member, id, reviewer = false) {
       }
     }
   }
+  if (!reviewer && claim.state === 'draft') {
+    claimPhotoGuide(box, claim);
+    element('h3', t('Photos to upload', '要上傳的相片'), box).className = 'photo-list-title';
+    if (!claim.code) element('p', t('Generate your code to unlock the photo uploads.', '產生驗證碼後即可上傳相片。'), box);
+  }
   if (['draft', 'submitted'].includes(claim.state)) {
     for (const slot of claim.slots) {
       const panel = element('div', '', box);
       panel.className = 'evidence';
       element('h3', t(...slotLabels[slot]), panel);
       const path = base + '/evidence/' + slot;
-      if (claim.ready.includes(slot)) {
+      const saved = claim.ready.includes(slot);
+      if (claim.state === 'draft') {
+        element('p', saved ? t('Photo saved', '相片已儲存') : t('Separate photo needed', '須分開拍攝'), panel).className = 'photo-status';
+      }
+      if (saved) {
         link(panel, t('View saved photo', '查看已儲存相片'), path);
         if (claim.state === 'draft') button(panel, t('Remove photo', '移除相片'), async () => {
           await api(path, 'DELETE', undefined, { 'X-Claim-Version': String(claim.version) });

@@ -66,7 +66,7 @@ async function handle(request, env) {
       403, 'invalid_origin');
   }
   if (!path.startsWith('/api/')) {
-    requireInput(['GET', 'HEAD'].includes(method) && ['/', '/garage.mjs', '/garage.css', '/privacy.html'].includes(path), 404, 'not_found');
+    requireInput(['GET', 'HEAD'].includes(method) && ['/', '/garage.mjs', '/garage.css', '/privacy.html', '/claim-photo-example.jpg'].includes(path), 404, 'not_found');
     const target = path === '/' ? new Request(new URL('/index.html', url), request) : request;
     const asset = await env.ASSETS.fetch(target);
     const headers = new Headers(asset.headers);

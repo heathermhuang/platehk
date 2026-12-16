@@ -156,3 +156,32 @@ button.primary:not(:disabled):hover { background: #174534; }
 .favourites-card > button.primary:not(:disabled):hover { background: #e7efe7; }
 
 .claim-form input:not([type=checkbox]), .claim-form select, .favourites-card input { font-weight: 500; }
+
+.claim-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem .9rem;
+  padding-left: 1.4rem;
+  margin: 1.2rem 0 .7rem;
+  color: var(--muted);
+  font-size: .88rem;
+}
+.claim-steps li { margin: .1rem 0; padding-right: .8rem; }
+.claim-steps [aria-current="step"] { color: var(--green); font-weight: 750; }
+.claim-deadline, .photo-status { color: var(--muted); font-size: .88rem; }
+.photo-guide {
+  margin: 1.4rem 0;
+  padding: clamp(.9rem, 3vw, 1.45rem);
+  border: 1px solid var(--rule);
+  border-radius: .8rem;
+  background: #f1f5ed;
+}
+.photo-guide figure { margin: .9rem 0; }
+.photo-guide img { display: block; width: 100%; height: auto; border-radius: .45rem; }
+.photo-guide figcaption { margin-top: .55rem; font-size: .88rem; color: var(--muted); }
+.photo-guide a { font-size: .88rem; }
+.photo-list-title { margin-top: 1.5rem; }
+.evidence .photo-status { margin-bottom: .55rem; }
+@media (max-width: 43rem) {
+  .claim-steps { flex-direction: column; }
+}
