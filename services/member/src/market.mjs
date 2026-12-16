@@ -1,4 +1,4 @@
-import { verifyAutomatedAuthority } from './automated-authority.mjs';
+import { startAuthorityHandoff, verifyAutomatedAuthority } from './automated-authority.mjs';
 import { signOut } from './auth.mjs';
 import { markInput, nowSeconds, readJson, reply, requireInput } from './http.mjs';
 
@@ -322,6 +322,7 @@ export async function marketApi(request, env, member, path) {
   const match = /^\/api\/market\/([a-z-]+)\/([0-9a-f-]+)$/.exec(path);
   requireInput(match && uuid.test(match[2]),404,'not_found');
   const [,action,id] = match;
+  if (action === 'start-authority') return startAuthorityHandoff(env,member,id,body,new URL(request.url).origin);
   if (action === 'verify-authority') return verifyAutomatedAuthority(env,member,id,body);
   if (action === 'request-identity') return requestIdentity(env,member,id,body,now);
   if (action === 'identity-decision') return identityDecision(env,member,id,body,now);

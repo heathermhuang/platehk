@@ -1,6 +1,6 @@
 import { confirmSignIn, session, signOut, startSignIn } from './auth.mjs';
 import { marketApi, marketRoles, publicMarket } from './market.mjs';
-import { automatedAuthorityEnabled } from './automated-authority.mjs';
+import { authorityHandoffEnabled } from './automated-authority.mjs';
 import { staffAccess } from './staff.mjs';
 import { claimApi, runClaimJobs } from './claims.mjs';
 import { markInput, nowSeconds, privateHeaders, readJson, reply, RequestError, requireInput } from './http.mjs';
@@ -91,7 +91,7 @@ async function handle(request, env) {
         && (env.MEMBER_EMAIL_ALLOWLIST?.trim() || env.PUBLIC_MEMBER_ENROLMENT === 'true' || staff)),
       claims, market: marketReady, marketplace: publicReady,
       privacyUrl: claims && !synthetic ? env.CLAIMS_PRIVACY_URL : null,
-      ...(claims && marketReady && automatedAuthorityEnabled(env) ? { automatedAuthority: true } : {}),
+      ...(claims && marketReady && authorityHandoffEnabled(env) ? { hostedAuthority: true } : {}),
     });
   }
   if (method === 'POST' && path === '/api/auth/start') return startSignIn(request, env, url.origin, staff);
@@ -109,7 +109,7 @@ async function handle(request, env) {
   if (/^\/api\/favourites(?:\/[A-Za-z0-9]+)?$/.test(path)) return favourites(request, env, member, now, path);
   if (path === '/api/market' || path.startsWith('/api/market/')) {
     requireInput(marketReady || path === '/api/market/close-account' || path === '/api/market', 404, 'not_found');
-    if (/^\/api\/market\/(verify-authority|request-listing|publish)\//.test(path)) {
+    if (/^\/api\/market\/(start-authority|verify-authority|request-listing|publish)\//.test(path)) {
       requireInput(!staffHost && canSubmitClaim(env, member), 404, 'not_found');
     }
     if (path.startsWith('/api/market/publish/') || path.startsWith('/api/market/enquire/')) {
@@ -140,6 +140,7 @@ export default {
     const now = Math.floor(event.scheduledTime / 1000);
     await runClaimJobs(env, now);
     await env.DB.batch([
+      env.DB.prepare('DELETE FROM authority_attempts WHERE expires<=?').bind(now),
       env.DB.prepare('DELETE FROM sessions WHERE expires<=?').bind(now),
       env.DB.prepare('DELETE FROM sign_in_links WHERE expires<=?').bind(now),
     ]);

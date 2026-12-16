@@ -751,15 +751,28 @@ test('only trusted automated authority unlocks a consented listing and buyer enq
   assert.deepEqual(claim.ready,[]);
   let mark = 'AB822';
   let calls = 0;
+  let starts = 0;
+  let pending = true;
+  let reference;
   const env = {...await mf.getBindings(), DB:db, EVIDENCE:await mf.getR2Bucket('EVIDENCE'),
-    SYNTHETIC_MODE:'local', AUTOMATED_AUTHORITY:'true', AI_DOCUMENT_CHECK:'true',
-    AI:{async run(){ return {response:JSON.stringify({kind:'registration',mark:'AB821',code:challenge.code})}; }},
-    AUTHORITY_VERIFIER:{async fetch(_url, options) {
+    SYNTHETIC_MODE:'local', AUTOMATED_AUTHORITY:'true', AUTHORITY_VERIFIER_ORIGIN:'https://verification.example.test',
+    AUTHORITY_VERIFIER:{async fetch(url, options) {
       const request=JSON.parse(options.body);
-      assert.equal(request.reference,'synthetic_reference_01');
+      if (url.pathname==='/start') {
+        assert.match(request.reference,/^[a-f0-9-]{36}$/);
+        assert.equal(request.returnTo,origin+'/?lang=en&verificationClaim='+claim.id);
+        if (starts++===0) {
+          reference=request.reference;
+          return Response.json({}, {status:503});
+        }
+        assert.equal(request.reference,reference);
+        return Response.json({reference,url:'https://verification.example.test/continue'});
+      }
+      assert.equal(request.reference,reference);
       assert.equal(request.mark,'AB821');
       assert.equal(request.claimId,claim.id);
       calls++;
+      if (pending) return Response.json({status:'pending'});
       const now=Math.floor(Date.now()/1000);
       return Response.json({...request, mark, status:'verified', assertionId:'issuer_test_assertion_01',
         role:'registered_holder', identityMatched:true, currentRegistration:true, transactionPathConfirmed:true,
@@ -772,15 +785,22 @@ test('only trusted automated authority unlocks a consented listing and buyer enq
     body:body===undefined ? undefined : JSON.stringify(body),
   }),env);
   const verify='/api/market/verify-authority/'+claim.id;
-  const consent={consent:true,reference:'synthetic_reference_01'};
-  assert.equal((await invoke(buyer,verify,consent)).status,404);
-  assert.equal(calls,0);
-  assert.deepEqual(await json(await invoke(owner,verify,consent),422),{error:'authority_not_verified'});
+  const start='/api/market/start-authority/'+claim.id;
+  const consent={consent:true,lang:'en'};
+  assert.equal((await invoke(buyer,start,consent)).status,404);
+  assert.equal((await invoke(owner,verify,{})).status,409);
+  assert.equal((await invoke(owner,start,consent)).status,502);
+  assert.deepEqual(await json(await invoke(owner,start,consent)),{url:'https://verification.example.test/continue'});
+  assert.equal(starts,2);
+  assert.equal((await invoke(buyer,verify,{})).status,404);
+  assert.deepEqual(await json(await invoke(owner,verify,{}),202),{state:'pending'});
+  pending=false;
+  assert.deepEqual(await json(await invoke(owner,verify,{}),422),{error:'authority_not_verified'});
   assert.equal((await db.prepare('SELECT count(*) AS n FROM holdings').first()).n,0);
   mark='AB821';
-  assert.deepEqual(await json(await invoke(owner,verify,consent),201),{state:'verified'});
-  assert.deepEqual(await json(await invoke(owner,verify,consent)),{state:'verified'});
-  assert.equal(calls,2);
+  assert.deepEqual(await json(await invoke(owner,verify,{}),201),{state:'verified'});
+  assert.deepEqual(await json(await invoke(owner,verify,{})),{state:'verified'});
+  assert.equal(calls,3);
   const listing=await json(await invoke(owner,'/api/market/request-listing/'+claim.id,
     {offer:'vehicle_included',price:18000}),201);
   const before=await json(await invoke(owner,'/api/market'));

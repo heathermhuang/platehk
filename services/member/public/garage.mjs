@@ -1,5 +1,7 @@
 const query = new URLSearchParams(location.search);
 const zh = query.get('lang') === 'zh';
+const returnClaim = query.get('verificationClaim');
+let returningFromVerification = /^[0-9a-f-]{36}$/.test(returnClaim ?? '') ? returnClaim : null;
 const t = (en, traditional) => zh ? traditional : en;
 const $ = id => document.getElementById(id);
 const view = $('view');
@@ -61,6 +63,7 @@ const errors = {
   fresh_evidence_required: ['Submit fresh registration evidence before requesting this check.', '請提交新的登記證明後再申請此核實。'],
   duplicate_photo: ['This photo is already saved for another item. Take a separate photo for each item.', '此相片已用於另一個項目。請為每個項目分開拍攝。'],
   missing_photo: ['A saved photo could not be retrieved. Check each photo and replace any that no longer opens.', '無法讀取一張已儲存的相片。請逐一檢查並更換無法開啟的相片。'],
+  verification_session_expired: ['This verification session expired. Start a fresh check.', '此驗證工作階段已到期。請重新開始驗證。'],
   authority_not_verified: ['The verification result could not confirm current authority for this claim.', '驗證結果未能確認本次認領的現有授權。'],
   authority_verifier_unavailable: ['The verification service could not complete the check. Try again later.', '驗證服務未能完成核實，請稍後再試。'],
   invalid_image: ['Use a supported photo and try again.', '請選用支援的相片後重試。'],
@@ -575,28 +578,60 @@ async function renderClaim(member, id, reviewer = false) {
   if (claim.state === 'rejected') appealControl(box, member, claim.id, 'document');
   if (claim.state === 'submitted') element('p', t('Review deadline ', '審核限期 ') + time(claim.reviewDeadline), box);
   if (!reviewer && claim.aiCheckAvailable) renderAiDocumentCheck(box, claim, post, refresh);
-  const canVerifyAuthority = !reviewer && features.automatedAuthority
+  const canVerifyAuthority = !reviewer && features.hostedAuthority
     && ['draft','submitted'].includes(claim.state) && claim.route === 'vehicle' && !claim.representative;
   if (canVerifyAuthority) {
     const panel = element('div', '', box);
     panel.className = 'evidence';
     element('h3', t('Verify authority to list', '核實放盤授權'), panel);
-    element('p', t('Use your registration verification reference for a vehicle-inclusive listing. This route can be completed without photos.',
-      '使用登記核實參考編號申請車輛連車牌放盤。此途徑毋須上傳相片。'), panel);
-    const reference = input(panel, t('Reference from the verification service', '驗證服務參考編號'));
-    reference.maxLength = 128;
-    const consent = input(panel, t('Allow Plate.hk to match this verification result to my claim.', '允許 Plate.hk 將此核實結果與我的認領申請配對。'), 'checkbox');
-    button(panel, t('Check listing authority', '核實放盤授權'), async () => {
-      if (!consent.checked) throw new Error('invalid_input');
-      await api('/api/market/verify-authority/' + claim.id, 'POST', { reference: reference.value.trim(), consent: true });
-      await refresh();
+    element('p', t('Continue to the verification service to confirm the registered holder and mark for this claim.',
+      '前往驗證服務，核實本次認領的登記持有人及車牌。'), panel);
+    const check = async () => {
+      const result = await api('/api/market/verify-authority/' + claim.id, 'POST', {});
+      if (!panel.isConnected) return true;
+      if (result.state === 'verified') {
+        returningFromVerification = null;
+        history.replaceState(null, '', '/?lang=' + (zh ? 'zh' : 'en'));
+        await refresh();
+        return true;
+      }
+      notice(t('Waiting for the verification result.', '等待驗證結果。'));
+      return false;
+    };
+    const start = button(panel, t('Start registration verification', '開始登記驗證'), async () => {
+      try {
+        const next = await api('/api/market/start-authority/' + claim.id, 'POST', { consent: true, lang: zh ? 'zh' : 'en' });
+        location.assign(next.url);
+      } catch (error) {
+        // A provider may have retained the attempt even when the browser missed its start response.
+        try { if (await check()) return; } catch {}
+        throw error;
+      }
     }, true);
+    const status = button(panel, t('Check verification status', '查閱驗證狀態'), check);
+    if (returningFromVerification === claim.id) {
+      start.disabled = status.disabled = true;
+      try {
+        for (let attempt = 0; attempt < 3 && panel.isConnected; attempt++) {
+          if (await check()) break;
+          if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 1600));
+        }
+      } catch (error) { showError(error); }
+      finally { start.disabled = status.disabled = false; }
+      if (!panel.isConnected) return;
+    }
+  }
+  const optionalPhotos = canVerifyAuthority && claim.state === 'draft' && !claim.code;
+  const evidenceBox = optionalPhotos ? element('details', '', box) : box;
+  if (optionalPhotos) {
+    evidenceBox.className = 'evidence';
+    element('summary', t('Use photos for private review', '使用相片進行私人審核'), evidenceBox);
   }
   if (claim.state === 'draft') {
-    if (!reviewer) claimSteps(box, claim);
-    element('p', t('Draft closes ', '草稿到期 ') + time(claim.deadline), box).className = 'claim-deadline';
+    if (!reviewer) claimSteps(evidenceBox, claim);
+    element('p', t('Draft closes ', '草稿到期 ') + time(claim.deadline), evidenceBox).className = 'claim-deadline';
     if (features.claims && claim.canIssueFullCode) {
-      button(box, claim.generation ? t('Replace code', '更換驗證碼') : t('Generate code', '產生驗證碼'), async () => {
+      button(evidenceBox, claim.generation ? t('Replace code', '更換驗證碼') : t('Generate code', '產生驗證碼'), async () => {
         if (claim.generation && !confirm(t('Discard previous photos? Each photo must show the new handwritten code.',
           '放棄先前的相片？每張相片都必須顯示新的手寫驗證碼。'))) return;
         await post('challenges', { replace: claim.generation > 0 });
@@ -605,11 +640,11 @@ async function renderClaim(member, id, reviewer = false) {
     }
   }
   if (claim.code) {
-    element('strong', claim.code, box).className = 'code';
+    element('strong', claim.code, evidenceBox).className = 'code';
     if (!reviewer) {
-      element('p', t('Code expires ', '驗證碼到期 ') + time(claim.expires), box);
+      element('p', t('Code expires ', '驗證碼到期 ') + time(claim.expires), evidenceBox);
       if (claim.remindersAvailable && (claim.reminder || claim.expires * 1000 > Date.now() + 7200000)) {
-        button(box, claim.reminder ? t('Cancel reminder', '取消提醒') : t('Remind me two hours before expiry', '到期前兩小時提醒我'), async () => {
+        button(evidenceBox, claim.reminder ? t('Cancel reminder', '取消提醒') : t('Remind me two hours before expiry', '到期前兩小時提醒我'), async () => {
           await post('reminder', { enabled: !claim.reminder });
           await refresh();
         });
@@ -617,13 +652,13 @@ async function renderClaim(member, id, reviewer = false) {
     }
   }
   if (!reviewer && claim.state === 'draft') {
-    claimPhotoGuide(box, claim);
-    element('h3', t('Photos to upload', '要上傳的相片'), box).className = 'photo-list-title';
-    if (!claim.code) element('p', t('Generate your code to unlock the photo uploads.', '產生驗證碼後即可上傳相片。'), box);
+    claimPhotoGuide(evidenceBox, claim);
+    element('h3', t('Photos to upload', '要上傳的相片'), evidenceBox).className = 'photo-list-title';
+    if (!claim.code) element('p', t('Generate your code to unlock the photo uploads.', '產生驗證碼後即可上傳相片。'), evidenceBox);
   }
   if (['draft', 'submitted'].includes(claim.state)) {
     for (const slot of claim.slots) {
-      const panel = element('div', '', box);
+      const panel = element('div', '', evidenceBox);
       panel.className = 'evidence';
       element('h3', t(...slotLabels[slot]), panel);
       const path = base + '/evidence/' + slot;
@@ -647,9 +682,9 @@ async function renderClaim(member, id, reviewer = false) {
         '我獲授權提交此虛構證明、確認資料符合本次測試，並同意私人審核。')
       : t('I am authorised to submit this evidence, confirm it is accurate, and consent to the stated private review.',
         '我獲授權提交此證明、確認資料準確，並同意所述私人審核。');
-    const consent = input(box, consentText, 'checkbox');
+    const consent = input(evidenceBox, consentText, 'checkbox');
     const requestKey = crypto.randomUUID();
-    button(box, t('Submit for review', '提交審核'), async () => {
+    button(evidenceBox, t('Submit for review', '提交審核'), async () => {
       if (!consent.checked) throw new Error('invalid_input');
       await post('submit', { consent: true, notice: claim.notice }, { 'Idempotency-Key': requestKey });
       await refresh();
@@ -913,6 +948,7 @@ async function renderMarketQueue(member, role) {
 try {
   const member = await api('/api/member');
   if (signIn) confirmSignInView();
+  else if (returningFromVerification && features.hostedAuthority) await renderClaim(member, returningFromVerification);
   else if (selectedOffer && features.marketplace) {
     activeMember = member;
     await marketplace(member);
