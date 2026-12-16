@@ -738,3 +738,65 @@ test('AI reads literal fields and retains only a private assessment', async t =>
     return {response:'{"kind":"vehicle","mark":"AB88","code":null,"owner":"sensitive"}'};
   }}, new Uint8Array(png), 'vehicle', {mark:'AB88',code:challenge.code}), /ai_check_unavailable/);
 });
+
+
+test('only trusted automated authority unlocks a consented listing and buyer enquiry', async t => {
+  const { mf, db, browser } = await fixture(t);
+  const owner = browser(), buyer = browser();
+  await owner.login('alice@example.test');
+  await buyer.login('buyer@example.test');
+  const claim = await json(await begin(owner,'AB 821','vehicle'),201);
+  const route = '/api/claims/' + claim.id;
+  const challenge = await json(await owner.request(route+'/challenges','POST',{version:1}));
+  let version = challenge.version;
+  for (const slot of challenge.slots) version = (await json(await putPhoto(owner,route,slot,version))).version;
+  await json(await owner.request(route+'/submit','POST',{version,consent:true,notice:challenge.notice},
+    {'Idempotency-Key':crypto.randomUUID()}),201);
+  let mark = 'AB822';
+  let calls = 0;
+  const env = {...await mf.getBindings(), DB:db, EVIDENCE:await mf.getR2Bucket('EVIDENCE'),
+    SYNTHETIC_MODE:'local', AUTOMATED_AUTHORITY:'true', AI_DOCUMENT_CHECK:'true',
+    AI:{async run(){ return {response:JSON.stringify({kind:'registration',mark:'AB821',code:challenge.code})}; }},
+    AUTHORITY_VERIFIER:{async fetch(_url, options) {
+      const request=JSON.parse(options.body);
+      assert.equal(request.reference,'synthetic_reference_01');
+      assert.equal(request.mark,'AB821');
+      assert.equal(request.claimId,claim.id);
+      calls++;
+      const now=Math.floor(Date.now()/1000);
+      return Response.json({...request, mark, status:'verified', assertionId:'issuer_test_assertion_01',
+        role:'registered_holder', identityMatched:true, currentRegistration:true, transactionPathConfirmed:true,
+        registrationClass:'ordinary', verifiedAt:now, expiresAt:now+86400});
+    }}};
+  const invoke = (client, path, body) => memberWorker.fetch(new Request(origin + path,{
+    method:body===undefined ? 'GET' : 'POST',
+    headers:{Origin:origin,'X-PlateHK-Request':'1','Content-Type':'application/json',
+      Cookie:[...client.cookies.values()].join('; ')},
+    body:body===undefined ? undefined : JSON.stringify(body),
+  }),env);
+  const verify='/api/market/verify-authority/'+claim.id;
+  const consent={consent:true,reference:'synthetic_reference_01'};
+  assert.equal((await invoke(buyer,verify,consent)).status,404);
+  assert.equal((await invoke(owner,verify,consent)).status,422);
+  assert.equal(calls,0);
+  let photos=0;
+  env.AI={async run(){ return {response:JSON.stringify({kind:photos++===0?'registration':'vehicle',
+    mark:'AB821',code:challenge.code})}; }};
+  await json(await invoke(owner,route+'/ai-document-check',{consent:true}));
+  assert.deepEqual(await json(await invoke(owner,verify,consent),422),{error:'authority_not_verified'});
+  assert.equal((await db.prepare('SELECT count(*) AS n FROM holdings').first()).n,0);
+  mark='AB821';
+  assert.deepEqual(await json(await invoke(owner,verify,consent),201),{state:'verified'});
+  assert.deepEqual(await json(await invoke(owner,verify,consent)),{state:'verified'});
+  assert.equal(calls,2);
+  const listing=await json(await invoke(owner,'/api/market/request-listing/'+claim.id,
+    {offer:'vehicle_included',price:18000}),201);
+  const before=await json(await invoke(owner,'/api/market'));
+  assert.equal(before.listings[0].state,'eligible');
+  assert.equal(before.authority[0].automated,1);
+  assert.deepEqual((await json(await invoke(buyer,'/api/market/public'))).offers,[]);
+  assert.equal((await invoke(owner,'/api/market/publish/'+listing.id,{})).status,422);
+  await json(await invoke(owner,'/api/market/publish/'+listing.id,{consent:true}));
+  await json(await invoke(buyer,'/api/market/enquire/'+listing.id,{topic:'availability'}),201);
+  assert.equal((await json(await invoke(owner,'/api/market'))).enquiries[0].received,1);
+});

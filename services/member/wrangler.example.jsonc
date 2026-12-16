@@ -35,6 +35,7 @@
     "STAFF_LISTING_EMAILS": "",
     "STAFF_DISPUTE_EMAILS": "",
     "CLAIMS_INTAKE": "false",
+    "AUTOMATED_AUTHORITY": "false",
     "AI_DOCUMENT_CHECK": "false",
     "CLAIMS_NOTICE_VERSION": "",
     "CLAIMS_PRIVACY_URL": "",

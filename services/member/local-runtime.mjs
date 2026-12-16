@@ -6,7 +6,7 @@ import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 export async function startLocalMember(deliver) {
   const runtime = new Miniflare(convertV4MiniflareOptions({
     host: '127.0.0.1',
-    modules: ['index', 'auth', 'http', 'claims', 'image', 'market', 'staff', 'document-check'].map(name => ({
+    modules: ['index', 'auth', 'http', 'claims', 'image', 'market', 'staff', 'document-check', 'automated-authority'].map(name => ({
       type: 'ESModule', path: fileURLToPath(new URL('src/' + name + '.mjs', import.meta.url)),
     })),
     compatibilityDate: '2026-03-01',

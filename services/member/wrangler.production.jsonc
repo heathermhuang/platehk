@@ -51,6 +51,7 @@
     "STAFF_LISTING_EMAILS": "",
     "STAFF_DISPUTE_EMAILS": "",
     "CLAIMS_INTAKE": "true",
+    "AUTOMATED_AUTHORITY": "false",
     "AI_DOCUMENT_CHECK": "true",
     "CLAIMS_NOTICE_VERSION": "2026-12-15",
     "CLAIMS_PRIVACY_URL": "/privacy.html",

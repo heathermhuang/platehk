@@ -61,6 +61,9 @@ const errors = {
   fresh_evidence_required: ['Submit fresh registration evidence before requesting this check.', '請提交新的登記證明後再申請此核實。'],
   duplicate_photo: ['This photo is already saved for another item. Take a separate photo for each item.', '此相片已用於另一個項目。請為每個項目分開拍攝。'],
   missing_photo: ['A saved photo could not be retrieved. Check each photo and replace any that no longer opens.', '無法讀取一張已儲存的相片。請逐一檢查並更換無法開啟的相片。'],
+  complete_document_check: ['The document and vehicle photos need matching results before the authority check can run.', '文件及車輛相片的檢查結果須相符，才可核實授權。'],
+  authority_not_verified: ['The verification result could not confirm current authority for this claim.', '驗證結果未能確認本次認領的現有授權。'],
+  authority_verifier_unavailable: ['The verification service could not complete the check. Try again later.', '驗證服務未能完成核實，請稍後再試。'],
   invalid_image: ['Use a supported photo and try again.', '請選用支援的相片後重試。'],
 };
 function showError(error) {
@@ -280,6 +283,8 @@ const statusLabels = {
   expired: ['Expired', '已逾期'],
 };
 const reasonLabels = {
+  issuer_authority_confirmed: ['Current registration and authority were verified. Open My Garage to prepare your vehicle listing.',
+    '現時登記及授權已核實。請到我的車房準備車輛放盤。'],
   matching_evidence: ['The registration evidence passed document review.', '登記證明已通過文件審核。'],
   mismatched_mark: ['The visible mark differs from the claim.', '相片上的車牌與申請不符。'],
   invalid_document: ['The document type or validity could not be established.', '無法確認文件類別或有效期。'],
@@ -556,7 +561,7 @@ async function renderClaim(member, id, reviewer = false) {
   element('p', t(...routeLabels[claim.route]), box);
   if (claim.receipt) element('p', t('Private receipt ', '私人收據 ') + claim.receipt, box);
   if (claim.reason) element('p', t(...reasonLabels[claim.reason]), box);
-  if (claim.state === 'reviewed') {
+  if (claim.state === 'reviewed' && claim.reason !== 'issuer_authority_confirmed') {
     element('p', t('Identity and seller eligibility require separate checks.', '身分及賣家資格須分別核實。'), box);
     if (features.market) button(box, t('Request identity and registration checks', '申請身分及登記核實'), async () => {
       if (!confirm(t('Consent to an independent appointment to verify identity and current registration? Do not upload identity documents.',
@@ -569,6 +574,20 @@ async function renderClaim(member, id, reviewer = false) {
   if (claim.state === 'rejected') appealControl(box, member, claim.id, 'document');
   if (claim.state === 'submitted') element('p', t('Review deadline ', '審核限期 ') + time(claim.reviewDeadline), box);
   if (!reviewer && claim.aiCheckAvailable) renderAiDocumentCheck(box, claim, post, refresh);
+  if (!reviewer && features.automatedAuthority && claim.state === 'submitted'
+      && claim.route === 'vehicle' && !claim.representative && claim.aiCheck?.status === 'complete') {
+    const panel = element('div', '', box);
+    panel.className = 'evidence';
+    element('h3', t('Verify authority to list', '核實放盤授權'), panel);
+    const reference = input(panel, t('Reference from the verification service', '驗證服務參考編號'));
+    reference.maxLength = 128;
+    const consent = input(panel, t('Allow Plate.hk to match this verification result to my claim.', '允許 Plate.hk 將此核實結果與我的認領申請配對。'), 'checkbox');
+    button(panel, t('Check listing authority', '核實放盤授權'), async () => {
+      if (!consent.checked) throw new Error('invalid_input');
+      await api('/api/market/verify-authority/' + claim.id, 'POST', { reference: reference.value.trim(), consent: true });
+      await refresh();
+    }, true);
+  }
   if (claim.state === 'draft') {
     if (!reviewer) claimSteps(box, claim);
     element('p', t('Draft closes ', '草稿到期 ') + time(claim.deadline), box).className = 'claim-deadline';
@@ -742,7 +761,8 @@ async function renderSeller(member) {
     const form = element('div', '', seller);
     element('h3', chance.mark, form);
     const price = input(form, t('Asking price in HKD, optional', '港元叫價（選填）'), 'number');
-    button(form, t('Request vehicle listing review', '申請車輛放盤審核'), async () => {
+    button(form, chance.automated ? t('Prepare vehicle listing', '準備車輛放盤')
+      : t('Request vehicle listing review', '申請車輛放盤審核'), async () => {
       await marketPost('request-listing', chance.claim_id, { offer: 'vehicle_included',
         price: price.value === '' ? null : Number(price.value) });
       await refresh();

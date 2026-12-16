@@ -1,3 +1,4 @@
+import { verifyAutomatedAuthority } from './automated-authority.mjs';
 import { signOut } from './auth.mjs';
 import { markInput, nowSeconds, readJson, reply, requireInput } from './http.mjs';
 
@@ -37,9 +38,11 @@ export async function publicMarket(env, url) {
 async function memberMarket(env, member) {
   const { DB } = env;
   const [checks, authority, listings, enquiries, disputes, mandates, appeals] = await DB.batch([
-    DB.prepare(`SELECT i.id,i.claim_id,c.display,c.representative,i.state,i.review_by,i.expires,i.reason
+    DB.prepare(`SELECT i.id,i.claim_id,c.display,c.representative,i.state,i.review_by,i.expires,CASE WHEN i.reason='issuer_attestation' THEN NULL ELSE i.reason END AS reason
       FROM identity_checks i JOIN claims c ON c.id=i.claim_id WHERE c.member_id=? ORDER BY i.requested DESC LIMIT 50`).bind(member.id),
-    DB.prepare('SELECT claim_id,mark,expires,mandate_id FROM current_authority WHERE seller=? LIMIT 50').bind(member.id),
+    DB.prepare(`SELECT a.claim_id,a.mark,a.expires,a.mandate_id,p.holding_id IS NOT NULL AS automated
+      FROM current_authority a LEFT JOIN automated_authority p ON p.holding_id=a.holding_id AND a.mandate_id IS NULL
+      WHERE a.seller=? LIMIT 50`).bind(member.id),
     DB.prepare(`SELECT l.id,c.display,l.offer,l.price_hkd,l.state,l.expires FROM listings l
       JOIN holdings h ON h.id=l.holding_id JOIN claims c ON c.id=h.claim_id
       WHERE l.seller=? ORDER BY l.created DESC LIMIT 50`).bind(member.id),
@@ -170,10 +173,16 @@ async function requestListing(env, member, claim, body, now) {
   requireInput(body.offer === 'vehicle_included'
     && (body.price === null || (Number.isSafeInteger(body.price) && body.price >= 1 && body.price <= 100000000)));
   const id = crypto.randomUUID();
-  const result = await env.DB.prepare(`INSERT INTO listings(id,holding_id,mandate_id,seller,offer,price_hkd,created)
-    SELECT ?,a.holding_id,a.mandate_id,a.seller,?,?,? FROM current_authority a JOIN claims c ON c.id=a.claim_id
-    WHERE a.claim_id=? AND a.seller=? AND c.route='vehicle'
-    ON CONFLICT DO NOTHING`).bind(id, body.offer, body.price, now, claim, member.id).run();
+  const result = await env.DB.prepare(`INSERT INTO listings
+    (id,holding_id,mandate_id,seller,offer,price_hkd,created,state,reviewed,registration_class,expires)
+    SELECT ?1,a.holding_id,a.mandate_id,a.seller,?2,?3,?4,
+      CASE WHEN p.holding_id IS NULL THEN 'pending' ELSE 'eligible' END,
+      p.verified_at,p.registration_class,
+      CASE WHEN p.holding_id IS NOT NULL THEN min(a.expires,?5) END
+    FROM current_authority a JOIN claims c ON c.id=a.claim_id
+    LEFT JOIN automated_authority p ON p.holding_id=a.holding_id AND a.mandate_id IS NULL
+    WHERE a.claim_id=?6 AND a.seller=?7 AND c.route='vehicle'
+    ON CONFLICT DO NOTHING`).bind(id, body.offer, body.price, now, now+30*DAY, claim, member.id).run();
   changed(result);
   return reply({ id }, 201);
 }
@@ -313,6 +322,7 @@ export async function marketApi(request, env, member, path) {
   const match = /^\/api\/market\/([a-z-]+)\/([0-9a-f-]+)$/.exec(path);
   requireInput(match && uuid.test(match[2]),404,'not_found');
   const [,action,id] = match;
+  if (action === 'verify-authority') return verifyAutomatedAuthority(env,member,id,body);
   if (action === 'request-identity') return requestIdentity(env,member,id,body,now);
   if (action === 'identity-decision') return identityDecision(env,member,id,body,now);
   if (action === 'request-listing') return requestListing(env,member,id,body,now);
