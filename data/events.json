@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-07T07:11:25+00:00",
+  "generated_at": "2026-12-16T06:50:50+00:00",
   "timezone": "Asia/Hong_Kong",
   "source_urls": [
     "https://www.td.gov.hk/en/public_services/vehicle_registration_mark_n/ca/index.html",
@@ -79,6 +79,96 @@
       "source_text_en": "Computed from the recurring January, May and September PVRM application windows linked from the TD auction overview.",
       "meta": {
         "source": "computed_recurring_window_from_td_main_page"
+      }
+    },
+    {
+      "id": "tvrm_eauction-2027-01-14",
+      "type": "tvrm_eauction",
+      "start_at": "2027-01-14T12:00:00+08:00",
+      "end_at": "2027-01-18T12:00:00+08:00",
+      "date_label_en": "14 January noon to 18 January noon 2027",
+      "date_label_zh": "2027年1月14日中午至1月18日中午",
+      "source_page_url_en": "https://www.td.gov.hk/en/public_services/vehicle_registration_mark_n/ca/index.html",
+      "source_page_url_zh": "https://www.td.gov.hk/tc/public_services/vehicle_registration_mark_n/ca/index.html",
+      "source_url_en": "https://www.td.gov.hk/en/public_services/vehicle_registration_mark_n/ca/index.html",
+      "source_url_zh": "https://www.td.gov.hk/tc/public_services/vehicle_registration_mark_n/ca/index.html",
+      "action_url_en": "https://e-auction.td.gov.hk/en",
+      "action_url_zh": "https://e-auction.td.gov.hk/tc",
+      "source_text_en": "14 January noon to 18 January noon 2027",
+      "meta": {
+        "source": "td_coming_auction"
+      }
+    },
+    {
+      "id": "tvrm_eauction-2027-01-28",
+      "type": "tvrm_eauction",
+      "start_at": "2027-01-28T12:00:00+08:00",
+      "end_at": "2027-02-01T12:00:00+08:00",
+      "date_label_en": "28 January noon to 1 February noon 2027",
+      "date_label_zh": "2027年1月28日中午至2月1日中午",
+      "source_page_url_en": "https://www.td.gov.hk/en/public_services/vehicle_registration_mark_n/ca/index.html",
+      "source_page_url_zh": "https://www.td.gov.hk/tc/public_services/vehicle_registration_mark_n/ca/index.html",
+      "source_url_en": "https://www.td.gov.hk/en/public_services/vehicle_registration_mark_n/ca/index.html",
+      "source_url_zh": "https://www.td.gov.hk/tc/public_services/vehicle_registration_mark_n/ca/index.html",
+      "action_url_en": "https://e-auction.td.gov.hk/en",
+      "action_url_zh": "https://e-auction.td.gov.hk/tc",
+      "source_text_en": "28 January noon to 1 February noon 2027",
+      "meta": {
+        "source": "td_coming_auction"
+      }
+    },
+    {
+      "id": "tvrm_eauction-2027-02-18",
+      "type": "tvrm_eauction",
+      "start_at": "2027-02-18T12:00:00+08:00",
+      "end_at": "2027-02-22T12:00:00+08:00",
+      "date_label_en": "18 February noon to 22 February noon 2027",
+      "date_label_zh": "2027年2月18日中午至2月22日中午",
+      "source_page_url_en": "https://www.td.gov.hk/en/public_services/vehicle_registration_mark_n/ca/index.html",
+      "source_page_url_zh": "https://www.td.gov.hk/tc/public_services/vehicle_registration_mark_n/ca/index.html",
+      "source_url_en": "https://www.td.gov.hk/en/public_services/vehicle_registration_mark_n/ca/index.html",
+      "source_url_zh": "https://www.td.gov.hk/tc/public_services/vehicle_registration_mark_n/ca/index.html",
+      "action_url_en": "https://e-auction.td.gov.hk/en",
+      "action_url_zh": "https://e-auction.td.gov.hk/tc",
+      "source_text_en": "18 February noon to 22 February noon 2027",
+      "meta": {
+        "source": "td_coming_auction"
+      }
+    },
+    {
+      "id": "tvrm_eauction-2027-03-04",
+      "type": "tvrm_eauction",
+      "start_at": "2027-03-04T12:00:00+08:00",
+      "end_at": "2027-03-08T12:00:00+08:00",
+      "date_label_en": "4 March noon to 8 March noon 2027",
+      "date_label_zh": "2027年3月4日中午至3月8日中午",
+      "source_page_url_en": "https://www.td.gov.hk/en/public_services/vehicle_registration_mark_n/ca/index.html",
+      "source_page_url_zh": "https://www.td.gov.hk/tc/public_services/vehicle_registration_mark_n/ca/index.html",
+      "source_url_en": "https://www.td.gov.hk/en/public_services/vehicle_registration_mark_n/ca/index.html",
+      "source_url_zh": "https://www.td.gov.hk/tc/public_services/vehicle_registration_mark_n/ca/index.html",
+      "action_url_en": "https://e-auction.td.gov.hk/en",
+      "action_url_zh": "https://e-auction.td.gov.hk/tc",
+      "source_text_en": "4 March noon to 8 March noon 2027",
+      "meta": {
+        "source": "td_coming_auction"
+      }
+    },
+    {
+      "id": "tvrm_eauction-2027-03-18",
+      "type": "tvrm_eauction",
+      "start_at": "2027-03-18T12:00:00+08:00",
+      "end_at": "2027-03-22T12:00:00+08:00",
+      "date_label_en": "18 March noon to 22 March noon 2027",
+      "date_label_zh": "2027年3月18日中午至3月22日中午",
+      "source_page_url_en": "https://www.td.gov.hk/en/public_services/vehicle_registration_mark_n/ca/index.html",
+      "source_page_url_zh": "https://www.td.gov.hk/tc/public_services/vehicle_registration_mark_n/ca/index.html",
+      "source_url_en": "https://www.td.gov.hk/en/public_services/vehicle_registration_mark_n/ca/index.html",
+      "source_url_zh": "https://www.td.gov.hk/tc/public_services/vehicle_registration_mark_n/ca/index.html",
+      "action_url_en": "https://e-auction.td.gov.hk/en",
+      "action_url_zh": "https://e-auction.td.gov.hk/tc",
+      "source_text_en": "18 March noon to 22 March noon 2027",
+      "meta": {
+        "source": "td_coming_auction"
       }
     }
   ]
