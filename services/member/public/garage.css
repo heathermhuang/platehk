@@ -195,3 +195,35 @@ button.primary:not(:disabled):hover { background: #174534; }
 }
 .photo-guide .official-specimen a { font-size: 1rem; font-weight: 750; }
 .official-specimen p { margin: .45rem 0 0; font-size: .9rem; }
+
+.official-specimen h4 { margin: 0 0 .45rem; font-size: 1.05rem; }
+.document-photo-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .7rem 1.4rem;
+  margin-top: .85rem;
+}
+.document-photo-fields h5, .document-code-placement h5 { margin: 0; font-size: .95rem; }
+.document-photo-fields ul { margin: .2rem 0 0; padding-left: 1.1rem; font-size: .9rem; }
+.document-code-placement {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .75rem 1rem;
+  padding-top: .85rem;
+  margin-top: .65rem;
+  border-top: 1px solid var(--rule);
+}
+.document-code-placement > div { flex: 1 1 16rem; }
+.document-code-note {
+  display: inline-block;
+  background: #fffaf0;
+  border: 1px solid #b9ac80;
+  border-radius: .2rem;
+  padding: .65rem .8rem;
+  font: 700 1rem ui-monospace, monospace;
+  letter-spacing: .08em;
+}
+@media (max-width: 38rem) {
+  .document-photo-fields { grid-template-columns: 1fr; }
+}

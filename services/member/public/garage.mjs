@@ -298,6 +298,45 @@ function collectionNotice(box) {
     features.privacyUrl === '/privacy.html' ? features.privacyUrl + (zh ? '#zh' : '#en') : features.privacyUrl);
 }
 
+function registrationPhotoGuide(guide, claim) {
+  const specimen = element('div', '', guide);
+  specimen.className = 'official-specimen';
+  element('h4', t('Vehicle Registration Document (TD 26)', '車輛登記文件（TD 26）'), specimen);
+  const official = link(specimen, t('Open the Transport Department sample (TD 26)', '開啟運輸署車輛登記文件樣本（TD 26）'),
+    'https://www.td.gov.hk/filemanager/tc/content_4732/TNIS2%20VRD%20Sample.pdf#page=1');
+  official.target = '_blank';
+  official.rel = 'noopener noreferrer';
+
+  const fields = element('div', '', specimen);
+  fields.className = 'document-photo-fields';
+  const groups = [
+    [t('Cover', '遮蓋'), [
+      t('Identity Document No. in the yellow owner section near the bottom left.', '左下方黃色車主資料欄的「身份證明文件號碼」。'),
+      t('Chassis or vehicle identification number and Engine No. in the left column. Cover the owner’s signature at the bottom right and any address shown.',
+        '左欄的底盤號碼或車輛識別號碼及引擎號碼。遮蓋右下方的車主簽署及任何顯示的地址。'),
+    ]],
+    [t('Leave visible', '保留可見'), [
+      t('The document title and Registration Mark in the box near the upper right.', '文件標題及右上方方格内的「登記號碼」。'),
+      t('The full name of the registered owner below the ID field, the date registered as owner in the right column, and the issue date near the bottom.',
+        '身份證明文件號碼下方的「登記車主的全名」、右欄的「登記為車主日期」，以及近底部的「發出日期」。'),
+    ]],
+  ];
+  for (const [title, items] of groups) {
+    const group = element('div', '', fields);
+    element('h5', title, group);
+    const list = element('ul', '', group);
+    for (const item of items) element('li', item, list);
+  }
+
+  const note = element('div', '', specimen);
+  note.className = 'document-code-placement';
+  const instruction = element('div', '', note);
+  element('h5', t('Put the handwritten code beside the page', '將手寫驗證碼放在文件旁'), instruction);
+  element('p', t('Write your code on a separate slip and place it just outside the right edge of the front page. Frame the full page and the slip in one photo.',
+    '把驗證碼寫在另一張紙上，放在文件正面右側的邊緣外。把完整頁面及紙條攝入同一張相片。'), instruction);
+  element('span', claim.code || t('Your code', '你的驗證碼'), note).className = 'document-code-note';
+}
+
 function claimPhotoGuide(box, claim) {
   const guide = element('div', '', box);
   guide.className = 'photo-guide';
@@ -305,16 +344,7 @@ function claimPhotoGuide(box, claim) {
   element('p', t(
     'Write your code on paper. Put it beside each item and take one separate photo per item. For a vehicle photo, park safely and keep the plate and code in the same shot.',
     '把你的驗證碼寫在紙上，放在每個項目旁邊，逐一分開拍攝。拍攝車輛時請安全停泊，並把車牌及驗證碼攝入同一張相片。'), guide);
-  if (claim.slots.includes('registration')) {
-    const specimen = element('div', '', guide);
-    specimen.className = 'official-specimen';
-    const official = link(specimen, t('Open the Transport Department sample (TD 26)', '開啟運輸署車輛登記文件樣本（TD 26）'),
-      'https://www.td.gov.hk/filemanager/tc/content_4732/TNIS2%20VRD%20Sample.pdf#page=1');
-    official.target = '_blank';
-    official.rel = 'noopener noreferrer';
-    element('p', t('Look for Registration Mark in the upper-right section. The registered owner’s name is near the bottom. Set your code beside your own document before taking the photo.',
-      '登記號碼在右上方，登記車主姓名在下方。拍攝前請把本次驗證碼放在你自己的文件旁。'), specimen);
-  }
+  if (claim.slots.includes('registration')) registrationPhotoGuide(guide, claim);
   if (claim.slots.includes('vehicle')) {
     const example = element('figure', '', guide);
     const photo = element('img', '', example);

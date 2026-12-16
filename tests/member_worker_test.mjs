@@ -341,6 +341,14 @@ test('browser sign-in, shortlist opt-in and a retained-mark upload', {
   await officialSample.waitFor();
   assert.equal(await officialSample.getAttribute('href'),
     'https://www.td.gov.hk/filemanager/tc/content_4732/TNIS2%20VRD%20Sample.pdf#page=1');
+  await page.getByRole('heading', { name: 'Cover', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Leave visible', exact: true }).waitFor();
+  await page.getByText('Identity Document No. in the yellow owner section near the bottom left.').waitFor();
+  await page.getByRole('heading', { name: 'Put the handwritten code beside the page' }).waitFor();
+  await page.getByRole('button', { name: 'Generate code' }).click();
+  const documentCode = await page.locator('.code').textContent();
+  assert.match(documentCode, /^[A-Z0-9]{6}$/);
+  assert.equal(await page.locator('.document-code-note').textContent(), documentCode);
   const guide = page.getByRole('img', { name: /handwritten code on white paper/ });
   await guide.waitFor();
   await guide.evaluate(image => image.decode());
