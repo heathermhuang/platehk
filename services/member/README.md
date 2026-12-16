@@ -41,7 +41,7 @@ The synthetic transaction policy supports vehicles with the registration include
 
 The public Plate.hk Worker exposes a no-store `/api/member-offers?mark=...` projection. It uses an optional `MEMBER_MARKET` Worker service binding and omits offers on errors or when the binding is absent. The service worker excludes this route from caching.
 
-Production requires a provisioned member Worker and resources, approved email delivery and reviewer MFA, reviewer assignments, approved live transaction paths and a retention/restore test. The deployment template defaults to disabled. The production configuration enables account registration and keeps claim intake and publication disabled pending live review qualification.
+Production requires a provisioned member Worker and resources, approved email delivery and reviewer MFA, reviewer assignments, approved live transaction paths and a retention/restore test. The deployment template defaults to disabled. Production has public account registration. Claim uploads and opt-in AI checks require the exact signed-in account named by the private `CLAIM_PILOT_EMAIL` secret. Publication remains disabled pending independent authority checks.
 
 ## Deployment controls
 
@@ -78,4 +78,4 @@ For the first proof-of-concept, use a fictional vehicle portal. Require a pinned
 
 An owner can explicitly consent to an AI check of the immutable submission. The separate member Worker sends each redacted photo to [Qwen 3.8 on Cloudflare Workers AI](https://developers.cloudflare.com/workers-ai/models/qwen3.8-27b/). It asks for the visible document type, mark and handwritten code without supplying the expected answers. PlateHK compares the transcriptions literally and keeps only per-photo match, different or unclear results. The check has bounded inference time, a retry limit and a single active reservation per claim. It cannot change the claim state or grant authority to list.
 
-`AI_DOCUMENT_CHECK` defaults to false in the deployment configuration. The model smoke check uses generated fictional evidence. Qualify real document accuracy, especially handwritten codes and ambiguous glyphs, before enabling the opt-in for real evidence.
+`AI_DOCUMENT_CHECK` defaults to false in the example configuration. Production enables it only for the enrolled pilot account. The model smoke check uses generated fictional evidence. Qualify real document accuracy, especially handwritten codes and ambiguous glyphs, before enabling the opt-in for real evidence.

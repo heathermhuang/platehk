@@ -551,6 +551,36 @@ test('production switches and provider adapters fail closed with no live service
   assert.equal((await json(await invoke('/api/member','GET',undefined,session))).reviewer,false);
   assert.equal((await invoke('/api/review','GET',undefined,session)).status,404);
   assert.equal((await invoke('/api/claims','POST',{mark:'AB88',route:'vehicle',representative:false,confirm:true},session)).status,404);
+  Object.assign(env,{
+    CLAIMS_INTAKE:'true', CLAIMS_NOTICE_VERSION:'pilot-fixture', CLAIMS_PRIVACY_URL:'/privacy.html',
+    AI_DOCUMENT_CHECK:'true', AI:{ async run(){ throw new Error('Unexpected fixture call'); } },
+    MEMBER_EMAIL_ALLOWLIST:'pilot@example.test,another@example.test',
+  });
+  const draft = {mark:'AB88',route:'vehicle',representative:false,confirm:true};
+  assert.equal((await invoke('/api/claims','POST',draft,session)).status,404);
+  env.CLAIM_PILOT_EMAIL = 'pilot@example.test';
+  assert.equal((await json(await invoke('/api/features'))).claims,false);
+  const pilotFeatures = await json(await invoke('/api/features','GET',undefined,session));
+  assert.equal(pilotFeatures.claims,true);
+  assert.equal(pilotFeatures.privacyUrl,'/privacy.html');
+  assert.equal(pilotFeatures.marketplace,false);
+  const claim = await json(await invoke('/api/claims','POST',draft,session),201);
+  const next = await invoke('/api/auth/start','POST',{email:'another@example.test'});
+  const secondBrowser = next.headers.get('Set-Cookie').split(';')[0];
+  const secondUrl = new URL(sent.at(-1).text.split('\n').at(-1));
+  const secondCode = new URLSearchParams(secondUrl.hash.slice(1)).get('signIn');
+  const second = await invoke('/api/auth/confirm','POST',{signIn:secondCode},secondBrowser);
+  assert.equal(second.status,200);
+  const otherSession = second.headers.get('Set-Cookie').split(';')[0];
+  assert.equal((await json(await invoke('/api/features','GET',undefined,otherSession))).claims,false);
+  assert.equal((await invoke('/api/claims','POST',draft,otherSession)).status,404);
+  for (const path of ['submit','ai-document-check']) {
+    assert.equal((await invoke('/api/claims/'+claim.id+'/'+path,'POST',{consent:true},otherSession)).status,404);
+  }
+  delete env.CLAIM_PILOT_EMAIL;
+  assert.equal((await json(await invoke('/api/features','GET',undefined,session))).claims,false);
+  assert.equal((await invoke('/api/claims/'+claim.id+'/challenges','POST',{version:1},session)).status,404);
+
 });
 
 test('staff identity requires a valid signature, specific app audience and allowlisted role', async () => {

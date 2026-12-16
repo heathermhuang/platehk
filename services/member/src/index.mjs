@@ -8,6 +8,13 @@ function trustedOrigin(url) {
   return ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
 }
 
+function canSubmitClaim(env, member) {
+  if (env.SYNTHETIC_MODE === 'local') return true;
+  const email = env.CLAIM_PILOT_EMAIL?.trim().toLowerCase();
+  return env.CLAIMS_INTAKE === 'true' && Boolean(email && member?.email === email && env.CLAIMS_NOTICE_VERSION)
+    && (env.CLAIMS_PRIVACY_URL === '/privacy.html' || /^https:\/\/plate\.hk\//.test(env.CLAIMS_PRIVACY_URL ?? ''));
+}
+
 async function favourites(request, env, member, now, path) {
   const { DB } = env;
   if (request.method === 'GET' && path === '/api/favourites') {
@@ -66,16 +73,19 @@ async function handle(request, env) {
     for (const [key, value] of Object.entries(privateHeaders)) headers.set(key, value);
     return new Response(asset.body, { status: asset.status, headers });
   }
-  const claimsReady = synthetic || (env.CLAIMS_INTAKE === 'true'
-    && Boolean(env.CLAIMS_NOTICE_VERSION) && (env.CLAIMS_PRIVACY_URL === '/privacy.html' || /^https:\/\/plate\.hk\//.test(env.CLAIMS_PRIVACY_URL ?? '')));
   const marketReady = synthetic || env.MARKET_WORKFLOW === 'true';
   const publicReady = synthetic || (marketReady && env.MARKET_PUBLIC === 'true');
-  if (method === 'GET' && path === '/api/features') return reply({
-    synthetic, signIn: synthetic || Boolean((env.MAILER || (env.EMAIL && env.EMAIL_FROM))
-      && (env.MEMBER_EMAIL_ALLOWLIST?.trim() || env.PUBLIC_MEMBER_ENROLMENT === 'true' || staff)),
-    claims: claimsReady, market: marketReady, marketplace: publicReady,
-    privacyUrl: claimsReady && !synthetic ? env.CLAIMS_PRIVACY_URL : null,
-  });
+  if (method === 'GET' && path === '/api/features') {
+    const viewer = !synthetic && env.CLAIMS_INTAKE === 'true' && env.CLAIM_PILOT_EMAIL && !staffHost
+      ? await session(request, env, now) : null;
+    const claims = !staffHost && canSubmitClaim(env, viewer);
+    return reply({
+      synthetic, signIn: synthetic || Boolean((env.MAILER || (env.EMAIL && env.EMAIL_FROM))
+        && (env.MEMBER_EMAIL_ALLOWLIST?.trim() || env.PUBLIC_MEMBER_ENROLMENT === 'true' || staff)),
+      claims, market: marketReady, marketplace: publicReady,
+      privacyUrl: claims && !synthetic ? env.CLAIMS_PRIVACY_URL : null,
+    });
+  }
   if (method === 'POST' && path === '/api/auth/start') return startSignIn(request, env, url.origin, staff);
   if (method === 'POST' && path === '/api/auth/confirm') return confirmSignIn(request, env, staff);
   if (method === 'GET' && path === '/api/market/public') {
@@ -97,9 +107,10 @@ async function handle(request, env) {
     return marketApi(request, env, member, path);
   }
   if (path.startsWith('/api/claims') || path.startsWith('/api/review')) {
-    if (method === 'POST' && (path === '/api/claims' || /\/(restart|challenges)$/.test(path))
-      || method === 'PUT' && path.startsWith('/api/claims/')) requireInput(claimsReady, 404, 'not_found');
-    return claimApi(request, env, member, now, path);
+    const claimIntake = !staffHost && canSubmitClaim(env, member);
+    if (method === 'POST' && (path === '/api/claims' || /\/(restart|challenges|submit|ai-document-check)$/.test(path))
+      || method === 'PUT' && path.startsWith('/api/claims/')) requireInput(claimIntake, 404, 'not_found');
+    return claimApi(request, env, member, now, path, claimIntake);
   }
   throw new RequestError(404, 'not_found');
 }

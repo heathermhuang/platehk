@@ -299,6 +299,8 @@ async function renderClaims(member) {
   const { claims } = await api('/api/claims');
   const box = section(t('My claims', '我的認領申請'));
   if (features.claims) {
+    if (!features.synthetic && !features.market) element('p', t('Private pilot for redacted photos and an AI document check.',
+      '這是私人測試，供上傳已遮蓋資料的相片及進行 AI 文件檢查。'), box);
     const mark = input(box, t('Confirm the exact mark shown on your document', '確認文件上顯示的確實車牌'), 'text', pendingMark ?? '');
     mark.maxLength = 40;
     const routeLabel = element('label', t('Registration status ', '登記狀況 '), box);
