@@ -7,13 +7,6 @@ export function automatedAuthorityEnabled(env) {
   return env.AUTOMATED_AUTHORITY === 'true' && typeof env.AUTHORITY_VERIFIER?.fetch === 'function';
 }
 
-function eligiblePhotos(row) {
-  if (row?.status !== 'complete') return false;
-  const results = JSON.parse(row.findings);
-  return ['registration', 'vehicle'].every(slot => results.some(result => result.slot === slot
-    && result.kind === 'match' && result.mark === 'match' && result.code === 'match'));
-}
-
 async function verifierResult(env, claim, member, reference) {
   // The service binding represents the separately qualified identity and registration verifier.
   // Never send photos, authentication credentials or an asserted identity from the browser.
@@ -34,7 +27,7 @@ async function verifierResult(env, claim, member, reference) {
     && proof.identityMatched === true && proof.currentRegistration === true && proof.transactionPathConfirmed === true
     && ['ordinary','personalised'].includes(proof.registrationClass)
     && typeof proof.assertionId === 'string' && /^[A-Za-z0-9_-]{16,128}$/.test(proof.assertionId)
-    && Number.isSafeInteger(proof.verifiedAt) && proof.verifiedAt >= claim.submitted && proof.verifiedAt <= now
+    && Number.isSafeInteger(proof.verifiedAt) && proof.verifiedAt >= claim.created && proof.verifiedAt <= now
     && Number.isSafeInteger(proof.expiresAt) && proof.expiresAt > now, 422, 'authority_not_verified');
   return { digest: await digest('platehk-authority-v1:' + proof.assertionId),
     registrationClass: proof.registrationClass, verifiedAt: proof.verifiedAt,
@@ -52,17 +45,15 @@ export async function verifyAutomatedAuthority(env, member, id, body) {
   const existing = await DB.prepare(`SELECT 1 FROM current_authority a JOIN automated_authority p ON p.holding_id=a.holding_id
     WHERE a.claim_id=? AND a.seller=? AND a.mandate_id IS NULL`).bind(id,member.id).first();
   if (existing) return reply({ state: 'verified' });
-  requireInput(claim.state === 'submitted' && claim.route === 'vehicle' && !claim.representative
-    && claim.review_deadline > nowSeconds(), 409, 'unavailable');
-  const ai = await DB.prepare('SELECT status,findings FROM ai_document_checks WHERE claim_id=? AND generation=?')
-    .bind(id, claim.generation).first();
-  requireInput(eligiblePhotos(ai), 422, 'complete_document_check');
+  const deadline = claim.state === 'draft' ? claim.deadline : claim.review_deadline;
+  requireInput(['draft','submitted'].includes(claim.state) && claim.route === 'vehicle' && !claim.representative
+    && deadline > nowSeconds(), 409, 'unavailable');
 
   const proof = await verifierResult(env, claim, member, body.reference);
   const now = nowSeconds();
   const holding = crypto.randomUUID();
-  const eligibleClaim = `c.id=?1 AND c.member_id=?2 AND c.version=?3 AND c.state='submitted'
-    AND c.review_deadline>?4 AND c.route='vehicle' AND c.representative=0
+  const eligibleClaim = `c.id=?1 AND c.member_id=?2 AND c.version=?3
+    AND ((c.state='draft' AND c.deadline>?4) OR (c.state='submitted' AND c.review_deadline>?4)) AND c.route='vehicle' AND c.representative=0
     AND EXISTS(SELECT 1 FROM members m WHERE m.id=c.member_id AND m.closed IS NULL)
     AND NOT EXISTS(SELECT 1 FROM disputes d WHERE d.mark=c.mark AND d.state='frozen')
     AND NOT EXISTS(SELECT 1 FROM automated_authority p WHERE p.proof_digest=?5)`;

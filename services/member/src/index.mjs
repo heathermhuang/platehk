@@ -109,7 +109,7 @@ async function handle(request, env) {
   if (/^\/api\/favourites(?:\/[A-Za-z0-9]+)?$/.test(path)) return favourites(request, env, member, now, path);
   if (path === '/api/market' || path.startsWith('/api/market/')) {
     requireInput(marketReady || path === '/api/market/close-account' || path === '/api/market', 404, 'not_found');
-    if (path.startsWith('/api/market/verify-authority/')) {
+    if (/^\/api\/market\/(verify-authority|request-listing|publish)\//.test(path)) {
       requireInput(!staffHost && canSubmitClaim(env, member), 404, 'not_found');
     }
     if (path.startsWith('/api/market/publish/') || path.startsWith('/api/market/enquire/')) {

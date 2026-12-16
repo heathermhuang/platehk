@@ -61,7 +61,6 @@ const errors = {
   fresh_evidence_required: ['Submit fresh registration evidence before requesting this check.', '請提交新的登記證明後再申請此核實。'],
   duplicate_photo: ['This photo is already saved for another item. Take a separate photo for each item.', '此相片已用於另一個項目。請為每個項目分開拍攝。'],
   missing_photo: ['A saved photo could not be retrieved. Check each photo and replace any that no longer opens.', '無法讀取一張已儲存的相片。請逐一檢查並更換無法開啟的相片。'],
-  complete_document_check: ['The document and vehicle photos need matching results before the authority check can run.', '文件及車輛相片的檢查結果須相符，才可核實授權。'],
   authority_not_verified: ['The verification result could not confirm current authority for this claim.', '驗證結果未能確認本次認領的現有授權。'],
   authority_verifier_unavailable: ['The verification service could not complete the check. Try again later.', '驗證服務未能完成核實，請稍後再試。'],
   invalid_image: ['Use a supported photo and try again.', '請選用支援的相片後重試。'],
@@ -283,6 +282,8 @@ const statusLabels = {
   expired: ['Expired', '已逾期'],
 };
 const reasonLabels = {
+  td_portal_confirmed: ['The registration mark matched your signed-in Transport Department record. Open My Garage to prepare a listing for the vehicle with its plate.',
+    '車牌號碼與你登入後的運輸署紀錄相符。請到我的車房準備車輛連車牌放盤。'],
   issuer_authority_confirmed: ['Current registration and authority were verified. Open My Garage to prepare your vehicle listing.',
     '現時登記及授權已核實。請到我的車房準備車輛放盤。'],
   matching_evidence: ['The registration evidence passed document review.', '登記證明已通過文件審核。'],
@@ -561,7 +562,7 @@ async function renderClaim(member, id, reviewer = false) {
   element('p', t(...routeLabels[claim.route]), box);
   if (claim.receipt) element('p', t('Private receipt ', '私人收據 ') + claim.receipt, box);
   if (claim.reason) element('p', t(...reasonLabels[claim.reason]), box);
-  if (claim.state === 'reviewed' && claim.reason !== 'issuer_authority_confirmed') {
+  if (claim.state === 'reviewed' && !['issuer_authority_confirmed','td_portal_confirmed'].includes(claim.reason)) {
     element('p', t('Identity and seller eligibility require separate checks.', '身分及賣家資格須分別核實。'), box);
     if (features.market) button(box, t('Request identity and registration checks', '申請身分及登記核實'), async () => {
       if (!confirm(t('Consent to an independent appointment to verify identity and current registration? Do not upload identity documents.',
@@ -574,11 +575,14 @@ async function renderClaim(member, id, reviewer = false) {
   if (claim.state === 'rejected') appealControl(box, member, claim.id, 'document');
   if (claim.state === 'submitted') element('p', t('Review deadline ', '審核限期 ') + time(claim.reviewDeadline), box);
   if (!reviewer && claim.aiCheckAvailable) renderAiDocumentCheck(box, claim, post, refresh);
-  if (!reviewer && features.automatedAuthority && claim.state === 'submitted'
-      && claim.route === 'vehicle' && !claim.representative && claim.aiCheck?.status === 'complete') {
+  const canVerifyAuthority = !reviewer && features.automatedAuthority
+    && ['draft','submitted'].includes(claim.state) && claim.route === 'vehicle' && !claim.representative;
+  if (canVerifyAuthority) {
     const panel = element('div', '', box);
     panel.className = 'evidence';
     element('h3', t('Verify authority to list', '核實放盤授權'), panel);
+    element('p', t('Use your registration verification reference for a vehicle-inclusive listing. This route can be completed without photos.',
+      '使用登記核實參考編號申請車輛連車牌放盤。此途徑毋須上傳相片。'), panel);
     const reference = input(panel, t('Reference from the verification service', '驗證服務參考編號'));
     reference.maxLength = 128;
     const consent = input(panel, t('Allow Plate.hk to match this verification result to my claim.', '允許 Plate.hk 將此核實結果與我的認領申請配對。'), 'checkbox');
@@ -773,8 +777,8 @@ async function renderSeller(member) {
     row.className = 'evidence';
     element('p', listing.display + ' · ' + t(...marketStates[listing.state]), row);
     if (features.marketplace && listing.state === 'eligible') button(row, t('Publish and accept enquiries', '發布並接受查詢'), async () => {
-      if (!confirm(t('Publish the mark, seller role and any asking price for enquiries?',
-        '是否公開車牌、賣家身分及已填寫的叫價，以供查詢？'))) return;
+      if (!confirm(t('Confirm you have authority to list this vehicle with its plate. Publish the mark, seller role and any asking price for enquiries?',
+        '請確認你有權將車輛連同車牌放盤。是否公開車牌、賣家身分及已填寫的叫價，以供查詢？'))) return;
       await marketPost('publish', listing.id, { consent: true });
       await refresh();
     }, true);

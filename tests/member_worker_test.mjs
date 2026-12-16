@@ -746,12 +746,9 @@ test('only trusted automated authority unlocks a consented listing and buyer enq
   await owner.login('alice@example.test');
   await buyer.login('buyer@example.test');
   const claim = await json(await begin(owner,'AB 821','vehicle'),201);
-  const route = '/api/claims/' + claim.id;
-  const challenge = await json(await owner.request(route+'/challenges','POST',{version:1}));
-  let version = challenge.version;
-  for (const slot of challenge.slots) version = (await json(await putPhoto(owner,route,slot,version))).version;
-  await json(await owner.request(route+'/submit','POST',{version,consent:true,notice:challenge.notice},
-    {'Idempotency-Key':crypto.randomUUID()}),201);
+  assert.equal(claim.state,'draft');
+  assert.equal(claim.code,null);
+  assert.deepEqual(claim.ready,[]);
   let mark = 'AB822';
   let calls = 0;
   const env = {...await mf.getBindings(), DB:db, EVIDENCE:await mf.getR2Bucket('EVIDENCE'),
@@ -777,12 +774,7 @@ test('only trusted automated authority unlocks a consented listing and buyer enq
   const verify='/api/market/verify-authority/'+claim.id;
   const consent={consent:true,reference:'synthetic_reference_01'};
   assert.equal((await invoke(buyer,verify,consent)).status,404);
-  assert.equal((await invoke(owner,verify,consent)).status,422);
   assert.equal(calls,0);
-  let photos=0;
-  env.AI={async run(){ return {response:JSON.stringify({kind:photos++===0?'registration':'vehicle',
-    mark:'AB821',code:challenge.code})}; }};
-  await json(await invoke(owner,route+'/ai-document-check',{consent:true}));
   assert.deepEqual(await json(await invoke(owner,verify,consent),422),{error:'authority_not_verified'});
   assert.equal((await db.prepare('SELECT count(*) AS n FROM holdings').first()).n,0);
   mark='AB821';

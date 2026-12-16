@@ -38,7 +38,7 @@ export async function publicMarket(env, url) {
 async function memberMarket(env, member) {
   const { DB } = env;
   const [checks, authority, listings, enquiries, disputes, mandates, appeals] = await DB.batch([
-    DB.prepare(`SELECT i.id,i.claim_id,c.display,c.representative,i.state,i.review_by,i.expires,CASE WHEN i.reason='issuer_attestation' THEN NULL ELSE i.reason END AS reason
+    DB.prepare(`SELECT i.id,i.claim_id,c.display,c.representative,i.state,i.review_by,i.expires,CASE WHEN i.reason IN ('issuer_attestation','td_portal_observation') THEN NULL ELSE i.reason END AS reason
       FROM identity_checks i JOIN claims c ON c.id=i.claim_id WHERE c.member_id=? ORDER BY i.requested DESC LIMIT 50`).bind(member.id),
     DB.prepare(`SELECT a.claim_id,a.mark,a.expires,a.mandate_id,p.holding_id IS NOT NULL AS automated
       FROM current_authority a LEFT JOIN automated_authority p ON p.holding_id=a.holding_id AND a.mandate_id IS NULL

@@ -55,8 +55,8 @@
     "AI_DOCUMENT_CHECK": "true",
     "CLAIMS_NOTICE_VERSION": "2026-12-15",
     "CLAIMS_PRIVACY_URL": "/privacy.html",
-    "MARKET_WORKFLOW": "false",
-    "MARKET_PUBLIC": "false"
+    "MARKET_WORKFLOW": "true",
+    "MARKET_PUBLIC": "true"
   },
   "account_id": "63a7fe52c985c63bb9e69ce47efdc569",
   "routes": [
