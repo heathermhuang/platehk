@@ -1,5 +1,29 @@
+export const tdPortalOrigin = 'https://elicensingportal2.td.gov.hk';
+
+// The phone approves this browser's login. The caller must keep the page in the
+// same private browser context for the later vehicle read.
+export async function openTdSignIn(page, origin = tdPortalOrigin) {
+  const loginUrl = new URL('/elpweb/Login', origin);
+  await page.goto(loginUrl.href, { waitUntil: 'domcontentloaded', timeout: 15000 });
+  if (!onTdLogin(page, loginUrl)) throw new Error('Unexpected TD sign-in page');
+
+  await page.getByRole('button', { name: 'Continue with iAM Smart', exact: true }).click({ timeout: 8000 });
+  const qr = page.getByRole('img', { name: 'Scan this QR code with your iAM Smart mobile app to login', exact: true });
+  await qr.waitFor({ state: 'visible', timeout: 8000 });
+  if (!onTdLogin(page, loginUrl)) throw new Error('Unexpected TD QR page');
+
+  const bounds = await qr.boundingBox();
+  if (!bounds || bounds.width > 480 || bounds.height > 480) throw new Error('Unexpected TD QR size');
+  return qr.screenshot({ type: 'png', timeout: 5000 });
+}
+
+function onTdLogin(page, loginUrl) {
+  const current = new URL(page.url());
+  return current.origin === loginUrl.origin && current.pathname.toLowerCase() === loginUrl.pathname.toLowerCase();
+}
+
 // Runs through a trusted browser driver after the holder signs in on the TD site.
-export async function readTdVehicle(page, { origin, mark, today = hongKongDate() }) {
+export async function readTdVehicle(page, { origin = tdPortalOrigin, mark, today = hongKongDate() }) {
   const normalizedMark = mark.toUpperCase().replace(/\s+/g, '');
   if (!/^[A-Z0-9]{1,16}$/.test(normalizedMark)) throw new TypeError('Invalid registration mark');
 

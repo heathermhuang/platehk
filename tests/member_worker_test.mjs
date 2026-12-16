@@ -7,7 +7,7 @@ import memberWorker from '../services/member/src/index.mjs';
 import { inspectClaimPhoto } from '../services/member/src/document-check.mjs';
 import { staffAccess } from '../services/member/src/staff.mjs';
 import { startLocalMember } from '../services/member/local-runtime.mjs';
-import { readTdVehicle } from '../services/member/td-vehicle-observation.mjs';
+import { openTdSignIn, readTdVehicle } from '../services/member/td-vehicle-observation.mjs';
 
 const require = createRequire(import.meta.url);
 const origin = 'http://localhost';
@@ -846,19 +846,33 @@ test('browser verification reads My Vehicles and completes a photo-free claim', 
   await page.route(tdOrigin + '/elpweb/**', route => {
     const signedIn = new URL(route.request().url()).pathname === '/elpweb/myvehicles';
     const body = signedIn ? '<title>Fixture My Vehicles</title>' + vehicleCards
-      : '<title>Fixture login</title><a href="/elpweb/myvehicles">Simulate iAM Smart approval</a>';
+      : `<title>Fixture login</title><button>Continue with iAM Smart</button>
+        <section hidden>
+          <img alt="Scan this QR code with your iAM Smart mobile app to login"
+            src="data:image/png;base64,${png.toString('base64')}">
+          <a href="/elpweb/myvehicles">Simulate iAM Smart approval</a>
+        </section>
+        <script>document.querySelector('button').onclick = () => {
+          document.querySelector('section').hidden = false;
+        };</script>`;
     return route.fulfill({ contentType:'text/html', body });
   });
-  await page.goto(tdOrigin + '/elpweb/login');
+
   let reference;
+  let showInlineQr = false;
   const env = {...await mf.getBindings(), DB:db, EVIDENCE:await mf.getR2Bucket('EVIDENCE'),
     SYNTHETIC_MODE:'local', AUTOMATED_AUTHORITY:'true', AUTHORITY_VERIFIER_ORIGIN:'https://verification.example.test',
+    AUTHORITY_INLINE_QR:'true',
     AUTHORITY_VERIFIER:{async fetch(url, options) {
       const request=JSON.parse(options.body);
       if (url.pathname==='/start') {
         assert.match(request.reference,/^[a-f0-9-]{36}$/);
         assert.equal(request.returnTo,origin+'/?lang=en&verificationClaim='+claim.id);
         reference=request.reference;
+        if (showInlineQr) {
+          const image = await openTdSignIn(page, tdOrigin);
+          return Response.json({reference,qrPng:image.toString('base64'),expires:Math.floor(Date.now()/1000)+60});
+        }
         return Response.json({reference,url:'https://verification.example.test/continue'});
       }
       assert.equal(request.reference,reference);
@@ -884,6 +898,8 @@ test('browser verification reads My Vehicles and completes a photo-free claim', 
   const consent={consent:true,lang:'en'};
   assert.equal((await invoke(owner,verify,{})).status,409);
   assert.deepEqual(await json(await invoke(owner,start,consent)),{url:'https://verification.example.test/continue'});
+  const qrImage = await openTdSignIn(page, tdOrigin);
+  assert.equal(qrImage.subarray(1, 4).toString(), 'PNG');
   assert.deepEqual(await json(await invoke(owner,verify,{}),202),{state:'pending'});
   await page.getByRole('link', { name:'Simulate iAM Smart approval' }).click();
   await page.waitForURL(tdOrigin + '/elpweb/myvehicles');
@@ -910,8 +926,15 @@ test('browser verification reads My Vehicles and completes a photo-free claim', 
       status: response.status, headers: Object.fromEntries(response.headers), body: await response.text(),
     });
   });
-  await garage.goto(origin + '/?lang=en&verificationClaim=' + claim.id);
-  await garage.getByRole('heading', { name:'AB 821 · Registration reviewed' }).waitFor({ timeout:5000 });
+  showInlineQr = true;
+  await garage.goto(origin + '/?lang=en');
+  await garage.getByRole('button', { name:'AB 821 · Draft', exact:true }).click();
+  await garage.getByRole('button', { name:'Start registration verification', exact:true }).click();
+  const qr = garage.getByRole('img', { name:'iAM Smart sign-in QR code', exact:true });
+  await qr.waitFor({ timeout:8000 });
+  await page.getByRole('link', { name:'Simulate iAM Smart approval' }).click();
+  await garage.getByRole('heading', { name:'AB 821 · Registration reviewed' }).waitFor({ timeout:10000 });
+  assert.equal(await qr.count(), 0);
   assert.deepEqual(await json(await invoke(owner,verify,{})),{state:'verified'});
   const verified = await json(await invoke(owner, '/api/claims/' + claim.id));
   assert.equal(verified.state, 'reviewed');

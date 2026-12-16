@@ -611,7 +611,31 @@ async function renderClaim(member, id, reviewer = false) {
     const start = button(panel, t('Start registration verification', '開始登記驗證'), async () => {
       try {
         const next = await api('/api/market/start-authority/' + claim.id, 'POST', { consent: true, lang: zh ? 'zh' : 'en' });
-        location.assign(next.url);
+        if (!panel.isConnected) return;
+        if (!next.qrPng) {
+          location.assign(next.url);
+          return;
+        }
+        const qr = element('div', '', panel);
+        element('p', t('Scan this code with iAM Smart and approve the sign-in on your phone.',
+          '請用「智方便」掃描此二維碼，並在手機上確認登入。'), qr);
+        const image = element('img', '', qr);
+        image.alt = t('iAM Smart sign-in QR code', '「智方便」登入二維碼');
+        const url = URL.createObjectURL(new Blob([Uint8Array.from(atob(next.qrPng), byte => byte.charCodeAt(0))],
+          { type: 'image/png' }));
+        image.src = url;
+        status.disabled = true;
+        try {
+          while (panel.isConnected && Date.now() < next.expires * 1000) {
+            if (await check()) return;
+            await new Promise(resolve => setTimeout(resolve, 3000));
+          }
+          if (panel.isConnected) notice(t('This code expired. Start verification again.', '二維碼已過期，請重新開始驗證。'));
+        } finally {
+          URL.revokeObjectURL(url);
+          qr.remove();
+          status.disabled = false;
+        }
       } catch (error) {
         // A provider may have retained the attempt even when the browser missed its start response.
         try { if (await check()) return; } catch {}

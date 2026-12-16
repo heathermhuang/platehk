@@ -102,3 +102,12 @@ simulates login and verifies a claim with a fictional provider. The reader retur
 observation only. A provider still needs to bind the government sign-in to the Plate.hk
 member, independently verify the permitted transaction, and operate a TD-approved live
 session before this can power the public handoff.
+
+With `AUTHORITY_INLINE_QR=true`, the private verifier can instead return `qrPng`
+as base64 PNG and an `expires` Unix timestamp. My Garage shows the QR code from
+the private response and checks the same attempt until the verifier responds or
+the code expires. This path is opt-in and is exercised against a fictional sign-in
+page. The real browser driver uses the official English login page, captures
+only the QR image and keeps the session in its original browser context. A
+production verifier must manage that restricted session, authenticate the holder
+and discard the browser when verification ends.

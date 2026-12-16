@@ -51,7 +51,7 @@ function requireEligibleClaim(claim) {
     && claimDeadline(claim) > nowSeconds(), 409, 'unavailable');
 }
 
-const readAttempt = (db, claim) => db.prepare(`SELECT reference FROM authority_attempts
+const readAttempt = (db, claim) => db.prepare(`SELECT reference,expires FROM authority_attempts
   WHERE claim_id=? AND claim_version=? AND expires>?`).bind(claim.id,claim.version,nowSeconds()).first();
 
 export async function startAuthorityHandoff(env, member, id, body, origin) {
@@ -76,6 +76,13 @@ export async function startAuthorityHandoff(env, member, id, body, origin) {
   const start = await callVerifier(env,'/start',{
     ...verifierContext(claim,member),reference:attempt.reference,returnTo:returnTo.href,
   });
+  if (env.AUTHORITY_INLINE_QR === 'true' && start?.qrPng !== undefined) {
+    requireInput(start.reference === attempt.reference && typeof start.qrPng === 'string'
+      && start.qrPng.length <= 131072 && /^iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(start.qrPng)
+      && start.qrPng.length % 4 === 0 && Number.isSafeInteger(start.expires)
+      && start.expires > nowSeconds(), 502, 'authority_verifier_unavailable');
+    return reply({ qrPng: start.qrPng, expires: Math.min(start.expires, attempt.expires, nowSeconds() + 180) });
+  }
   const url = httpsUrl(start?.url);
   requireInput(start?.reference===attempt.reference && url?.origin===env.AUTHORITY_VERIFIER_ORIGIN,
     502,'authority_verifier_unavailable');
