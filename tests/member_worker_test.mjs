@@ -7,6 +7,7 @@ import memberWorker from '../services/member/src/index.mjs';
 import { inspectClaimPhoto } from '../services/member/src/document-check.mjs';
 import { staffAccess } from '../services/member/src/staff.mjs';
 import { startLocalMember } from '../services/member/local-runtime.mjs';
+import { readTdVehicle } from '../services/member/td-vehicle-observation.mjs';
 
 const require = createRequire(import.meta.url);
 const origin = 'http://localhost';
@@ -819,4 +820,101 @@ test('only trusted automated authority unlocks a consented listing and buyer enq
   assert.deepEqual(after.authority, before.authority);
   assert.equal(after.listings[0].state, 'published');
   assert.equal(after.enquiries[0].received, 1);
+});
+
+test('browser verification reads My Vehicles and completes a photo-free claim', {
+  skip: !process.env.PLATEHK_MEMBER_BROWSER,
+}, async t => {
+  const { mf, db, browser } = await fixture(t);
+  const owner = browser();
+  await owner.login('alice@example.test');
+  const claim = await json(await begin(owner,'AB 821','vehicle'),201);
+  assert.equal(claim.state,'draft');
+  assert.equal(claim.code,null);
+  assert.deepEqual(claim.ready,[]);
+  const tdOrigin = 'https://licensing.example.test';
+  const td = await launchMemberBrowser();
+  t.after(() => td.close());
+  const page = await td.newPage();
+  const card = (mark, expiry) => `<article class="card">
+    <div class="text-break h4"><div class="justify-content-between">
+      <span>${mark}</span><a href="#">More &gt;</a>
+    </div></div>
+    <h5>Licence valid up to ${expiry}</h5>
+  </article>`;
+  let vehicleCards = card('AB822', '31/12/2099');
+  await page.route(tdOrigin + '/elpweb/**', route => {
+    const signedIn = new URL(route.request().url()).pathname === '/elpweb/myvehicles';
+    const body = signedIn ? '<title>Fixture My Vehicles</title>' + vehicleCards
+      : '<title>Fixture login</title><a href="/elpweb/myvehicles">Simulate iAM Smart approval</a>';
+    return route.fulfill({ contentType:'text/html', body });
+  });
+  await page.goto(tdOrigin + '/elpweb/login');
+  let reference;
+  const env = {...await mf.getBindings(), DB:db, EVIDENCE:await mf.getR2Bucket('EVIDENCE'),
+    SYNTHETIC_MODE:'local', AUTOMATED_AUTHORITY:'true', AUTHORITY_VERIFIER_ORIGIN:'https://verification.example.test',
+    AUTHORITY_VERIFIER:{async fetch(url, options) {
+      const request=JSON.parse(options.body);
+      if (url.pathname==='/start') {
+        assert.match(request.reference,/^[a-f0-9-]{36}$/);
+        assert.equal(request.returnTo,origin+'/?lang=en&verificationClaim='+claim.id);
+        reference=request.reference;
+        return Response.json({reference,url:'https://verification.example.test/continue'});
+      }
+      assert.equal(request.reference,reference);
+      assert.equal(request.mark,'AB821');
+      assert.equal(request.claimId,claim.id);
+      const observation = await readTdVehicle(page, { origin:tdOrigin, mark:request.mark });
+      if (observation.state === 'waiting') return Response.json({status:'pending'});
+      if (observation.state !== 'matched') return Response.json({status:'not_verified'});
+      // The fictional provider supplies a separately authenticated holder and transfer check.
+      const now=Math.floor(Date.now()/1000);
+      return Response.json({...request, status:'verified', assertionId:'issuer_test_assertion_01',
+        role:'registered_holder', identityMatched:true, currentRegistration:true, transactionPathConfirmed:true,
+        registrationClass:'ordinary', verifiedAt:now, expiresAt:now+86400});
+    }}};
+  const invoke = (client, path, body) => memberWorker.fetch(new Request(origin + path,{
+    method:body===undefined ? 'GET' : 'POST',
+    headers:{Origin:origin,'X-PlateHK-Request':'1','Content-Type':'application/json',
+      Cookie:[...client.cookies.values()].join('; ')},
+    body:body===undefined ? undefined : JSON.stringify(body),
+  }),env);
+  const verify='/api/market/verify-authority/'+claim.id;
+  const start='/api/market/start-authority/'+claim.id;
+  const consent={consent:true,lang:'en'};
+  assert.equal((await invoke(owner,verify,{})).status,409);
+  assert.deepEqual(await json(await invoke(owner,start,consent)),{url:'https://verification.example.test/continue'});
+  assert.deepEqual(await json(await invoke(owner,verify,{}),202),{state:'pending'});
+  await page.getByRole('link', { name:'Simulate iAM Smart approval' }).click();
+  await page.waitForURL(tdOrigin + '/elpweb/myvehicles');
+  assert.deepEqual(await json(await invoke(owner,verify,{}),422),{error:'authority_not_verified'});
+  assert.equal((await db.prepare('SELECT count(*) AS n FROM holdings').first()).n,0);
+  for (const invalid of [card('AB821', '31/02/2099'), card('AB821', '01/01/2000'),
+    card('AB821', '31/12/2099').repeat(2),
+    '<div style="visibility:hidden">' + card('AB821', '31/12/2099') + '</div>']) {
+    vehicleCards = invalid;
+    await page.reload();
+    assert.deepEqual(await readTdVehicle(page, { origin:tdOrigin, mark:'AB821' }),{state:'unconfirmed'});
+  }
+  vehicleCards = card('AB 821', '31/12/2099');
+  await page.reload();
+  assert.deepEqual(await readTdVehicle(page, { origin:'https://other.example.test', mark:'AB821' }),{state:'waiting'});
+  const garage = await td.newPage();
+  await garage.route(origin + '/**', async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const response = url.pathname.startsWith('/api/')
+      ? await invoke(owner, url.pathname + url.search, request.postDataJSON() ?? undefined)
+      : await mf.dispatchFetch(url.href);
+    return route.fulfill({
+      status: response.status, headers: Object.fromEntries(response.headers), body: await response.text(),
+    });
+  });
+  await garage.goto(origin + '/?lang=en&verificationClaim=' + claim.id);
+  await garage.getByRole('heading', { name:'AB 821 · Registration reviewed' }).waitFor({ timeout:5000 });
+  assert.deepEqual(await json(await invoke(owner,verify,{})),{state:'verified'});
+  const verified = await json(await invoke(owner, '/api/claims/' + claim.id));
+  assert.equal(verified.state, 'reviewed');
+  assert.deepEqual(verified.ready, []);
+  assert.equal((await db.prepare('SELECT count(*) AS n FROM evidence').first()).n, 0);
 });

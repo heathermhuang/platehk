@@ -85,6 +85,6 @@ jobs:
             --env PLATEHK_MEMBER_BROWSER=bundled \
             --env GIT_CONFIG_COUNT=1 --env GIT_CONFIG_KEY_0=safe.directory --env GIT_CONFIG_VALUE_0=/workspace \
             "$PLAYWRIGHT_IMAGE" bash -euc '
-              node --test --test-name-pattern "browser sign-in|independent identity|AI reads literal fields" tests/member_worker_test.mjs
+              node --test --test-name-pattern "browser sign-in|browser verification|independent identity|AI reads literal fields" tests/member_worker_test.mjs
               npx playwright test e2e/agent-registration.spec.mjs e2e/contact-unlock.spec.mjs e2e/camera.spec.mjs e2e/records-ui.spec.mjs e2e/decision.spec.mjs e2e/auction-outcomes.spec.mjs e2e/freshness.spec.mjs e2e/auction-results.spec.mjs e2e/ux.spec.mjs e2e/growth.spec.mjs e2e/design-consistency.spec.mjs e2e/browser-compatibility.spec.mjs e2e/search-layout.spec.mjs --workers=1
             '

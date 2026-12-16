@@ -95,3 +95,10 @@ For a supervised pilot check, the operator can record a match observed in the ow
 Set `AUTHORITY_VERIFIER_ORIGIN` to the approved verifier's HTTPS origin when configuring its private binding. The seller starts a short-lived verification attempt in My Garage and continues on the verifier's approved page. The service's `/start` method must reuse the same attempt reference on retries, present the provider's supported consent flow and return the same reference and an HTTPS sign-in URL on the configured origin. Plate.hk retains the attempt reference and expiry. The returning browser automatically checks the existing result. A lost browser response leaves the same attempt available to check or resume. No reference is copied between tabs, and Plate.hk receives neither government login credentials nor session cookies.
 
 The provider's `/verify` response may give a pending status or the bound verified assertion described above. Before activating the integration, qualify the provider's authority to receive current registered-holder evidence for Plate.hk and its source linking that evidence to the signing user. Hosted sign-in remains unavailable while the verifier and origin are unset.
+
+The prototype in `td-vehicle-observation.mjs` reads the matching card and licence validity
+from the English My Vehicles page through a trusted browser driver. The Chromium test
+simulates login and verifies a claim with a fictional provider. The reader returns an
+observation only. A provider still needs to bind the government sign-in to the Plate.hk
+member, independently verify the permitted transaction, and operate a TD-approved live
+session before this can power the public handoff.
