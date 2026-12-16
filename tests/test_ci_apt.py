@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 import sys
 import tempfile
@@ -40,7 +41,13 @@ class CiAptTests(unittest.TestCase):
             self.assertEqual(microsoft.read_text(), original)
             self.assertEqual(configure_apt(root), 0)
 
-    def test_ci_calls_the_mirror_setup_before_installing_browsers(self):
-        workflow = (Path(__file__).resolve().parents[1] / '.github/workflows/security.yml').read_text()
-        self.assertLess(workflow.index('sudo python3 scripts/configure_ci_apt.py'), workflow.index('run: npx playwright install --with-deps'))
-        self.assertIn('timeout-minutes: 10', workflow)
+    def test_security_browser_checks_use_the_locked_image(self):
+        root = Path(__file__).resolve().parents[1]
+        workflow = (root / '.github/workflows/security.yml').read_text()
+        package_lock = json.loads((root / 'package-lock.json').read_text())
+        version = package_lock['packages']['node_modules/@playwright/test']['version']
+        self.assertRegex(workflow, rf'mcr[.]microsoft[.]com/playwright:v{version}-noble@sha256:[a-f0-9]{{64}}')
+        self.assertIn('docker run --rm --ipc=host', workflow)
+        self.assertIn('tests/member_worker_test.mjs', workflow)
+        self.assertIn('npx playwright test', workflow)
+        self.assertNotIn('playwright install --with-deps', workflow)

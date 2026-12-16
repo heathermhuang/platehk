@@ -206,3 +206,28 @@ assert.equal(absentFeed.status, 404);
 assert.notEqual(absentFeed.headers.get("content-type"), "application/atom+xml; charset=utf-8");
 
 console.log("seo worker tests passed");
+
+const publicMark = new Request("https://plate.hk/api/member-offers?mark=AB88");
+const future = Math.floor(Date.now() / 1000) + 3600;
+const offerId = "242ef083-539c-405c-a000-000000000001";
+const readMemberOffers = async () => worker.fetch(publicMark, { MEMBER_MARKET: {
+  async fetch(url) {
+    assert.equal(url.href, "https://member-market.internal/api/market/public?mark=AB88");
+    return Response.json({ offers: [
+      { id: offerId, mark: "AB88", offer: "vehicle_included", seller_role: "holder", expires: future,
+        price_hkd: 18000, reviewed: future - 7200, private_email: "example@example.test" },
+      { id: offerId, mark: "AB88", offer: "vehicle_included", seller_role: "holder", expires: future - 7200 },
+      { id: offerId, mark: "ZZ88", offer: "vehicle_included", seller_role: "holder", expires: future },
+    ] });
+  },
+} });
+const projected = await readMemberOffers();
+assert.equal(projected.headers.get("cache-control"), "no-store");
+assert.deepEqual(await projected.json(), { offers: [{
+  mark: "AB88", offer: "vehicle_included", sellerRole: "holder", expires: future,
+  reviewed: future - 7200, priceHKD: 18000, enquiry: "https://my.plate.hk/?offer=" + offerId,
+}] });
+assert.deepEqual(await (await worker.fetch(publicMark, {})).json(), { offers: [] });
+const failedMemberOffer = await worker.fetch(publicMark, { MEMBER_MARKET: { fetch() { throw Error("fixture failure"); } } });
+assert.equal(failedMemberOffer.status, 503);
+assert.deepEqual(await failedMemberOffer.json(), { offers: [] });

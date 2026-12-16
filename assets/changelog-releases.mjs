@@ -1,6 +1,25 @@
 // Dates follow the Hong Kong calendar for the linked change or deployment.
 export const releaseNotes = [
   {
+    id: "my-garage-member-accounts",
+    date: "2026-12-15",
+    prs: [101],
+    en: {
+      title: "Opened My Garage member accounts",
+      points: [
+        "Sign in by email at my.plate.hk to save private favourites. You can choose to copy your guest shortlist to your account.",
+        "Guest auction search is available without an account. Private claims and marketplace enquiries will open separately."
+      ]
+    },
+    zh: {
+      title: "開放我的車房會員帳戶",
+      points: [
+        "可在 my.plate.hk 以電郵登入並儲存私人收藏，也可選擇將訪客清單匯入帳戶。",
+        "訪客毋須登入即可搜尋拍賣紀錄。私人認領及交易查詢將另行開放。"
+      ]
+    }
+  },
+  {
     id: "search-language-links",
     date: "2026-12-14",
     prs: [100],

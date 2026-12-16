@@ -1,0 +1,2 @@
+# Synthetic JWT negative test: separate issuer and email cases on one line.
+https://other.example.test'},{exp:now},{email:'buyer@example.test'},{nbf:now+1}])

@@ -1,0 +1,74 @@
+{
+  "name": "platehk-member",
+  "main": "src/index.mjs",
+  "compatibility_date": "2026-12-15",
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "html_handling": "none"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "platehk-member",
+      "database_id": "b585b934-993c-4e77-9fda-1be5bc7f14b2",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "EVIDENCE",
+      "bucket_name": "platehk-member-evidence"
+    }
+  ],
+  "send_email": [
+    {
+      "name": "EMAIL",
+      "allowed_sender_addresses": [
+        "no-reply@members.plate.hk"
+      ]
+    }
+  ],
+  "ai": { "binding": "AI" },
+  "triggers": {
+    "crons": [
+      "* * * * *"
+    ]
+  },
+  "vars": {
+    "MEMBER_MODE": "production",
+    "EMAIL_FROM": "no-reply@members.plate.hk",
+    "MEMBER_EMAIL_ALLOWLIST": "",
+    "PUBLIC_MEMBER_ENROLMENT": "true",
+    "STAFF_ORIGIN": "https://review.plate.hk",
+    "STAFF_ACCESS_ISSUER": "https://wellingtonst.cloudflareaccess.com",
+    "STAFF_ACCESS_AUD": "2b2b6ef45531db9c319150f487261578beecdcac4ead8f0e45caa1678deb6970",
+    "STAFF_DOCUMENT_EMAILS": "",
+    "STAFF_IDENTITY_EMAILS": "",
+    "STAFF_LISTING_EMAILS": "",
+    "STAFF_DISPUTE_EMAILS": "",
+    "CLAIMS_INTAKE": "true",
+    "AUTOMATED_AUTHORITY": "false",
+    "AI_DOCUMENT_CHECK": "true",
+    "CLAIMS_NOTICE_VERSION": "2026-12-15",
+    "CLAIMS_PRIVACY_URL": "/privacy.html",
+    "MARKET_WORKFLOW": "true",
+    "MARKET_PUBLIC": "true"
+  },
+  "account_id": "63a7fe52c985c63bb9e69ce47efdc569",
+  "routes": [
+    {
+      "pattern": "my.plate.hk",
+      "custom_domain": true,
+      "zone_name": "plate.hk"
+    },
+    {
+      "pattern": "review.plate.hk",
+      "custom_domain": true,
+      "zone_name": "plate.hk"
+    }
+  ]
+}

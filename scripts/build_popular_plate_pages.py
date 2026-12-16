@@ -17,7 +17,7 @@ except ModuleNotFoundError as error:
     from scripts.auction_datasets import CHILD_DATASETS, dataset_directory
     from scripts.auction_outcomes import amount_with_outcome
     from scripts.build_auction_result_pages import build as build_auction_result_pages
-from urllib.parse import urlparse
+from urllib.parse import urlencode, urlparse
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
@@ -463,7 +463,9 @@ def render_page(entries_by_norm: dict[str, dict], entry: dict, related: list[dic
         for item in related
     )
     answer_summary = answer_summary_html(entry)
-    decision_panel = f'<section class="decision-main decision-comparables" data-plate-detail="{html.escape(plate_norm, quote=True)}" aria-label="Comparable historical sales"></section>'
+    decision_panel = f'<section class="decision-main decision-comparables" data-plate-detail="{html.escape(plate_norm, quote=True)}" data-claim-mark="{html.escape(plate, quote=True)}" aria-label="Comparable historical sales"></section>'
+    claim_urls = {lang: html.escape("https://my.plate.hk/?" + urlencode({"claim": plate, "lang": lang}), quote=True)
+                  for lang in ("en", "zh")}
     dataset_breakdown = dataset_breakdown_html(entry)
     market_card = market_signal_html(plate_norm)
     market_style = ""
@@ -680,6 +682,8 @@ def render_page(entries_by_norm: dict[str, dict], entry: dict, related: list[dic
         <div class="lede" data-lang-only="en" hidden>{html.escape(desc_en)} Category: {html.escape(category_en)}.</div>
         <div class="actions">
           <a class="btn primary" data-preserve-lang href="../?q={plate_norm}" {copy_attrs('在 Plate.hk 搜尋', 'Search on Plate.hk')}>在 Plate.hk 搜尋</a>
+          <a class="btn" data-lang-only="zh" rel="noreferrer" href="{claim_urls['zh']}">認領車牌</a>
+          <a class="btn" data-lang-only="en" rel="noreferrer" href="{claim_urls['en']}" hidden>Claim this plate</a>
         </div>
         <div class="meta">
           <div class="metric"><div class="k" {copy_attrs('最高收錄金額', 'Top indexed amount')}>最高收錄金額</div><div class="v"><span data-lang-only="zh">{html.escape(highest_price)}</span><span data-lang-only="en" hidden>{html.escape(highest_price_en)}</span></div></div>
