@@ -66,7 +66,13 @@ async function handle(request, env) {
       403, 'invalid_origin');
   }
   if (!path.startsWith('/api/')) {
-    requireInput(['GET', 'HEAD'].includes(method) && ['/', '/garage.mjs', '/garage.css', '/privacy.html', '/claim-photo-example.jpg'].includes(path), 404, 'not_found');
+    requireInput(['GET', 'HEAD'].includes(method), 404, 'not_found');
+    if (path === '/claim-photo-example.jpg') {
+      return new Response(null, { status: 302, headers: {
+        ...privateHeaders, Location: 'https://www.td.gov.hk/filemanager/tc/content_4732/TNIS2%20VRD%20Sample.pdf#page=1',
+      } });
+    }
+    requireInput(['/', '/garage.mjs', '/garage.css', '/privacy.html', '/claim-vehicle-example.jpg'].includes(path), 404, 'not_found');
     const target = path === '/' ? new Request(new URL('/index.html', url), request) : request;
     const asset = await env.ASSETS.fetch(target);
     const headers = new Headers(asset.headers);

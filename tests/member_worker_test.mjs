@@ -335,12 +335,23 @@ test('browser sign-in, shortlist opt-in and a retained-mark upload', {
   await replay.getByLabel('Email address').waitFor();
   assert.equal(await replay.getByRole('button', { name: 'Confirm sign-in' }).count(), 0);
   await replay.close();
+  await page.getByLabel('Plate number').fill('AB 77');
+  await page.getByRole('button', { name: 'Open claim draft' }).click();
+  const officialSample = page.getByRole('link', { name: 'Open the Transport Department sample (TD 26)' });
+  await officialSample.waitFor();
+  assert.equal(await officialSample.getAttribute('href'),
+    'https://www.td.gov.hk/filemanager/tc/content_4732/TNIS2%20VRD%20Sample.pdf#page=1');
+  const guide = page.getByRole('img', { name: /handwritten code on white paper/ });
+  await guide.waitFor();
+  await guide.evaluate(image => image.decode());
+  assert.equal(await guide.evaluate(image => image.naturalWidth > 0), true);
+  await page.getByRole('button', {name: 'Back to My Garage'}).click();
+
   await page.getByLabel('Plate number').fill('HK 88');
   await page.getByLabel('Registration status').selectOption('retained');
   await page.getByRole('button', { name: 'Open claim draft' }).click();
-  const guide = page.getByRole('img', { name: /Two example photos/ });
-  await guide.waitFor();
-  assert.equal(await guide.evaluate(image => image.complete && image.naturalWidth > 0), true);
+  await page.getByRole('heading', { name: 'How to take the photos' }).waitFor();
+  assert.equal(await officialSample.count(), 0);
   assert.equal(await page.getByRole('list', { name: 'Claim progress' }).locator('[aria-current="step"]').textContent(), 'Get your code');
   await page.getByRole('button', { name: 'Generate code' }).click();
   await page.locator('.claim-steps [aria-current="step"]').filter({ hasText: 'Take and upload photos' }).waitFor();

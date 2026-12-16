@@ -305,22 +305,28 @@ function claimPhotoGuide(box, claim) {
   element('p', t(
     'Write your code on paper. Put it beside each item and take one separate photo per item. For a vehicle photo, park safely and keep the plate and code in the same shot.',
     '把你的驗證碼寫在紙上，放在每個項目旁邊，逐一分開拍攝。拍攝車輛時請安全停泊，並把車牌及驗證碼攝入同一張相片。'), guide);
-  const example = element('figure', '', guide);
-  const photo = element('img', '', example);
-  photo.src = '/claim-photo-example.jpg';
-  photo.alt = t('Two example photos. A handwritten code sits beside a partly masked document in the first photo and beside a visible car plate in the second.',
-    '兩張示範相片。第一張展示手寫驗證碼放在已遮蓋部分資料的文件旁。第二張展示同一驗證碼放在清晰可見的車牌旁。');
-  photo.decoding = 'async';
-  photo.width = 1200;
-  photo.height = 800;
-  element('figcaption', claim.slots.includes('vehicle')
-    ? t('Example only. Take one photo of the document and one of the plate. Use the code shown in your claim.',
-      '只供參考。文件與車牌各拍一張，並使用本次申請顯示的驗證碼。')
-    : t('Example only. Use the same setup for each item listed below and the code shown in your claim.',
-      '只供參考。請按示範方式拍攝下列各項，並使用本次申請顯示的驗證碼。'), example);
-  const fullSize = link(example, t('Open full-size example', '查看原大示範相片'), photo.src);
-  fullSize.target = '_blank';
-  fullSize.rel = 'noopener';
+  if (claim.slots.includes('registration')) {
+    const specimen = element('div', '', guide);
+    specimen.className = 'official-specimen';
+    const official = link(specimen, t('Open the Transport Department sample (TD 26)', '開啟運輸署車輛登記文件樣本（TD 26）'),
+      'https://www.td.gov.hk/filemanager/tc/content_4732/TNIS2%20VRD%20Sample.pdf#page=1');
+    official.target = '_blank';
+    official.rel = 'noopener noreferrer';
+    element('p', t('Look for Registration Mark in the upper-right section. The registered owner’s name is near the bottom. Set your code beside your own document before taking the photo.',
+      '登記號碼在右上方，登記車主姓名在下方。拍攝前請把本次驗證碼放在你自己的文件旁。'), specimen);
+  }
+  if (claim.slots.includes('vehicle')) {
+    const example = element('figure', '', guide);
+    const photo = element('img', '', example);
+    photo.src = '/claim-vehicle-example.jpg';
+    photo.alt = t('A handwritten code on white paper held beside a clearly visible plate on a parked car.',
+      '停泊車輛的車牌旁有一張寫着手寫驗證碼的白紙，車牌清晰可見。');
+    photo.decoding = 'async';
+    photo.width = 1200;
+    photo.height = 800;
+    element('figcaption', t('Vehicle photo example. Use the code shown in your own claim.',
+      '車輛相片示範。請使用本次申請顯示的驗證碼。'), example);
+  }
   collectionNotice(guide);
 }
 

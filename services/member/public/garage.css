@@ -185,3 +185,13 @@ button.primary:not(:disabled):hover { background: #174534; }
 @media (max-width: 43rem) {
   .claim-steps { flex-direction: column; }
 }
+
+.official-specimen {
+  margin: .9rem 0;
+  padding: .85rem 1rem;
+  background: var(--panel);
+  border-left: .2rem solid var(--green);
+  border-radius: .35rem;
+}
+.photo-guide .official-specimen a { font-size: 1rem; font-weight: 750; }
+.official-specimen p { margin: .45rem 0 0; font-size: .9rem; }
