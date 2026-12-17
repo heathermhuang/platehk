@@ -32,6 +32,26 @@ class AuctionResultPageTests(unittest.TestCase):
             for r in self.sorted_rounds
         }
 
+    def test_archived_handouts_prefer_complete_rounds_or_one_equivalent_pdf(self):
+        import build_cloudflare_public as publish
+        from eauction_pdf import content_digest
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            publish.copy_retired_td_pdfs(root)
+            targets = json.loads((root / 'data/auction-pdf-canonicals.json').read_text())
+            for digest, auction in [
+                ('2c3c81a3d83309fd19baedf30d77328c9406925161902910d6a5b918aa13a036', 'tvrm_eauction-2026-09-03'),
+                ('5aaabcec31e0902a25c78ddc0ec0eed262fd8fa8b18e226bdfbf3c4be0e07d07', 'tvrm_eauction-2026-09-03'),
+                ('ea1db4adfcf54a9d82c8e1846fc4ac25347ece69772e7329a06911711c2a15ea', 'tvrm_physical-2026-09-05'),
+            ]:
+                self.assertEqual(targets[f'/auction-sources/td/{digest}.pdf'], pages.public_path(self.rounds[auction]))
+            rounds = {pages.public_path(r) for r in self.sorted_rounds}
+            for source, target in targets.items():
+                self.assertTrue((root / source.lstrip('/')).is_file())
+                self.assertNotIn(target, targets, 'Canonical chains are not allowed')
+                if target not in rounds:
+                    self.assertEqual(content_digest(root / source[1:]), content_digest(root / target[1:]))
+
     def test_source_counts_and_known_dispositions(self):
         expected = {
             'pvrm-2026-09-12': (77, 23, 0, 1366000),

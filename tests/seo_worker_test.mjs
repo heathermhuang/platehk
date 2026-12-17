@@ -205,4 +205,33 @@ const absentFeed = await worker.fetch(new Request("https://plate.hk/auction-resu
 assert.equal(absentFeed.status, 404);
 assert.notEqual(absentFeed.headers.get("content-type"), "application/atom+xml; charset=utf-8");
 
+const handout = "/auction-sources/td/" + "a".repeat(64) + ".pdf";
+const round = "/auction-results/tvrm_eauction-2026-09-03.html";
+const other = "/auction-sources/td/" + "b".repeat(64) + ".pdf";
+const archiveEnv = { ASSETS: {
+  async fetch(request) {
+    const { pathname } = new URL(request.url);
+    if (pathname === "/data/auction-pdf-canonicals.json") return Response.json({ [handout]: round });
+    if (![handout, other].includes(pathname)) return new Response(null, { status: 404 });
+    if (request.headers.has("if-none-match")) return new Response(null, { status: 304 });
+    return new Response(request.method === "HEAD" ? null : "%PDF-original", {
+      headers: { "content-type": "application/pdf", etag: '"original"' },
+    });
+  },
+} };
+for (const [path, target] of [[handout, round], [other, other]]) {
+  for (const init of [{}, { method: "HEAD" }, { headers: { "if-none-match": '"original"' } }]) {
+    const response = await worker.fetch(new Request("https://plate.hk" + path + "?ref=test", init), archiveEnv, ctx);
+    assert.equal(response.status, init.headers ? 304 : 200);
+    const links = response.headers.get("link");
+    assert.deepEqual(links.match(/<[^>]+>; rel="canonical"/g), [`<https://plate.hk${target}>; rel="canonical"`]);
+    assert.match(links, /rel="api-catalog"/);
+    if (!init.headers) assert.equal(response.headers.get("etag"), '"original"');
+    assert.equal(await response.text(), init.method || init.headers ? "" : "%PDF-original");
+  }
+}
+const missingPdf = await worker.fetch(new Request("https://plate.hk/auction-sources/td/" + "c".repeat(64) + ".pdf"), archiveEnv, ctx);
+assert.equal(missingPdf.status, 404);
+assert.doesNotMatch(missingPdf.headers.get("link") || "", /rel="canonical"/);
+
 console.log("seo worker tests passed");

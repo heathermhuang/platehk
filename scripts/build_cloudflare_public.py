@@ -200,7 +200,12 @@ def copy_verified_sale_pdfs(target: Path) -> None:
 
 def copy_retired_td_pdfs(target: Path) -> None:
     from auction_outcomes import archived_pdf_path, load_auction_record_repairs
+    from build_auction_result_pages import public_path
+    from eauction_pdf import content_digest
+    from verified_auction_rounds import load_verified_rounds
 
+    rounds = {r["source_sha256"]: public_path(r) for r in load_verified_rounds()}
+    groups: dict[str, list[str]] = {}
     repairs = load_auction_record_repairs()
     for source in repairs["archived_pdfs"].values():
         path = ROOT / source["file"]
@@ -208,6 +213,21 @@ def copy_retired_td_pdfs(target: Path) -> None:
         if not raw.startswith(b"%PDF-") or hashlib.sha256(raw).hexdigest() != source["sha256"]:
             raise ValueError(f"Retained TD handout bytes changed: {source['file']}")
         copy_path(path, target / archived_pdf_path(source))
+        # TD publishes byte-distinct editions with the same complete bilingual text.
+        groups.setdefault(content_digest(raw), []).append(source["sha256"])
+
+    overrides = {}
+    for hashes in groups.values():
+        pages = {rounds[h] for h in hashes if h in rounds}
+        if len(pages) > 1:
+            raise ValueError("Identical handouts refer to different verified auction rounds")
+        preferred = next(iter(pages), f"/auction-sources/td/{min(hashes)}.pdf")
+        for digest in hashes:
+            source_path = f"/auction-sources/td/{digest}.pdf"
+            if source_path != preferred:
+                overrides[source_path] = preferred
+    write_json(target / "data/auction-pdf-canonicals.json", overrides)
+
     for correction in repairs["price_corrections"]:
         if hashlib.sha256((ROOT / correction["file"]).read_bytes()).hexdigest() != correction["sha256"]:
             raise ValueError(f"Verified price correction handout bytes changed: {correction['file']}")
