@@ -455,11 +455,13 @@ export default {
     }
     const canonicalHtmlRedirect = redirectToCanonicalHtml(request, url);
     if (canonicalHtmlRedirect) return canonicalHtmlRedirect;
-    if (url.pathname === "/search/" && ["GET", "HEAD"].includes(request.method)) {
-      url.pathname = "/search";
-      return Response.redirect(url, 301);
-    }
     if (url.pathname === "/search" || url.pathname === "/search/") {
+      const chineseForm = !url.searchParams.has("q") && url.searchParams.get("lang") === "zh-HK";
+      if (["GET", "HEAD"].includes(request.method) && (url.pathname === "/search/" || chineseForm)) {
+        url.pathname = "/search";
+        if (chineseForm) url.searchParams.delete("lang");
+        return Response.redirect(url, 301);
+      }
       const response = await renderSearchResponse(request, env, url);
       const primaryHost = isPrimaryHost(url.hostname);
       const headers = securityHeadersForAsset(request, response, { noindex: !primaryHost });
