@@ -1,4 +1,4 @@
-import { getStaticText } from "./static-assets.mjs";
+import { getStaticJson, getStaticText } from "./static-assets.mjs";
 import { handleContactUnlock, handleContactWebhook } from "./contact-unlock.mjs";
 import { handleApiRequest } from "./api.mjs";
 import { renderSearchResponse } from "./search-page.mjs";
@@ -378,7 +378,8 @@ async function serveAsset(request, env) {
   }
   const response = await env.ASSETS.fetch(requestForHtmlAsset(request, url));
   const isResultFeed = ["/auction-results/feed.xml", "/auction-results/en/feed.xml"].includes(url.pathname);
-  if (!response.ok && !(isResultFeed && response.status === 304)) return response;
+  const isHandout = primaryHost && /^\/auction-sources\/td\/[a-f0-9]{64}\.pdf$/.test(url.pathname);
+  if (!response.ok && !((isResultFeed || isHandout) && response.status === 304)) return response;
   const contentType = String(response.headers.get("content-type") || "").toLowerCase();
   let localizedHtml = null;
   if (request.method === "GET" && contentType.includes("text/html")
@@ -418,6 +419,13 @@ async function serveAsset(request, env) {
     });
   }
   const headers = securityHeadersForAsset(request, response, { noindex });
+  if (isHandout && (contentType.startsWith("application/pdf") || response.status === 304)) {
+    // Preserve the original download even if the optional canonical lookup is unavailable.
+    const targets = await getStaticJson(env, request.url, "/data/auction-pdf-canonicals.json", { retain: true })
+      .catch(() => null);
+    const target = targets?.[url.pathname] ?? url.pathname;
+    appendLink(headers, `<https://plate.hk${target}>; rel="canonical"`);
+  }
   if (isResultFeed) {
     headers.set("content-type", "application/atom+xml; charset=utf-8");
     headers.set("cache-control", "public, max-age=300, must-revalidate");

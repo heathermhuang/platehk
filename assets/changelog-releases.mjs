@@ -1,6 +1,19 @@
 // Dates follow the Hong Kong calendar for the linked change or deployment.
 export const releaseNotes = [
   {
+    id: "auction-handout-canonicals",
+    date: "2026-12-17",
+    prs: [103],
+    en: {
+      title: "Preferred links for archived auction results",
+      points: ["Archived Transport Department PDFs now point search engines to the complete results page when available, or to one copy of an identical handout. All original downloads remain available."]
+    },
+    zh: {
+      title: "為拍賣結果存檔標明首選網址",
+      points: ["運輸署 PDF 存檔現會向搜尋引擎標明完整拍賣結果頁面的網址。如未有相關頁面，內容相同的文件會共用一個首選網址。所有原有文件仍可下載。"]
+    }
+  },
+  {
     id: "chinese-search-redirect",
     date: "2026-12-17",
     prs: [102],
