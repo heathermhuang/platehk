@@ -181,8 +181,8 @@ def parse_eauction_text_rows(text: str, *, include_unsold: bool) -> list[dict]:
     return list(rows.values())
 
 
-def iter_physical_table_rows(pdf_path: Path, *, allow_sparse_marks: bool) -> Iterator[dict]:
-    """Read paid rows from adjacent prefix, number and amount cells."""
+def iter_physical_table_rows(pdf_path: Path, *, allow_sparse_marks: bool, include_unsold: bool = False) -> Iterator[dict]:
+    """Read priced and explicitly unsold rows from adjacent prefix, number and amount cells."""
     with pdfplumber.open(str(pdf_path)) as document:
         for page_no, page in enumerate(document.pages, start=1):
             for table in page.extract_tables() or []:
@@ -205,7 +205,7 @@ def iter_physical_table_rows(pdf_path: Path, *, allow_sparse_marks: bool) -> Ite
                         # A valid mark still consumes three cells when it was unsold.
                         index += 3
                         amount = parse_amount_hkd(raw_amount)
-                        if amount is not None:
+                        if amount is not None or (include_unsold and UNSOLD_RE.fullmatch(raw_amount)):
                             yield {
                                 "single_line": f"{prefix} {number}".strip(),
                                 "double_line": None,
@@ -213,6 +213,38 @@ def iter_physical_table_rows(pdf_path: Path, *, allow_sparse_marks: bool) -> Ite
                                 "amount_raw": raw_amount,
                                 "page": page_no,
                             }
+
+
+def parse_physical_handout(pdf_path: Path, day: str, url: str, *, include_unsold: bool) -> tuple[list[dict], Optional[int]]:
+    rows = [
+        {
+            "auction_date": day,
+            "single_line": table_row["single_line"],
+            "double_line": table_row["double_line"],
+            "amount_hkd": table_row["amount_hkd"],
+            "amount_raw": table_row["amount_raw"],
+            "pdf_url": url,
+            "page": table_row["page"],
+        }
+        for table_row in iter_physical_table_rows(pdf_path, allow_sparse_marks=True, include_unsold=include_unsold)
+    ]
+    total = extract_total_sale_proceeds(pdf_path)
+    if total is not None and sum(row["amount_hkd"] or 0 for row in rows) != total:
+        # Table extraction can miss rows outside its detected grid. Use the
+        # existing positional parser only when it reconciles to the official total.
+        word_rows = parse_physical_rows_by_words(pdf_path)
+        table_records = {(row["single_line"], row["amount_hkd"]) for row in rows if row["amount_hkd"] is not None}
+        word_records = {(row["single_line"], row["amount_hkd"]) for row in word_rows}
+        if table_records <= word_records and sum(row["amount_hkd"] for row in word_rows) == total:
+            rows = [row for row in rows if row["amount_hkd"] is None] + [
+                {
+                    **row,
+                    "auction_date": day,
+                    "pdf_url": url,
+                }
+                for row in word_rows
+            ]
+    return rows, total
 
 
 def parse_physical_rows_by_words(pdf_path: Path) -> list[dict]:

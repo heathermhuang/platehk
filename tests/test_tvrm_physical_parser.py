@@ -38,7 +38,7 @@ class PhysicalAuctionParserTests(unittest.TestCase):
         document = MagicMock()
         document.pages = [page]
         with patch.object(pdf_content.pdfplumber, "open") as open_pdf, \
-                patch.object(builder, "extract_total_sale_proceeds", return_value=None):
+                patch.object(pdf_content, "extract_total_sale_proceeds", return_value=None):
             open_pdf.return_value.__enter__.return_value = document
             rows, _ = builder._parse_physical_pdf(Path("test.pdf"), self.source())
         self.assertEqual(rows[0]["amount_raw"], "@1,000")
@@ -80,9 +80,22 @@ class PhysicalAuctionParserTests(unittest.TestCase):
         self.assertEqual(len(numeric), 1)
         self.assertEqual(numeric[0]["amount_hkd"], 310000)
         self.assertEqual(numeric[0]["pdf_url"], self.source().pdf_url)
-        self.assertEqual(len(rows), 57)
+        self.assertEqual(len(rows), 220)
+        self.assertEqual(sum(r["amount_hkd"] is None for r in rows), 163)
         self.assertEqual(total, 1295000)
-        self.assertEqual(sum(r["amount_hkd"] for r in rows), total)
+        self.assertEqual(sum(r["amount_hkd"] or 0 for r in rows), total)
+
+    def test_recovery_and_incremental_handouts_keep_the_same_unsold_marks(self):
+        pdf = ROOT / "data/tvrm_physical/pdfs/2026-12-05_71133b45d5.pdf"
+        url = "https://www.td.gov.hk/filemanager/tc/content_5420/TVRMs%20Auction%20Result%20Handout%205%20Dec%202026.Chin.pdf"
+        source = builder.AuctionPdf("physical", "2026-12-05", "", url)
+        rows, total = builder._parse_physical_pdf(pdf, source)
+        recovered = recovery.parse_archive_pdf(pdf, "physical", url, None, False)
+        self.assertEqual(recovered["rows"], rows)
+        self.assertEqual(recovered["total_proceeds_hkd"], total)
+        self.assertEqual(sum(row["amount_hkd"] is None for row in rows), 139)
+        self.assertEqual(sum(row["amount_hkd"] is not None for row in rows), 81)
+        self.assertEqual(next(r["amount_raw"] for r in rows if r["single_line"] == "WM 38"), "U/S")
 
     def test_sparse_mark_cells_preserve_letters_digits_and_unsold_boundary(self):
         table = [
@@ -95,14 +108,15 @@ class PhysicalAuctionParserTests(unittest.TestCase):
         document = MagicMock()
         document.pages = [page]
         with patch.object(pdf_content.pdfplumber, "open") as open_pdf, \
-                patch.object(builder, "extract_total_sale_proceeds", return_value=None):
+                patch.object(pdf_content, "extract_total_sale_proceeds", return_value=None):
             open_pdf.return_value.__enter__.return_value = document
             rows, _ = builder._parse_physical_pdf(Path("test.pdf"), self.source())
         self.assertEqual(
             {(r["single_line"], r["amount_hkd"]) for r in rows},
-            {("1314", 310000), ("SB 8", 175000), ("R", 25500000)},
+            {("1314", 310000), ("SB 8", 175000), ("R", 25500000),
+             ("7283", None), ("CK 9922", None), ("WH 123", None)},
         )
-        self.assertEqual(len(rows), 3)
+        self.assertEqual(len(rows), 6)
 
     def test_archive_table_fallback_keeps_complete_marks_before_a_failed_page(self):
         first_page = MagicMock()
@@ -197,8 +211,8 @@ class PhysicalAuctionParserTests(unittest.TestCase):
         document = MagicMock()
         document.pages = [page]
         with patch.object(pdf_content.pdfplumber, "open") as open_pdf, \
-                patch.object(builder, "extract_total_sale_proceeds", return_value=310000), \
-                patch.object(builder, "parse_physical_rows_by_words", return_value=[
+                patch.object(pdf_content, "extract_total_sale_proceeds", return_value=310000), \
+                patch.object(pdf_content, "parse_physical_rows_by_words", return_value=[
                     {"single_line": "1314", "amount_hkd": 310000, "page": 1},
                 ]):
             open_pdf.return_value.__enter__.return_value = document
@@ -212,9 +226,9 @@ class PhysicalAuctionParserTests(unittest.TestCase):
         word_rows = [{"single_line": "SB 8", "amount_hkd": 1000, "page": 1},
                      {"single_line": "1314", "amount_hkd": 310000, "page": 2}]
         with patch.object(builder, "extract_tvrm_header_date", return_value=None), \
-                patch.object(builder, "iter_physical_table_rows", return_value=iter(table_rows)), \
-                patch.object(builder, "extract_total_sale_proceeds", return_value=311000) as proceeds, \
-                patch.object(builder, "parse_physical_rows_by_words", return_value=word_rows):
+                patch.object(pdf_content, "iter_physical_table_rows", return_value=iter(table_rows)), \
+                patch.object(pdf_content, "extract_total_sale_proceeds", return_value=311000) as proceeds, \
+                patch.object(pdf_content, "parse_physical_rows_by_words", return_value=word_rows):
             result = builder.parse_tvrm_document("physical", path, self.source(), None, None)
         proceeds.assert_called_once_with(path)
         self.assertEqual(result["total_proceeds_hkd"], 311000)

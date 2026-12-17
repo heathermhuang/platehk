@@ -1,6 +1,8 @@
 import {test, expect} from './fixtures.mjs';
 import {readFileSync} from 'node:fs';
 
+const roundCount = JSON.parse(readFileSync(new URL('../config/auction_result_pages.json', import.meta.url))).rounds.length;
+
 test('a cached analytics module without the new methods cannot interrupt lookup', async ({page}) => {
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
@@ -30,14 +32,14 @@ test('homepage keeps lookup focused with verified rounds in their own archive', 
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await page.getByRole('link', {name:'Verified results', exact:true}).click();
   await expect(page).toHaveURL(/\/auction-results\/en\/index\.html$/);
-  await expect(page.locator('.auction-rounds article')).toHaveCount(9);
+  await expect(page.locator('.auction-rounds article')).toHaveCount(roundCount);
   const personalized = page.locator('.auction-rounds article').filter({has:page.getByRole('link',{name:'Personalized marks results: 12 September 2026',exact:true})});
   await expect(personalized).toContainText('77 auction sales');
   await expect(personalized).toContainText('HK$1,366,000');
   await expect(personalized.getByRole('link',{name:'Complete official PDF'})).toHaveAttribute('href',/^https:\/\/www\.td\.gov\.hk\//);
 });
 
-test('the result feed contains nine stable source-linked entries and a usable copy fallback', async ({page,request}) => {
+test('the result feed contains all stable source-linked entries and a usable copy fallback', async ({page,request}) => {
   await page.goto('/auction-results/en/index.html#updates');
   await expect(page.locator('#resultsFeedUrl')).toHaveValue(`${new URL(page.url()).origin}/auction-results/en/feed.xml`);
   await expect(page.getByRole('link', {name:'Open results feed', exact:true})).toHaveAttribute('href','/auction-results/en/feed.xml');
@@ -46,7 +48,7 @@ test('the result feed contains nine stable source-linked entries and a usable co
   expect(response.headers()['content-type']).toContain('application/atom+xml');
   expect(response.headers()['cache-control']).toBe('public, max-age=300, must-revalidate');
   const body=await response.text();
-  expect((body.match(/<entry>/g)||[]).length).toBe(9);
+  expect((body.match(/<entry>/g)||[]).length).toBe(roundCount);
   expect(body).toContain('xmlns="http://www.w3.org/2005/Atom"');
   expect(body).toContain('type="application/pdf"');
   expect(body).toContain('special-fee allocations');

@@ -17,6 +17,7 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 import build_auction_result_pages as pages
 import build_popular_plate_pages as popular
 import verify_auction_result_sources as sources
+from trusted_sources import eauction_pdf_url
 from auction_outcomes import load_auction_record_repairs
 from verified_auction_rounds import load_verified_rounds
 
@@ -27,7 +28,7 @@ class AuctionResultPageTests(unittest.TestCase):
         self.rounds = {r['id']: r for r in self.sorted_rounds}
         archives = load_auction_record_repairs()['archived_pdfs']
         self.published_sources = {
-            r['id']: (f"https://plate.hk/auction-sources/td/{archives[r['source_url']]['sha256']}.pdf"
+            r['id']: eauction_pdf_url(r['source_url']) or (f"https://plate.hk/auction-sources/td/{archives[r['source_url']]['sha256']}.pdf"
                       if r['source_url'] in archives else r['source_url'])
             for r in self.sorted_rounds
         }
@@ -132,22 +133,22 @@ class AuctionResultPageTests(unittest.TestCase):
             root = Path(folder)
             pages.build(root)
             before = {p.relative_to(root): p.read_bytes() for p in root.rglob('*.html')}
-            self.assertEqual(len(before), 20)
+            self.assertEqual(len(before), 2 * (1 + len(self.sorted_rounds)))
             pages.build(root)
             self.assertEqual(before, {p.relative_to(root): p.read_bytes() for p in root.rglob('*.html')})
             for lang in ('zh', 'en'):
                 doc = BeautifulSoup(pages.render_index(lang, self.sorted_rounds), 'html.parser')
-                self.assertEqual(len(doc.select('article h2 a')), 9)
+                self.assertEqual(len(doc.select('article h2 a')), len(self.sorted_rounds))
 
     def test_sitemap_preserves_canonical_pages_and_verified_rounds(self):
         manifest = json.loads((ROOT / 'data/popular_plates_manifest.json').read_text())
         tree = ET.fromstring(popular.render_sitemap(manifest, pages.sitemap_entries(self.sorted_rounds)))
         namespace = {'s': 'http://www.sitemaps.org/schemas/sitemap/0.9'}
         urls = [node.text for node in tree.findall('s:url/s:loc', namespace)]
-        self.assertEqual(len(urls), 841)
+        self.assertEqual(len(urls), len(popular.STATIC_PAGES) + len(manifest) + 2 * (1 + len(self.sorted_rounds)))
         self.assertNotIn("https://plate.hk/landing.html", urls)
         self.assertEqual(len(urls), len(set(urls)))
-        self.assertEqual(sum('/auction-results/' in url for url in urls), 20)
+        self.assertEqual(sum('/auction-results/' in url for url in urls), 2 * (1 + len(self.sorted_rounds)))
         for page in popular.STATIC_PAGES:
             self.assertIn(page, urls)
         for item in manifest:
@@ -178,9 +179,9 @@ class AuctionResultPageTests(unittest.TestCase):
             tree = ET.fromstring(rendered)
             ns = {'a': pages.ATOM}
             entries = tree.findall('a:entry', ns)
-            self.assertEqual(len(entries), 9)
+            self.assertEqual(len(entries), len(self.sorted_rounds))
             identities = [entry.findtext('a:id', namespaces=ns) for entry in entries]
-            self.assertEqual(len(set(identities)), 9)
+            self.assertEqual(len(set(identities)), len(self.sorted_rounds))
             for entry, r in zip(entries, self.sorted_rounds):
                 self.assertEqual(entry.findtext('a:id', namespaces=ns), pages.SITE + pages.public_path(r, lang))
                 self.assertEqual(entry.findtext('a:updated', namespaces=ns), r['verified_on'] + 'T00:00:00Z')
@@ -214,7 +215,7 @@ class AuctionResultPageTests(unittest.TestCase):
             for lang in ('zh', 'en'):
                 doc = BeautifulSoup((target / pages.public_path(lang=lang).lstrip('/')).read_text(encoding='utf-8'), 'html.parser')
                 cards = doc.select('.auction-rounds article')
-                self.assertEqual(len(cards), 9)
+                self.assertEqual(len(cards), len(self.sorted_rounds))
                 for card, r in zip(cards, self.sorted_rounds):
                     self.assertEqual(card.select_one('h2 a')['href'], pages.public_path(r, lang))
                     self.assertIn(pages.money(r['official_proceeds_hkd']), card.get_text(' ', strip=True))

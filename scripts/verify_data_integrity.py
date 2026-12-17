@@ -108,6 +108,10 @@ def main() -> int:
         if not (base / "issues.manifest.json").exists():
             continue
         rc = max(rc, verify_dataset(base, label))
+    if not rc:
+        from check_auction_coverage import check_outcomes
+        for gap in check_outcomes():
+            print(f"::warning::{gap}")
     return rc
 
 

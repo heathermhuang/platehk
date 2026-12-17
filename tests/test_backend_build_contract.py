@@ -111,7 +111,10 @@ with patch.object(release, "ROOT", root), patch.object(release, "datetime", Fixe
                 shutil.copyfile(ROOT / "scripts" / name, scripts_dir / name)
             for relative in ("data", "assets", "plates", "auction-results"):
                 (checkout / relative).mkdir()
-            for name in [path.name for path in ROOT.glob("*.html")] + ["sitemap.xml", "robots.txt", "llms.txt", "agent.md", "sw.js"]:
+            icons = ["favicon.ico", "apple-touch-icon.png", "apple-touch-icon-precomposed.png"]
+            for name in [path.name for path in ROOT.glob("*.html")] + icons + [
+                "sitemap.xml", "robots.txt", "llms.txt", "agent.md", "sw.js"
+            ]:
                 (checkout / name).touch()
             private = checkout / "data/market"
             private.mkdir()
@@ -122,6 +125,7 @@ with patch.object(release, "ROOT", root), patch.object(release, "datetime", Fixe
             with tarfile.open(package) as archive:
                 names = archive.getnames()
             self.assertIn("api/v1/all/stable.json", names)
+            self.assertTrue(set(icons) <= set(names))
             self.assertFalse(any(asset_copy.COPY_TEMP_PREFIX in name for name in names))
             self.assertFalse(any(name == "data/market" or name.startswith("data/market/") for name in names))
             self.assertFalse(any(Path(name).name == ".DS_Store" or Path(name).name.startswith("._") for name in names))

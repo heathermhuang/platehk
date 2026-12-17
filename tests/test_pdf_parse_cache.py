@@ -133,7 +133,9 @@ class PdfParseCacheTests(unittest.TestCase):
             cold=cache.parse(pdf,{'kind':'physical'},lambda snapshot:build_tvrm_dataset.parse_tvrm_document('physical',snapshot,source,set(),{}))
             warm=cache.parse(pdf,{'kind':'physical'},lambda _snapshot:self.fail('unchanged PDF was reparsed'))
             self.assertEqual(cold,warm)
-            self.assertEqual(len(warm['rows']),49)
+            self.assertEqual(len(warm['rows']), 220)
+            self.assertEqual(sum(r['amount_hkd'] is not None for r in warm['rows']), 49)
+            self.assertEqual(sum(r['amount_raw'] == 'U/S' for r in warm['rows']), 171)
             self.assertEqual(warm['total_proceeds_hkd'],897000)
 
     def test_pvrm_audit_rows_name_the_original_input_after_cold_and_warm_builds(self):

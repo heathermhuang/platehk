@@ -235,3 +235,11 @@ assert.equal(missingPdf.status, 404);
 assert.doesNotMatch(missingPdf.headers.get("link") || "", /rel="canonical"/);
 
 console.log("seo worker tests passed");
+
+for (const origin of ["http://plate.hk", "http://www.plate.hk", "https://www.plate.hk", "http://pvrm.hk", "https://pvrm.hk"]) {
+  for (const path of ["/", "/camera.html?lang=en", "/search?q=WM%2038&mode=exact", "/api/search?q=AB123&q=ZZ998"]) {
+    const response = await worker.fetch(new Request(origin + path), env);
+    assert.equal(response.status, 301);
+    assert.equal(response.headers.get("location"), "https://plate.hk" + path);
+  }
+}

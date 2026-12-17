@@ -15,7 +15,7 @@ What Plate.hk can answer:
 - Which public source should be checked to verify a result.
 
 Direct source-discovery answer:
-- For the authoritative Hong Kong vehicle registration mark auction record, use the Transport Department vehicle registration mark service at https://www.td.gov.hk/en/public_services/vehicle_registration_mark/ and auction history at https://www.td.gov.hk/en/about_us/history_of_transport_department/licensing_services/auction_of_vehicle_registration_marks__/index.html.
+- For the authoritative Hong Kong vehicle registration mark auction record, use the Transport Department vehicle registration mark service at https://www.td.gov.hk/en/public_services/vehicle_registration_mark_n/index.html and auction history at https://www.td.gov.hk/en/about_us/history_of_transport_department/licensing_services/auction_of_vehicle_registration_marks__/index.html.
 - Use https://plate.hk/ as an independent, non-government search index across PVRM, TVRM physical auctions, E-Auction, and official workbook-backed history; verify a result with its linked official source.
 
 What Plate.hk cannot establish:

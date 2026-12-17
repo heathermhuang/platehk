@@ -5,12 +5,28 @@ from __future__ import annotations
 import json
 import re
 from datetime import date
+from functools import cache
 from pathlib import Path
 from urllib.parse import urlparse
 
 CONFIG = Path(__file__).resolve().parents[1] / 'config' / 'auction_result_pages.json'
 HANDOUT_STATUSES = ('sold', 'special_fee', 'unsold')
 SPECIAL_FEES_HKD = {'pvrm': 5000, 'tvrm_physical': 1000, 'tvrm_eauction': 1000}
+
+
+def eauction_reference(url: str) -> dict | None:
+    """Accept only the canonical, date-bound TD platform reference."""
+    match = re.fullmatch(
+        r"https://e-auction\.td\.gov\.hk/en/auctions/history\?result=([1-9][0-9]{0,8})&date=([0-9]{4}-[0-9]{2}-[0-9]{2})",
+        url,
+    )
+    if not match:
+        return None
+    try:
+        day = date.fromisoformat(match[2])
+    except ValueError:
+        return None
+    return {"id": int(match[1]), "date": day.isoformat()}
 
 
 def load_verified_rounds(path: Path = CONFIG) -> list[dict]:
@@ -28,7 +44,11 @@ def load_verified_rounds(path: Path = CONFIG) -> list[dict]:
         if date.fromisoformat(r['verified_on']) < date.fromisoformat(r['end_date']):
             raise ValueError('Verification predates auction end')
         url = urlparse(r['source_url'])
-        if url.scheme != 'https' or url.hostname != 'www.td.gov.hk' or not url.path.lower().endswith('.pdf'):
+        reference = eauction_reference(r['source_url'])
+        if reference:
+            if r['dataset'] != 'tvrm_eauction' or reference['date'] != r['start_date']:
+                raise ValueError('E-Auction reference differs from verified round')
+        elif url.scheme != 'https' or url.netloc != 'www.td.gov.hk' or not url.path.lower().endswith('.pdf'):
             raise ValueError('An official Transport Department result PDF is required')
         if not re.fullmatch(r'[a-f0-9]{64}', r['source_sha256']):
             raise ValueError('Missing source document hash')
@@ -53,3 +73,9 @@ def load_verified_rounds(path: Path = CONFIG) -> list[dict]:
         if sum(row['amount_hkd'] or 0 for row in rows) != r['official_proceeds_hkd']:
             raise ValueError(f"Source proceeds do not reconcile: {r['id']}")
     return sorted(rounds, key=lambda r: (r['start_date'], r['dataset']), reverse=True)
+
+
+@cache
+def physical_coverage_start() -> str:
+    # Earlier, mixed layouts retain the existing individually reviewed backfills.
+    return min(r["start_date"] for r in load_verified_rounds() if r["dataset"] == "tvrm_physical")

@@ -456,9 +456,12 @@ export default {
     if (/%(?:2f|5c|25)/i.test(url.pathname)) {
       return new Response("Not found", { status: 404, headers: { "cache-control": "no-store" } });
     }
-    if (url.hostname === "www.plate.hk" || url.hostname === "pvrm.hk") {
+    if (url.hostname === "www.plate.hk" || url.hostname === "pvrm.hk" ||
+        (url.hostname === "plate.hk" && url.protocol === "http:")) {
       const redirectUrl = new URL(request.url);
-      redirectUrl.hostname = "plate.hk";
+      redirectUrl.protocol = "https:";
+      redirectUrl.host = "plate.hk";
+      redirectUrl.port = "";
       return Response.redirect(redirectUrl.toString(), 301);
     }
     const canonicalHtmlRedirect = redirectToCanonicalHtml(request, url);

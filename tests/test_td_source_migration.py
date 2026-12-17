@@ -58,6 +58,40 @@ console.log(JSON.stringify(JSON.parse(readFileSync(0, 'utf8')).map(pvrmRegistrat
                     build_events.main()
             self.assertEqual(published.read_bytes(), previous)
 
+    def test_calendar_reconciles_cross_year_rows_and_rejects_bad_sources(self):
+        def table(label):
+            return BeautifulSoup(f'<table><tr><th>Date</th></tr><tr><td>{label}</td>'
+                                 '<td>Please visit <a href="https://e-auction.td.gov.hk/en">E-Auction</a></td>'
+                                 '</tr></table>', 'html.parser')
+
+        now = build_events.hk_datetime(2026, 12, 17)
+        en = "31 December noon 2026 to 4 January noon 2027"
+        zh = "2026年12月31日中午至2027年1月4日中午"
+        scrape = build_events.scrape_coming_auction_events
+        event, = scrape(now, table(en), table(zh))
+        self.assertEqual((event['date_label_en'], event['date_label_zh']), (en, zh))
+        self.assertEqual(event['start_at'], '2026-12-31T12:00:00+08:00')
+        self.assertEqual(event['end_at'], '2027-01-04T12:00:00+08:00')
+        with self.assertWarnsRegex(RuntimeWarning, 'Unmatched'):
+            recovered, = scrape(now, BeautifulSoup('', 'html.parser'), table(zh))
+        self.assertEqual(recovered['id'], event['id'])
+        for bad in ('unknown', en.replace('December', 'November'), en.replace('2027', '2025')):
+            with self.assertRaisesRegex(ValueError, 'Invalid auction event'):
+                scrape(now, table(bad), table(zh))
+        with self.assertRaisesRegex(ValueError, 'Conflicting'):
+            scrape(now, table(en), table(zh.replace('4日', '5日')))
+
+    def test_calendar_does_not_replace_a_schedule_with_empty_tables(self):
+        with tempfile.TemporaryDirectory() as directory:
+            published = Path(directory) / "events.json"
+            previous = b'{"events":[{"type":"tvrm_eauction"}]}'
+            published.write_bytes(previous)
+            with patch.object(build_events, "DATA_PATH", published), patch.object(
+                    build_events, "request_html", return_value="<html></html>"):
+                with self.assertRaisesRegex(ValueError, "windows disappeared"):
+                    build_events.main()
+            self.assertEqual(published.read_bytes(), previous)
+
     def test_calendar_rejects_a_reversed_authoritative_window(self):
         html = """
         <table><tr><td>22 October noon to 8 October noon 2026</td>
@@ -265,13 +299,14 @@ console.log(JSON.stringify(JSON.parse(readFileSync(0, 'utf8')).map(pvrmRegistrat
             + table("22 October noon to 26 October noon 2026", "en")
             + table("5 November noon to 9 November noon 2026", "en")
         )
-        zh = table(later, "tc") + table("非日程列", "tc") + table(early, "tc")
-        events = build_events.scrape_coming_auction_events(
-            build_events.hk_datetime(2026, 10, 1), BeautifulSoup(en, "html.parser"), BeautifulSoup(zh, "html.parser"),
-        )
+        zh = table(later, "tc") + table(early, "tc")
+        with self.assertWarnsRegex(RuntimeWarning, "Unmatched"):
+            events = build_events.scrape_coming_auction_events(
+                build_events.hk_datetime(2026, 10, 1), BeautifulSoup(en, "html.parser"), BeautifulSoup(zh, "html.parser"),
+            )
         self.assertEqual(
             [event["date_label_zh"] for event in events],
-            [early + " E-Auction", later + " E-Auction", "2026年11月5日中午12時至2026年11月9日中午12時"],
+            [early, later, "2026年11月5日中午12時至2026年11月9日中午12時"],
         )
 
 
