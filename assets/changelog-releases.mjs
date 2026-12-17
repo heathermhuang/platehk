@@ -1,6 +1,19 @@
 // Dates follow the Hong Kong calendar for the linked change or deployment.
 export const releaseNotes = [
   {
+    id: "chinese-search-redirect",
+    date: "2026-12-17",
+    prs: [102],
+    en: {
+      title: "One address for the Traditional Chinese search form",
+      points: ["Older links to /search?lang=zh-HK now redirect to /search. Links to search results still open the same results."]
+    },
+    zh: {
+      title: "統一繁體中文搜尋頁面的網址",
+      points: ["舊連結 /search?lang=zh-HK 現會自動轉往 /search。搜尋結果連結仍會開啟原有的搜尋結果。"]
+    }
+  },
+  {
     id: "search-language-links",
     date: "2026-12-14",
     prs: [100],

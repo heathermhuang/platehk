@@ -67,12 +67,27 @@ test("discovery and the exact auction record are present in the initial HTML", a
   assert.equal(rows[0].amount_hkd, 860000);
 });
 
+test("Chinese form aliases redirect to the preferred search URL in one hop", async () => {
+  for (const method of ["GET", "HEAD"]) {
+    for (const [path, target] of [
+      ["/search?lang=zh-HK", "/search"],
+      ["/search/?lang=zh-HK", "/search"],
+      ["/search?lang=zh-HK&utm_source=test", "/search?utm_source=test"],
+    ]) {
+      const response = await request(path, { method });
+      assert.equal(response.status, 301);
+      assert.equal(response.headers.get("location"), new URL(target, "https://plate.hk").href);
+      assert.equal((await request(target, { method })).status, 200);
+    }
+  }
+  assert.equal((await request("/search?lang=zh-HK", { method: "POST" })).status, 405);
+});
+
 test("search forms declare one preferred URL per language and link directly to it", async () => {
   const zh = "https://plate.hk/search";
   const en = "https://plate.hk/search?lang=en";
   for (const [path, canonical, switchTo] of [
     ["/search", zh, "/search?lang=en"],
-    ["/search?lang=zh-HK", zh, "/search?lang=en"],
     ["/search?lang=en", en, "/search"],
     ["/search?lang=en&utm_source=test", en, "/search"],
   ]) {
@@ -90,7 +105,7 @@ test("search forms declare one preferred URL per language and link directly to i
 });
 
 test("query URLs keep noindex and preserve the search when switching languages", async () => {
-  for (const path of ["/search?q=", "/search?lang=en&q=5555", "/search?q=%3Cinvalid%3E"]) {
+  for (const path of ["/search?q=", "/search?lang=zh-HK&q=", "/search?lang=en&q=5555", "/search?q=%3Cinvalid%3E"]) {
     const response = await request(path);
     assert.equal(response.headers.get("x-robots-tag"), "noindex, follow");
     const html = await response.text();
@@ -100,6 +115,10 @@ test("query URLs keep noindex and preserve the search when switching languages",
       const target = new URL(href.replaceAll("&amp;", "&"), "https://plate.hk");
       assert.equal(target.searchParams.get("q"), "5555");
       assert.equal(target.searchParams.get("lang"), "zh-HK");
+      const translated = await request(target);
+      assert.equal(translated.status, 200);
+      assert.equal(translated.headers.get("x-robots-tag"), "noindex, follow");
+      assert.match(await translated.text(), /<html lang="zh-HK">/);
     }
   }
 });
