@@ -20,7 +20,9 @@ from tvrm_pdf_content import (
     extract_total_sale_proceeds,
     parse_eauction_text_rows,
     parse_legacy_physical_pdf,
+    parse_physical_handout,
 )
+from verified_auction_rounds import physical_coverage_start
 from tvrm_source_inventory import iter_tvrm_source_entries
 
 
@@ -155,7 +157,10 @@ def parse_archive_pdf(path: Path, kind: str, pdf_url: str, pvrm_date: str | None
     total = None
     reference = eauction_reference(pdf_url) if kind == "eauction" else None
     if kind == "physical":
-        rows = parse_physical_rows(path, pdf_url, force_lny=pvrm_lny)
+        if date_iso >= physical_coverage_start() and not result["is_lny"] and pdf_url:
+            rows, total = parse_physical_handout(path, date_iso, pdf_url, include_unsold=True)
+        else:
+            rows = parse_physical_rows(path, pdf_url, force_lny=pvrm_lny)
     elif eauction_pdf_url(pdf_url):
         if reference and reference["date"] != date_iso:
             raise ValueError("SOURCE_PARSE_UNVERIFIED: E-Auction inventory date differs from its official reference")
@@ -337,6 +342,8 @@ def build_dataset(base_dir: Path, kind: str, *, on_parse: ParseObserver | None =
             all_rows.append(
                 {
                     **(r if eauction_pdf_url(canonical_pdf) else {}),
+                    **({k: r[k] for k in ("amount_raw", "page") if k in r}
+                       if kind == "physical" and date_iso >= physical_coverage_start() else {}),
                     "auction_date": date_iso,
                     "single_line": r["single_line"],
                     "double_line": None,

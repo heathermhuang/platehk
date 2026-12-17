@@ -13,9 +13,11 @@ from urllib.parse import urlencode
 
 if __package__:
     from .auction_outcomes import LABELS as OUTCOME_LABELS, archived_pdf_url, load_auction_record_repairs
+    from .trusted_sources import eauction_pdf_url
     from .verified_auction_rounds import HANDOUT_STATUSES, load_verified_rounds
 else:
     from auction_outcomes import LABELS as OUTCOME_LABELS, archived_pdf_url, load_auction_record_repairs
+    from trusted_sources import eauction_pdf_url
     from verified_auction_rounds import HANDOUT_STATUSES, load_verified_rounds
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -240,7 +242,9 @@ def build(target: Path = ROOT) -> list[dict[str, str]]:
     rounds = load_verified_rounds()
     archives = load_auction_record_repairs()["archived_pdfs"]
     for auction in rounds:
-        if archive := archives.get(auction["source_url"]):
+        if pdf_url := eauction_pdf_url(auction["source_url"]):
+            auction["source_url"] = pdf_url
+        elif archive := archives.get(auction["source_url"]):
             if archive["sha256"] != auction["source_sha256"]:
                 raise ValueError(f"Archive does not match verified auction: {auction['id']}")
             auction["source_url"] = archived_pdf_url(archive)

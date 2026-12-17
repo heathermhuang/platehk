@@ -359,3 +359,25 @@ the acknowledged publication catalogue. A cancelled collector with an empty
 pending queue therefore cannot hide an unpublished round. Collection requests a
 fresh observation after posting platform evidence, avoiding reuse of an hourly
 observation that raced with that post.
+
+## Calendar and outcome coverage
+
+The daily read-only coverage job in Auto Heal Data runs
+`python3 scripts/check_auction_coverage.py` even when the source observer reports
+no change. It compares active and future online windows in both TD schedules
+with the checked-in feed. An unmatched language needs review. Invalid dates,
+overlapping windows and loss of the entire online schedule stop replacement.
+
+For each dataset the complete archive begins with its first reviewed handout.
+The integrity check compares each subsequent issue in the combined and individual
+indexes with the listed marks, dispositions and published proceeds. A mismatch
+holds the build. An otherwise reconciled new issue remains eligible for indexing
+while the daily job reports the missing archive round and lag in days. Mixed
+handouts require separate reconciliation. These checks never advance a receipt
+or trigger another publication.
+
+Review the complete PDF, including the dates, pages, fee symbols and unsold
+marks, before adding to `config/auction_result_pages.json`. Keep the original TD
+reference and byte hash. Run `python3 scripts/verify_auction_result_sources.py
+--pdf-dir <directory>` with the handouts named by round ID, then rebuild derived
+outputs. Online results link to the verified archived PDF for page references.

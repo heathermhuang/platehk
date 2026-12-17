@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import re
+import warnings
 from collections.abc import Iterator
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -71,16 +72,19 @@ def month_number(name: str) -> int:
 
 def parse_eauction_noon_range(text: str) -> Optional[tuple[datetime, datetime]]:
     m = re.search(
-        r"\b(\d{1,2})\s+([A-Za-z]+)\s+noon\s+to\s+(\d{1,2})\s+([A-Za-z]+)\s+noon\s+(20\d{2})\b",
+        r"\b(\d{1,2})\s+([A-Za-z]+)\s+noon(?:\s+(20\d{2}))?\s+to\s+(\d{1,2})\s+([A-Za-z]+)\s+noon\s+(20\d{2})\b",
         text or "",
         re.IGNORECASE,
     )
     if not m:
         return None
-    d1, m1, d2, m2, year = m.groups()
-    start = hk_datetime(int(year), month_number(m1), int(d1), 12)
-    end = hk_datetime(int(year), month_number(m2), int(d2), 12)
-    return start, end
+    d1, m1, y1, d2, m2, y2 = m.groups()
+    try:
+        start = hk_datetime(int(y1 or y2), month_number(m1), int(d1), 12)
+        end = hk_datetime(int(y2), month_number(m2), int(d2), 12)
+    except ValueError:
+        return None
+    return (start, end) if start < end else None
 
 
 def parse_eauction_noon_range_zh(text: str) -> Optional[tuple[datetime, datetime]]:
@@ -301,7 +305,9 @@ def online_auction_table_rows(soup: BeautifulSoup) -> Iterator[str]:
     for table in soup.find_all("table"):
         if table.find("a", href=re.compile(r"^https://e-auction\.td\.gov\.hk/")):
             for row in table.find_all("tr"):
-                yield normalize_space(row.get_text(" ", strip=True))
+                cell = row.find("td")
+                if cell:
+                    yield normalize_space(cell.get_text(" ", strip=True))
 
 
 def scrape_coming_auction_events(now: datetime, soup_en: BeautifulSoup, soup_zh: BeautifulSoup) -> list[dict[str, Any]]:
@@ -366,24 +372,35 @@ def scrape_coming_auction_events(now: datetime, soup_en: BeautifulSoup, soup_zh:
         )
 
     # The new schedule publishes online windows as table rows, with one shared action link.
-    localized_rows: dict[tuple[datetime, datetime], str] = {}
-    for text in online_auction_table_rows(soup_zh):
-        window = parse_eauction_noon_range_zh(text)
-        if window:
-            localized_rows.setdefault(window, text)
+    labels = {}
+    for language, soup, parse in (("en", soup_en, parse_eauction_noon_range),
+                                  ("zh", soup_zh, parse_eauction_noon_range_zh)):
+        for text in online_auction_table_rows(soup):
+            window = parse(text)
+            if not window:
+                raise ValueError(f"Invalid auction event range for tvrm_eauction ({language}): {text}")
+            start, end = window
+            if start in labels and labels[start]["end"] != end:
+                raise ValueError(f"Conflicting auction event identity: {start}")
+            labels.setdefault(start, {"end": end})[language] = text
 
-    for text in online_auction_table_rows(soup_en):
-        window = parse_eauction_noon_range(text)
-        if not window:
-            continue
-        start, end = window
+    ordered = sorted(labels)
+    for previous, current in zip(ordered, ordered[1:]):
+        if current < labels[previous]["end"]:
+            raise ValueError(f"Conflicting official e-auction windows: {previous} and {current}")
+
+    for start, row in labels.items():
+        end = row["end"]
+        if "en" not in row or "zh" not in row:
+            warnings.warn(f"Unmatched official e-auction window: {start} to {end}", RuntimeWarning)
+        text = row.get("en") or f"{start.day} {start:%B} noon {start.year} to {end.day} {end:%B} noon {end.year}"
         events.append(make_event(
             kind='tvrm_eauction', start=start, end=end,
             source_page_url_en=MAIN_EN_URL, source_page_url_zh=MAIN_ZH_URL,
             source_text_en=text, source_url_en=MAIN_EN_URL, source_url_zh=MAIN_ZH_URL,
             action_url_en=EAUCTION_URL_EN, action_url_zh=EAUCTION_URL_ZH,
             date_label_en=text,
-            date_label_zh=localized_rows.get(window) or eauction_window_label_zh(start, end),
+            date_label_zh=row.get("zh") or eauction_window_label_zh(start, end),
             meta={'source': 'td_coming_auction'},
         ))
     return dedupe_events([event for event in events if datetime.fromisoformat(event["end_at"]) >= now])
@@ -431,6 +448,9 @@ def main() -> int:
             previous = json.loads(DATA_PATH.read_text(encoding="utf-8"))
         except json.JSONDecodeError:
             previous = None
+        if isinstance(previous, dict) and not any(e["type"] == "tvrm_eauction" for e in payload["events"]):
+            if any(e.get("type") == "tvrm_eauction" for e in previous.get("events", [])):
+                raise ValueError("All official e-auction windows disappeared, retaining the previous feed")
         if isinstance(previous, dict) and {k:v for k,v in previous.items() if k != "generated_at"} == {k:v for k,v in payload.items() if k != "generated_at"}:
             payload["generated_at"] = previous.get("generated_at", payload["generated_at"])
     with atomic_output_path(DATA_PATH) as pending:

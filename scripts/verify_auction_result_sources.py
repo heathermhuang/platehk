@@ -31,6 +31,7 @@ def record(mark: str, raw: str, page: int, special: bool = False) -> tuple:
 
 def extract_records(path: Path, dataset: str) -> list[tuple]:
     records = []
+    unsold_tokens = 0
     with pdfplumber.open(path) as doc:
         for page_number, page in enumerate(doc.pages, 1):
             if dataset == 'pvrm':
@@ -43,13 +44,19 @@ def extract_records(path: Path, dataset: str) -> list[tuple]:
                         if re.fullmatch(r'@?\d{1,3}(?:,\d{3})+', amount):
                             records.append(record(row[0], amount, page_number))
             else:
-                for line in (page.extract_text() or '').splitlines():
+                text = page.extract_text() or ''
+                # Missing an entire U/S row cannot be detected by proceeds alone.
+                # Ignore the bilingual legend ("U/S: The mark is unsold...").
+                unsold_tokens += len(re.findall(r'\bU/S\b(?!\s*[:：])', text))
+                for line in text.splitlines():
                     matches = list(TRADITIONAL_ROW.finditer(line))
                     # Data rows have four/five cells; exclude dates, prose and footer fees.
                     if len(matches) != (4 if dataset == 'tvrm_eauction' else 5):
                         continue
                     for match in matches:
                         records.append(record(match['mark'], match['amount'], page_number, bool(match['special'])))
+    if unsold_tokens != sum(row[2] == "unsold" for row in records):
+        raise ValueError(f"Unreconciled unsold marks in {path.name}")
     return records
 
 

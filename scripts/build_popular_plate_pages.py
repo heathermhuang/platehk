@@ -37,7 +37,7 @@ SITE_NAME = "Plate.hk"
 SITE_ORGANIZATION_ID = f"{SITE_URL}/#organization"
 SITE_WEBSITE_ID = f"{SITE_URL}/#website"
 DATASET_LICENSE_URL = f"{SITE_URL}/terms.html"
-TD_URL = "https://www.td.gov.hk/en/public_services/vehicle_registration_mark/"
+TD_URL = "https://www.td.gov.hk/en/public_services/vehicle_registration_mark_n/index.html"
 TD_HISTORY_URL = (
     "https://www.td.gov.hk/en/about_us/history_of_transport_department/"
     "licensing_services/auction_of_vehicle_registration_marks__/index.html"
@@ -45,9 +45,9 @@ TD_HISTORY_URL = (
 TD_TRANSFER_URL = "https://www.1823.gov.hk/en/faq/knowing-how-to-change-the-id-of-your-vehicle"
 HKE_LEG_SPECIAL_MARK_URL = "https://www.elegislation.gov.hk/hk/cap374E/s12"
 HKE_LEG_PVRM_TRANSFER_URL = "https://www.elegislation.gov.hk/hk/cap374E/s17"
-TD_PVRM_URL = "https://www.td.gov.hk/en/public_services/vehicle_registration_mark/pvrm_auction/index.html"
-TD_TVRM_APPLICATION_URL = "https://www.td.gov.hk/en/public_services/vehicle_registration_mark/tvrm_application/index.html"
-TD_EAUCTION_URL = "https://www.td.gov.hk/en/public_services/vehicle_registration_mark/tvrm_auction/"
+TD_PVRM_URL = "https://www.td.gov.hk/en/public_services/vehicle_registration_mark_n/opvrmba/index.html"
+TD_TVRM_APPLICATION_URL = "https://www.td.gov.hk/en/public_services/vehicle_registration_mark_n/otvrmba/index.html"
+TD_EAUCTION_URL = "https://www.td.gov.hk/en/public_services/vehicle_registration_mark_n/otvrmba/index.html"
 
 DATASET_LABELS = {
     "pvrm": {

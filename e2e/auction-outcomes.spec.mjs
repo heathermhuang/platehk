@@ -98,3 +98,34 @@ test('January E-Auction issue and search retain legacy links and the archived ha
   await page.goto('/?q=MY5399&mode=exact&lang=zh');
   await expect(page.locator(`#rows a[href="${archive}"]`).first()).toBeVisible();
 });
+
+test('December physical results include unsold marks on both pages without a zero sale', async ({page, request}) => {
+  const params = {dataset:'tvrm_physical', issue:'2026-12-05'};
+  const search = async extra => (await request.get('/api/search', {params:{...params, ...extra}})).json();
+  const match = await search({q:'WM38', mode:'exact'});
+  expect(match.rows).toMatchObject([{amount_hkd:null, result_status:'unsold'}]);
+  const {rows} = await (await request.get('/api/issue?dataset=tvrm_physical&auction_date=2026-12-05')).json();
+  await page.goto('/?d=tvrm_physical&lang=en');
+  await expect(page.locator('#dataset')).toHaveValue('tvrm_physical');
+  if (!await page.locator('.record-filters').evaluate(el => el.open)) {
+    await page.locator('.record-filters summary').click();
+  }
+  await page.locator('#issue').selectOption('2026-12-05');
+  const visibleRows = page.locator('#rows tr[data-plate]');
+  await expect(visibleRows).toHaveCount(200);
+  await page.locator('#bottomNext').click();
+  await expect(visibleRows).toHaveCount(20);
+  await expect(visibleRows.first()).toContainText('Unsold (U/S)');
+  expect(rows).toHaveLength(220);
+  expect(new Set(rows.map(row => row.single_line)).size).toBe(220);
+  expect(rows.filter(row => row.result_status === 'unsold' && row.amount_hkd === null)).toHaveLength(139);
+  expect(rows.filter(row => row.result_status === 'sold').reduce((sum,row) => sum + row.amount_hkd,0)).toBe(1880000);
+  await page.goto('/?d=tvrm_physical&q=WM38&mode=exact&lang=en');
+  const row = page.locator('#rows tr[data-plate="WM38"]').first();
+  await expect(row).toContainText('Unsold (U/S)');
+  await expect(row).not.toContainText('HK$0');
+  for (const icon of ['favicon.ico','apple-touch-icon.png','apple-touch-icon-precomposed.png']) {
+    const response = await request.get('/' + icon);
+    expect(response.headers()['content-type']).toMatch(/^image\//);
+  }
+});

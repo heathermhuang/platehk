@@ -255,22 +255,22 @@
 
         const OFFICIAL = {
           pvrm: {
-            zh: "https://www.td.gov.hk/tc/public_services/vehicle_registration_mark/pvrm_auction/index.html",
-            en: "https://www.td.gov.hk/en/public_services/vehicle_registration_mark/pvrm_auction/index.html",
+            zh: "https://www.td.gov.hk/tc/public_services/vehicle_registration_mark_n/opvrmba/index.html",
+            en: "https://www.td.gov.hk/en/public_services/vehicle_registration_mark_n/opvrmba/index.html",
             guidance: "https://www.td.gov.hk/filemanager/common/guidance%20notes%20for%20pvrm%20auction%20%28rev.%2008_2019%29.pdf",
             govhkZh: "https://www.gov.hk/tc/residents/transport/vehicle/ospvrm.htm",
             govhkEn: "https://www.gov.hk/en/residents/transport/vehicle/ospvrm.htm",
           },
           tvrm: {
-            zh: "https://www.td.gov.hk/tc/public_services/vehicle_registration_mark/tvrm_auction/index.html",
-            en: "https://www.td.gov.hk/en/public_services/vehicle_registration_mark/tvrm_auction/index.html",
+            zh: "https://www.td.gov.hk/tc/public_services/vehicle_registration_mark_n/otvrmba/index.html",
+            en: "https://www.td.gov.hk/en/public_services/vehicle_registration_mark_n/otvrmba/index.html",
             guidance: "https://www.td.gov.hk/filemanager/en/content_4804/G%20Notes%20TVRM%20Auction_Rev%204%202025_eng.pdf",
             eauction: "https://e-auction.td.gov.hk/",
             eauctionIntro: "https://www.td.gov.hk/filemanager/en/content_1130/td283_rev.4.2025_eng.pdf",
           },
           vrm: {
-            zh: "https://www.td.gov.hk/tc/public_services/vehicle_registration_mark/",
-            en: "https://www.td.gov.hk/en/public_services/vehicle_registration_mark/",
+            zh: "https://www.td.gov.hk/tc/public_services/vehicle_registration_mark_n/index.html",
+            en: "https://www.td.gov.hk/en/public_services/vehicle_registration_mark_n/index.html",
             history: "https://www.td.gov.hk/en/about_us/history_of_transport_department/licensing_services/auction_of_vehicle_registration_marks__/index.html",
           },
         };

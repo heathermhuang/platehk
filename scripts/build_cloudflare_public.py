@@ -35,6 +35,9 @@ PRIVATE_MARKET_ASSET_ROOT = "_market"
 REQUIRED_LOCAL_ASSETS = ("index.html", "api/v1/index.json", "api/v1/all/issues.manifest.json")
 
 ROOT_FILES = [
+    "favicon.ico",
+    "apple-touch-icon.png",
+    "apple-touch-icon-precomposed.png",
     "index.html",
     "landing.html",
     "audit.html",
@@ -156,9 +159,12 @@ def write_json(path: Path, value) -> None:
 def copy_eauction_source_pdfs(target: Path) -> None:
     from trusted_sources import JANUARY_HANDOUT_DATE, JANUARY_HANDOUT_URL, eauction_reference
     from tvrm_source_inventory import iter_tvrm_source_entries, select_tvrm_source_files
+    from verified_auction_rounds import load_verified_rounds
 
+    verified = {r["source_url"]: r["source_sha256"] for r in load_verified_rounds()
+                if eauction_reference(r["source_url"])}
     inventory = ROOT / "data/tvrm_eauction/sources.tsv"
-    if not inventory.exists():
+    if not inventory.exists() and not verified:
         return
 
     entries = []
@@ -178,10 +184,14 @@ def copy_eauction_source_pdfs(target: Path) -> None:
     files_by_url = select_tvrm_source_files(entries, pdf_dir, include_missing=True)
     for round_id, url in urls_by_round.items():
         source = pdf_dir / files_by_url[url]
+        if url in verified and hashlib.sha256(source.read_bytes()).hexdigest() != verified.pop(url):
+            raise ValueError(f"Verified E-Auction PDF changed: {round_id}")
         with source.open("rb") as stream:
             if stream.read(5) != b"%PDF-":
                 raise ValueError("Invalid archived E-Auction PDF")
         copy_path(source, target / "auction-sources/eauction" / f"{round_id}.pdf")
+    if verified:
+        raise ValueError("Missing verified E-Auction source in inventory")
 
 
 def copy_verified_sale_pdfs(target: Path) -> None:

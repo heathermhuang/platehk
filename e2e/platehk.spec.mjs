@@ -202,7 +202,7 @@ test.describe("Plate.hk public API", () => {
     const authGuide = await request.get("/auth.md");
     expect(authGuide.ok()).toBeTruthy();
     expect(authGuide.headers()["content-type"]).toContain("text/markdown");
-    expect((await authGuide.text()).split("\n")[0]).toContain("auth.md");
+    expect(await authGuide.text()).toMatch(/^# Plate\.hk auth\.md:/m);
     expect(await authGuide.text()).toContain("Anonymous agent registration");
     expect(await authGuide.text()).toContain("does not verify a person's identity or create or link a user account");
     expect(await authGuide.text()).toContain("client_credentials");
@@ -259,21 +259,18 @@ test.describe("Plate.hk public API", () => {
     expect(aboutHtml.status()).toBe(200);
     const primaryHost = { host: "plate.hk" };
 
-    const aboutAlias = await request.get("/about", { headers: primaryHost, maxRedirects: 0 });
-    expect(aboutAlias.status()).toBe(301);
-    expect(aboutAlias.headers().location).toContain("/about.html");
-
-    const plateIndexAlias = await request.get("/plates/", { headers: primaryHost, maxRedirects: 0 });
-    expect(plateIndexAlias.status()).toBe(301);
-    expect(plateIndexAlias.headers().location).toContain("/plates/index.html");
-
-    const mcpTransport = await request.get("/mcp", { headers: primaryHost, maxRedirects: 0 });
+    for (const path of ["/about", "/plates/", "/mcp", "/camera.html", "/api/search?q=WM38", "/data/hot_search/manifest.json"]) {
+      const redirected = await request.get(path, { headers: primaryHost, maxRedirects: 0 });
+      expect(redirected.status()).toBe(301);
+      expect(redirected.headers().location).toBe("https://plate.hk" + path);
+    }
+    const mcpTransport = await request.get("/mcp", { maxRedirects: 0 });
     expect(mcpTransport.status()).toBe(405);
     expect(mcpTransport.headers().location).toBeUndefined();
 
-    const utilityJson = await request.get("/data/hot_search/manifest.json", { headers: primaryHost });
+    const utilityJson = await request.get("/data/hot_search/manifest.json");
     expect(utilityJson.status()).toBe(200);
-    expect(utilityJson.headers()["x-robots-tag"]).toContain("noindex");
+    expect(utilityJson.headers()["content-type"]).toContain("application/json");
   });
 });
 
@@ -340,7 +337,7 @@ test.describe("Plate.hk browser journeys", () => {
     await expect(page.locator("h1")).toContainText("香港車牌拍賣資料");
     await expect(page.locator("#answers-title")).toBeVisible();
     await expect(page.getByText("PVRM、TVRM 實體拍賣及拍牌易有甚麼分別？", { exact: false })).toBeVisible();
-    await expect(page.locator('a[href*="pvrm_auction"]').first()).toBeVisible();
+    await expect(page.locator('a[href*="/vehicle_registration_mark_n/opvrmba/"]').first()).toBeVisible();
     await expect(page.locator('[data-lang-only="zh"] code').filter({ hasText: "GET /api/search?dataset=all&q=88" })).toBeVisible();
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     if (isMobile) {

@@ -3,6 +3,7 @@
 import hashlib
 
 from pdf_parse_cache import parser_version
+from verified_auction_rounds import physical_coverage_start
 
 _PVRM_FILES = ("scripts/build_dataset.py", "scripts/lny_mixed_parser.py")
 _PARSER_FILES = {
@@ -15,13 +16,18 @@ _PARSER_FILES = {
         "scripts/trusted_sources.py",
         "scripts/tvrm_eauction_pdf.py",
         "scripts/tvrm_pdf_content.py",
+        "scripts/verified_auction_rounds.py",
         "scripts/tvrm_source_inventory.py",
     ),
 }
 
 
 def auction_parser_version(kind: str) -> str:
-    return parser_version(_PARSER_FILES[kind])
+    version = parser_version(_PARSER_FILES[kind])
+    # Appending another curated handout does not invalidate unrelated cached PDFs.
+    if kind == "tvrm":
+        version = hashlib.sha256(f"{version}:{physical_coverage_start()}".encode()).hexdigest()
+    return version
 
 
 if __name__ == "__main__":

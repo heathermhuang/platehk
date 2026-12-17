@@ -1,6 +1,27 @@
 // Dates follow the Hong Kong calendar for the linked change or deployment.
 export const releaseNotes = [
   {
+    id: "new-year-calendar-and-auction-outcomes",
+    date: "2026-12-17",
+    prs: [104],
+    en: {
+      title: "New Year auction dates and complete results for 14 more rounds",
+      points: [
+        "The calendar includes the online auction from noon on 31 December to noon on 4 January, Hong Kong time.",
+        "Search now includes 982 unsold marks from five physical auctions. The results archive separates sales, special-fee allocations and unsold marks.",
+        "Main-site links now open over HTTPS. We also updated Transport Department links and browser icons."
+      ]
+    },
+    zh: {
+      title: "補上跨年拍賣日程及另外 14 場完整拍賣結果",
+      points: [
+        "日曆已加入香港時間 12 月 31 日中午至 1 月 4 日中午的網上拍賣。",
+        "搜尋已補上五場實體拍賣中 982 個未售出的號碼。結果存檔分別列明拍賣售出、按特別費用分配及未售出的號碼。",
+        "主站連結現會使用 HTTPS，並已更新運輸署連結及網站圖示。"
+      ]
+    }
+  },
+  {
     id: "auction-handout-canonicals",
     date: "2026-12-17",
     prs: [103],

@@ -72,8 +72,12 @@ class EauctionCoverageAlertTests(unittest.TestCase):
             root=Path(directory);base=root/'data/tvrm_eauction';(base/'pdfs').mkdir(parents=True)
             raw=b'%PDF-original-byte-evidence';(base/'pdfs/result.pdf').write_bytes(raw)
             (base/'sources.tsv').write_text('result.pdf\t'+URL+'\n')
-            with patch.object(publish,'ROOT',root):
+            verified = {"source_url": URL, "source_sha256": hashlib.sha256(raw).hexdigest()}
+            with patch.object(publish,'ROOT',root), patch('verified_auction_rounds.load_verified_rounds', return_value=[verified]):
                 publish.copy_eauction_source_pdfs(root/'public')
+                (base/'pdfs/result.pdf').write_bytes(raw + b'changed')
+                with self.assertRaisesRegex(ValueError, 'Verified E-Auction PDF changed'):
+                    publish.copy_eauction_source_pdfs(root/'changed')
             self.assertEqual((root/'public/auction-sources/eauction/78.pdf').read_bytes(),raw)
 
     def test_public_archive_copy_uses_the_refreshed_pdf_when_aliases_share_a_round(self):
@@ -95,13 +99,13 @@ class EauctionCoverageAlertTests(unittest.TestCase):
             (base / "sources.tsv").write_text(entries)
             preferred = refresh_sources.pdf_inventory(root)[URL]["paths"][0]
             self.assertEqual(preferred.name, preferred_name)
-            with patch.object(publish, "ROOT", root):
+            with patch.object(publish, "ROOT", root), patch("verified_auction_rounds.load_verified_rounds", return_value=[]):
                 publish.copy_eauction_source_pdfs(root / "public")
             self.assertEqual((root / "public/auction-sources/eauction/78.pdf").read_bytes(), preferred.read_bytes())
 
             conflicting_url = URL.replace("2026-11-05", "2026-11-06")
             (base / "sources.tsv").write_text(entries + f"{old_name}\t{conflicting_url}\n")
-            with patch.object(publish, "ROOT", root):
+            with patch.object(publish, "ROOT", root), patch("verified_auction_rounds.load_verified_rounds", return_value=[]):
                 with self.assertRaisesRegex(ValueError, "Conflicting E-Auction references for round 78"):
                     publish.copy_eauction_source_pdfs(root / "conflicting")
             self.assertFalse((root / "conflicting/auction-sources/eauction/78.pdf").exists())

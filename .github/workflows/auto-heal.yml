@@ -42,6 +42,24 @@ permissions:
   issues: write
 
 jobs:
+  coverage:
+    name: Check official windows and complete outcomes
+    if: github.event_name == 'schedule'
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - run: python scripts/check_auction_coverage.py
+
   heal:
     name: Classify and repair updater failure
     if: >-

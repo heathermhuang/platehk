@@ -232,17 +232,17 @@ window.createPlateIndexHomeViews = function createPlateIndexHomeViews(deps) {
   function officialAgendaLinks(currentLang) {
     return {
       pvrmApplication: currentLang === "zh"
-        ? "https://www.td.gov.hk/tc/public_services/vehicle_registration_mark/pvrm_application/index.html"
-        : "https://www.td.gov.hk/en/public_services/vehicle_registration_mark/pvrm_application/index.html",
+        ? "https://www.td.gov.hk/tc/public_services/vehicle_registration_mark_n/opvrmba/index.html"
+        : "https://www.td.gov.hk/en/public_services/vehicle_registration_mark_n/opvrmba/index.html",
       pvrmAuction: currentLang === "zh"
-        ? "https://www.td.gov.hk/tc/public_services/vehicle_registration_mark/pvrm_auction/index.html"
-        : "https://www.td.gov.hk/en/public_services/vehicle_registration_mark/pvrm_auction/index.html",
+        ? "https://www.td.gov.hk/tc/public_services/vehicle_registration_mark_n/opvrmba/index.html"
+        : "https://www.td.gov.hk/en/public_services/vehicle_registration_mark_n/opvrmba/index.html",
       tvrmAuction: currentLang === "zh"
-        ? "https://www.td.gov.hk/tc/public_services/vehicle_registration_mark/tvrm_auction/index.html"
-        : "https://www.td.gov.hk/en/public_services/vehicle_registration_mark/tvrm_auction/index.html",
+        ? "https://www.td.gov.hk/tc/public_services/vehicle_registration_mark_n/otvrmba/index.html"
+        : "https://www.td.gov.hk/en/public_services/vehicle_registration_mark_n/otvrmba/index.html",
       vrm: currentLang === "zh"
-        ? "https://www.td.gov.hk/tc/public_services/vehicle_registration_mark/index.html"
-        : "https://www.td.gov.hk/en/public_services/vehicle_registration_mark/index.html",
+        ? "https://www.td.gov.hk/tc/public_services/vehicle_registration_mark_n/index.html"
+        : "https://www.td.gov.hk/en/public_services/vehicle_registration_mark_n/index.html",
       eauction: currentLang === "zh" ? "https://e-auction.td.gov.hk/tc" : "https://e-auction.td.gov.hk/en",
     };
   }

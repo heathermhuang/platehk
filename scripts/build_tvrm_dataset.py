@@ -23,10 +23,10 @@ from tvrm_pdf_content import (
     extract_total_sale_proceeds,
     extract_tvrm_header_date,
     extract_zh_date_from_text,
-    iter_physical_table_rows,
+    parse_physical_handout,
     normalize_space,
-    parse_physical_rows_by_words,
 )
+from verified_auction_rounds import physical_coverage_start
 from tvrm_source_inventory import iter_tvrm_source_entries, select_tvrm_source_files
 
 # TVRM (Traditional Vehicle Registration Marks) datasets:
@@ -297,35 +297,8 @@ def discover_eauction_by_thursdays(start: date, end: date) -> list[AuctionPdf]:
 
 
 def _parse_physical_pdf(pdf_path: Path, source: AuctionPdf) -> tuple[list[dict], Optional[int]]:
-    rows = [
-        {
-            "auction_date": source.date_iso,
-            "single_line": table_row["single_line"],
-            "double_line": table_row["double_line"],
-            "amount_hkd": table_row["amount_hkd"],
-            "amount_raw": table_row["amount_raw"],
-            "pdf_url": source.pdf_url,
-            "page": table_row["page"],
-        }
-        for table_row in iter_physical_table_rows(pdf_path, allow_sparse_marks=True)
-    ]
-    total = extract_total_sale_proceeds(pdf_path)
-    if total is not None and sum(row["amount_hkd"] for row in rows) != total:
-        # Table extraction can miss rows outside its detected grid. Use the
-        # existing positional parser only when it reconciles to the official total.
-        word_rows = parse_physical_rows_by_words(pdf_path)
-        table_records = {(row["single_line"], row["amount_hkd"]) for row in rows}
-        word_records = {(row["single_line"], row["amount_hkd"]) for row in word_rows}
-        if table_records <= word_records and sum(row["amount_hkd"] for row in word_rows) == total:
-            rows = [
-                {
-                    **row,
-                    "auction_date": source.date_iso,
-                    "pdf_url": source.pdf_url,
-                }
-                for row in word_rows
-            ]
-    return rows, total
+    return parse_physical_handout(pdf_path, source.date_iso, source.pdf_url,
+                                   include_unsold=source.date_iso >= physical_coverage_start())
 
 
 def parse_lny_mixed_rows_for_tvrm(pdf_path: Path, source: AuctionPdf) -> list[dict]:
