@@ -839,6 +839,7 @@ test('ops captures commits once, ignores retries and recovers private delivery',
   await db.prepare('UPDATE member_ops SET due=0').run();
   const messages=[];
   const send = async (_,options) => {
+    assert.equal(options.redirect, 'manual');
     messages.push(JSON.parse(options.body).text);
     return Response.json({ok:true,result:{message_id:42,chat:{id:123}}});
   };
@@ -847,4 +848,37 @@ test('ops captures commits once, ignores retries and recovers private delivery',
   assert.match(messages[0],/Registered.*\n.*HKT/);
   assert.doesNotMatch(messages[0],/alice|example|@|signIn/);
   assert.equal((await db.prepare('SELECT receipt FROM member_ops').first()).receipt,42);
+});
+
+test('workerd sends ops requests without following redirects',async t=>{
+  const { Miniflare, convertV4MiniflareOptions } = await import('miniflare');
+  const { fileURLToPath } = await import('node:url');
+  const modulePath = fileURLToPath(new URL('../services/member/src/ops.mjs',import.meta.url));
+  const messages = [];
+  const mf = new Miniflare(convertV4MiniflareOptions({
+    compatibilityDate:'2026-03-01',
+    modules:[
+      {type:'ESModule',path:modulePath+'.test.mjs',contents:`
+        import {deliverOps} from './ops.mjs';
+        export default {async fetch() {
+          let row = {seq:1,event:'Registered',entity:'qa-fixture',member_ref:'qa',created:1700000000,attempts:1};
+          let receipt;
+          const DB = {prepare:()=>({
+            run(){}, bind(id){receipt=id;return this;},
+            first(){const result=row;row=null;return result;}
+          })};
+          await deliverOps({DB,TELEGRAM_CHAT_ID:'123',TELEGRAM_BOT_TOKEN:'mock'});
+          return Response.json({receipt});
+        }};`},
+      {type:'ESModule',path:modulePath},
+    ],
+    outboundService:async request=>{
+      messages.push(await request.json());
+      return Response.json({ok:true,result:{message_id:1234,chat:{id:123}}});
+    },
+  }));
+  t.after(()=>mf.dispose());
+  assert.deepEqual(await (await mf.dispatchFetch('http://localhost/')).json(),{receipt:1234});
+  assert.equal(messages.length,1);
+  assert.match(messages[0].text,/^\[QA\] Plate.hk · Registered/);
 });

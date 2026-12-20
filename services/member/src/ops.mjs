@@ -22,7 +22,7 @@ export async function deliverOps({DB, TELEGRAM_BOT_TOKEN: token, TELEGRAM_CHAT_I
     let receipt, delay = Math.min(3600, 60 * 2 ** Math.min(row.attempts,6));
     try {
       const response = await send('https://api.telegram.org/bot'+token+'/sendMessage', {
-        method:'POST', redirect:'error', signal:AbortSignal.timeout(5000),
+        method:'POST', redirect:'manual', signal:AbortSignal.timeout(5000),
         headers:{'content-type':'application/json'},
         body:JSON.stringify({chat_id:chat,text:message(row),link_preview_options:{is_disabled:true},protect_content:true}),
       });
