@@ -150,3 +150,43 @@ Raw plate values remain in local lookup state for rendering and consecutive-quer
 deduplication; they are not sent as GA4 event parameters. The page location and
 referrer omit query strings and fragments. This change does not delete historical
 GA4 data or establish the property's retention settings.
+
+## Listing and contact funnel
+
+In GA4, compare distinct users at each step in a closed funnel. Use a separate
+open funnel for visitors who land directly on a listing or contact page.
+
+1. Start with `lookup_complete` or `plate_detail`.
+2. `listing_shown` counts a rendered listing panel, including similar marks
+   and offers without a phone. A panel can represent more than one listing.
+3. `contact_open` starts the listing check. `contact_ready` means the HK$99
+   button is available. `contact_unavailable` includes failed checks.
+4. `checkout_start` counts payment button presses. `checkout_redirect` records
+   receipt of a Stripe destination before navigation. `checkout_error` and
+   `checkout_cancel` identify failed starts and cancellation returns.
+5. `payment_verified` records a browser return after the Worker verified a paid
+   session. `contact_revealed` follows display of the number. `contact_reopened`
+   records a successful read through the saved purchase in that browser.
+   Replaying a return URL can repeat events. Buyers who do not return can be
+   absent. Reconcile unique paid sessions and refunds in Stripe using the
+   seller_whatsapp_unlock purpose, with contact_fulfillment_version as the
+   fulfillment marker. Never put Stripe identifiers or contact data in GA4.
+
+Review `contact_pending`, `contact_expired`, `contact_refunded`,
+`contact_browser_required`, `contact_rejected` and `contact_error` separately.
+Exclude the PlateHK-agent-registration-verification user agent from edge
+counts of buyer activity. Its release check deliberately expects HTTP 403
+on the reveal endpoint. Separate Cloudflare-AI-Search-External traffic from
+interactive comparison lookups. User agents are descriptive only.
+
+For main search, each uncached listing lookup emits `market_requested` and
+one of `market_complete`, `market_cancelled`, `market_timeout` or `market_error`
+if the page remains open. One lookup may require multiple HTTP batches.
+Compare timeouts plus errors to completed, timed-out and errored lookups.
+Report superseded requests separately. Register duration_ms as an event-scoped
+custom metric to inspect timings. Opt-outs and page exits limit coverage.
+
+The daily coverage job checks the last completed forced market publication,
+then the production index, two historical outcomes and comparable sales.
+The publication workflow also checks a fresh exact listing against its
+private snapshot. An overdue job fails before the normal 72-hour expiry.

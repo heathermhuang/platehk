@@ -1,3 +1,10 @@
+      const pythonExample = `<pre class="box"><code>import json
+from urllib.request import Request, urlopen
+
+req = Request("https://plate.hk/api/search?dataset=all&amp;mode=exact&amp;q=HK8788",
+              headers={"User-Agent": "PlateHK-Reader/1.0", "Accept": "application/json"})
+with urlopen(req, timeout=15) as response:
+    print(json.load(response)["rows"])</code></pre>`;
       const datasetTags = window.PlateAuctionDatasets.DATASET_KEYS.map((key) => `<code>${key}</code>`);
       function datasetList(separator, lastSeparator) {
         return datasetTags.slice(0, -1).join(separator) + lastSeparator + datasetTags.at(-1);
@@ -41,6 +48,8 @@ for (const row of payload.rows) console.log(row.single_line, row.amount_hkd, row
 
             <h2>按預算瀏覽</h2><p>沒有車牌片段時，必須提供預算、模式或其他有效篩選，並用 <code>sort=date_desc</code>。篩選涵蓋完整資料集，然後才分頁。歷史價錢不代表現時可供購買。</p><pre class="box"><code>GET /api/search?dataset=all&amp;max_amount=20000&amp;sort=date_desc&amp;page_size=24</code></pre>
             <h2>限制與錯誤處理</h2>
+            <p>Python 等程式請用 <code>User-Agent</code> 說明應用程式名稱及版本。預設的 urllib 識別字串可能觸發 HTTP 403（1010）。</p>
+            ${pythonExample}
             <ul>
               <li><code>page_size</code> 必須為 1 至 200；超出範圍會回應 <code>400 invalid_paging</code>。</li>
               <li>公開讀取端點設有速率限制；收到 <code>429 rate_limited</code> 時，請按 <code>Retry-After</code> 標頭稍後重試。</li>
@@ -133,6 +142,8 @@ for (const row of payload.rows) console.log(row.single_line, row.amount_hkd, row
 
             <h2>Browse by budget</h2><p>Without a plate fragment, provide a budget, pattern or other valid constraint and use <code>sort=date_desc</code>. Filters cover the complete dataset before pagination. Historical prices are not available stock.</p><pre class="box"><code>GET /api/search?dataset=all&amp;max_amount=20000&amp;sort=date_desc&amp;page_size=24</code></pre>
             <h2>Limits and errors</h2>
+            <p>Identify your app and version in the <code>User-Agent</code> header. The default Python urllib identifier can trigger HTTP 403 (1010).</p>
+            ${pythonExample}
             <ul>
               <li><code>page_size</code> must be between 1 and 200. Out-of-range values return <code>400 invalid_paging</code>.</li>
               <li>Public read endpoints are rate limited. On <code>429 rate_limited</code>, wait for the <code>Retry-After</code> interval before retrying.</li>

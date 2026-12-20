@@ -47,6 +47,7 @@ jobs:
     if: github.event_name == 'schedule'
     permissions:
       contents: read
+      actions: read
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -59,6 +60,13 @@ jobs:
           cache: pip
       - run: python -m pip install -r requirements.txt
       - run: python scripts/check_auction_coverage.py
+      - name: Check public lookups and latest completed market refresh
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run list --workflow market-refresh.yml --branch main --status completed --limit 1 --json createdAt,conclusion > "$RUNNER_TEMP/market-run.json"
+          python scripts/check_lookup_health.py "$RUNNER_TEMP/market-run.json"
 
   heal:
     name: Classify and repair updater failure

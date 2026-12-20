@@ -287,6 +287,23 @@ pendingBatches.at(-1)({
 await labelLookup;
 assert.match(marketSignalEl.innerHTML, /Similar plate: AC 99/);
 
+const outcomes = [];
+window.PlateAnalytics = { market: (name, ms) => outcomes.push([name, ms]) };
+const delayedStart = fetchedBatches.length;
+flow.schedule({query:"FAST7", rows:[]});
+mock.timers.tick(175);
+flow.schedule({query:"FAST78", rows:[]});
+mock.timers.tick(199);
+assert.equal(fetchedBatches.length, delayedStart);
+mock.timers.tick(1);
+assert.deepEqual(fetchedBatches.at(-1), ["FAST78"]);
+flow.clear();
+await new Promise(resolve => setImmediate(resolve));
+assert.deepEqual(outcomes.map(([name])=>name), ["market_requested","market_cancelled"]);
+flow.schedule({query:"NEVER", rows:[]});
+flow.clear();
+mock.timers.tick(201);
+assert.equal(fetchedBatches.length, delayedStart + 1);
 const stalled = flow.update({ query: "LATE99", rows: [] });
 const stalledSignal = fetchedSignals.at(-1);
 mock.timers.tick(12_000);
@@ -296,11 +313,13 @@ const settled = await Promise.race([
 ]);
 assert.equal(settled, true);
 assert.equal(stalledSignal.aborted, true);
+assert.deepEqual(outcomes.at(-1), ["market_timeout", 12000]);
 assert.equal(marketSignalEl.hidden, true);
 deferBatches = false;
 signals.LATE99 = { ...signals.HUANG, plate: "LATE99", fresh_until: new Date(Date.now() + 60_000).toISOString() };
 await flow.update({ query: "LATE99", rows: [] });
 assert.match(marketSignalEl.innerHTML, /data-market-plate="LATE99"/);
 
+assert.deepEqual(outcomes.slice(-3).map(([name])=>name), ["market_requested","market_complete","listing_shown"]);
 mock.timers.reset();
 console.log("Market signals expire, misses retry, and unverifiable deadlines stay hidden.");

@@ -55,6 +55,8 @@ window.createPlateMarketFlow = function createPlateMarketFlow({
   let lastLookupKey = "";
   let lookupSequence = 0;
   let activeLookup = null;
+  let scheduled;
+  const measure = (name, elapsed) => window.PlateAnalytics?.market?.(name, elapsed);
   let autoOpenHandled = false;
 
   function text() {
@@ -255,7 +257,16 @@ window.createPlateMarketFlow = function createPlateMarketFlow({
     }
   }
 
+  // Search results remain immediate. Wait briefly before fetching up to
+  // 201 listing candidates for a query that may still be changing.
+  function schedule(input) {
+    clearTimeout(scheduled);
+    if (!normalizePlate(input.query)) return clear();
+    scheduled = setTimeout(() => update(input), 200);
+  }
+
   function clear() {
+    clearTimeout(scheduled);
     lookupSequence += 1;
     activeLookup?.abort();
     activeLookup = null;
@@ -276,7 +287,17 @@ window.createPlateMarketFlow = function createPlateMarketFlow({
     removeExpiredCacheEntries();
     const uncached = plates.filter((plate) => !signalCache.has(plate));
     if (uncached.length) {
-      const signals = await requestMarketSignals(uncached, { signal });
+      const start = Date.now();
+      measure("market_requested");
+      let signals;
+      try {
+        signals = await requestMarketSignals(uncached, { signal });
+        measure("market_complete", Date.now() - start);
+      } catch (error) {
+        measure(signal.aborted ? "market_cancelled" :
+          error.message === "Request timed out" ? "market_timeout" : "market_error", Date.now() - start);
+        throw error;
+      }
       if (sequence !== lookupSequence) return [];
 
       const now = Date.now();
@@ -327,6 +348,7 @@ window.createPlateMarketFlow = function createPlateMarketFlow({
         return;
       }
       renderSignals();
+      if (!marketSignalEl.hidden) measure("listing_shown");
       const shouldAutoOpen = !autoOpenHandled && new URLSearchParams(location.search).get("broker") === "1";
       autoOpenHandled = true;
       if (shouldAutoOpen) {
@@ -372,6 +394,7 @@ window.createPlateMarketFlow = function createPlateMarketFlow({
 
   return {
     update,
+    schedule,
     clear,
     applyLanguage() {
       if (currentSignals.size) renderSignals();

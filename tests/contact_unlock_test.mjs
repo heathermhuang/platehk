@@ -156,6 +156,9 @@ try {
   }
   response = await call("checkout", { body: { plate: "TEST8", listing_id: "n100001" }, cookie });
   assert.equal(response.status, 200);
+  const latestReceipt = Math.floor(Date.now() / 1000) + 15;
+  assert.ok(Number(checkoutForm.get("expires_at")) >= latestReceipt + 30 * 60);
+  assert.ok(Number(checkoutForm.get("expires_at")) <= latestReceipt + 31 * 60);
   assert.equal(checkoutForm.get("line_items[0][price]"), "price_fixture");
   assert.equal(checkoutForm.has("line_items[0][price_data][product_data][name]"), false);
   assert.equal(checkoutForm.has("payment_method_types[0]"), false);

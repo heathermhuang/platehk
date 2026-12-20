@@ -826,7 +826,7 @@
         statusEl.textContent = t("statusFmt")(Number(getManifest().total_rows || 0).toLocaleString(), totalCount.toLocaleString(), modeText);
         renderHomeCards();
         renderSearchAssist({ totalCount, selectedIssue: issueEl.value || "", q: normalizePlate(qEl.value) });
-        marketFlow.update({ query: qEl.value, rows: list });
+        marketFlow.schedule({ query: qEl.value, rows: list });
         syncFocusModeChrome();
       }
 

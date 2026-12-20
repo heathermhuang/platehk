@@ -68,7 +68,7 @@ class FrontendContractsTests(unittest.TestCase):
         self.assertIn('class="plate"', market_js)
         self.assertIn("whatsapp-icon", market_js)
         self.assertNotIn('class="market-source-link"', market_js)
-        self.assertIn("marketFlow.update({ query: qEl.value, rows: list })", index_js)
+        self.assertIn("marketFlow.schedule({ query: qEl.value, rows: list })", index_js)
         self.assertIn("freshMarketSignalDeadline", plate_market_js)
         self.assertIn('url.hostname === "m.28car.com"', plate_market_js)
         self.assertIn("card.hidden = false", plate_market_js)

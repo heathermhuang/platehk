@@ -141,3 +141,20 @@ test('AEO measures only page sections and settled exact-match events with privac
   a.advance(1500);
   assert.deepEqual(a.aeoEvents,['lookup_exact_match']);
 });
+
+test('seller measurements are bounded, private and respect analytics controls',()=>{
+  const contact={path:'/contact.html',search:'?session_id=cs_test_private&plate=PRIVATE&listing_id=n123'};
+  const a=analytics(contact);
+  a.api.market('market_complete', 65000);
+  a.api.market('contact_revealed', {session_id:'cs_test_private',phone:'private'});
+  a.api.market('cs_test_private');
+  assert.deepEqual(a.events().map(item=>item[1]),['page_view','market_complete','contact_revealed']);
+  assert.equal(a.events()[1][2].duration_ms,60000);
+  assert.deepEqual(Object.keys(a.events()[2][2]),['page_location']);
+  assert.equal(a.events()[2][2].page_location,'https://plate.hk/contact.html');
+  for (const settings of [{dnt:'1'},{gpc:true},{optOut:true},{host:'localhost'}]) {
+    const disabled=analytics({...contact,...settings});
+    disabled.api.market('payment_verified');
+    assert.equal(disabled.events().length,0);
+  }
+});
