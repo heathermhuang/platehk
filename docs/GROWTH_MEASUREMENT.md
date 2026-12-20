@@ -52,7 +52,7 @@ query strings. Only `utm_source`, `utm_medium` and `utm_campaign` values matchin
 a bounded public slug are copied into GA4's campaign fields before the search
 UI updates the URL; source and medium must both be valid. Query text, raw URLs,
 email addresses and other URL parameters are not copied into campaign fields.
-The existing allowlisted normalized public mark can accompany lookup events.
+The normalized mark is used in page memory and omitted from the GA4 event.
 Do not put personal data in
 campaign tags or register individual plate values as custom dimensions.
 
@@ -223,3 +223,50 @@ that do not have an eligible phone.
   watch_feed_copy measure activity with saved searches. Feed copies do not
   confirm subscriptions. Compare returning users and repeat lookup activity
   over equal periods. The saved search itself stays out of the event payload.
+
+## Exact lookup coverage
+
+Use the Hong Kong report for the same complete days and release. The intent
+proxy is a settled first page, all datasets, exact mode, no round filter.
+The browser joins the exact plate to its 28car result in memory. It sends
+only one bounded outcome name for each completed pair. A similar offer
+cannot count for the exact plate.
+
+- Use demand_eligible, demand_listed (fresh but no eligible contact) and
+  demand_absent as the known denominator. Divide the first by this sum for
+  contact coverage and the first two combined by this sum for offer coverage.
+  Counts are weighted by lookup frequency. Distinct marks cannot be recovered
+  from these events. A page closed before resolution may have no outcome.
+- Report demand_stale (expired or unavailable snapshot) and demand_error
+  (lookup transport or processing error) separately. Check lookup_error for
+  auction failures. Never count unavailable data as zero supply.
+- lookup_history_empty and lookup_partial_empty split empty all-history exact
+  and partial searches. lookup_invalid counts rejected inputs during editing,
+  including corrections. Keep it outside the settled denominator.
+- unlock_browse_view and unlock_browse_click are a separate surface. Exclude
+  operator campaigns, tagged QA, automation, and release checks. Browser
+  filtering cannot identify all automated traffic. Confirm payments separately.
+
+## Offer sources
+
+The browse index is generated from the same complete 28car snapshot and
+validated matching contact companion as exact lookup. It contains no phone
+numbers. Each page returns at most 20 rows after filtering. For one mark, prefer
+the cheapest eligible offer inside the budget, otherwise the cheapest advertised
+offer. Prices by enquiry are excluded when a budget is set. The checkout
+revalidates the exact listing. Observations expire even if the refresh fails.
+
+My Garage supplies the latest 50 currently published, consented vehicle offers
+via the member service's public projection. A withdrawal, freeze, expired
+authority or expired offer removes it on the next read. The member service
+checks again before accepting an enquiry. An offer including a vehicle is
+shown separately from an external plate advertisement. Incremental inventory
+counts only marks absent from the external set. Private enquiries never use
+the paid mobile unlock.
+
+[Carousell Hong Kong terms](https://support.carousell.com/hc/en-us/articles/33729467581849--Hong-Kong-Terms-of-Service)
+restrict automated collection. Only onboard a partner after documented feed
+rights, permitted fields and use, seller consent, update and takedown support,
+and an expiry policy are confirmed. Compare fresh unique marks with existing
+inventory before release. [Transport Department auction results](https://www.td.gov.hk/en/public_services/vehicle_registration_mark_n/index.html)
+describe auction activity and cannot establish a current seller offer.

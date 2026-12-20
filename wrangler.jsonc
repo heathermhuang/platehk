@@ -24,6 +24,7 @@
     "run_worker_first": true
   },
   "ai": { "binding": "AI" },
+  "services": [{ "binding": "MEMBER_MARKET", "service": "platehk-member" }],
   "durable_objects": {
     "bindings": [{ "name": "AGENT_REGISTRATIONS", "class_name": "AgentRegistrationStore" }]
   },

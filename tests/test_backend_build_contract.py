@@ -185,6 +185,9 @@ with patch.object(release, "ROOT", root), patch.object(release, "datetime", Fixe
             target = publish / '_market' / '28car'
             self.assertNotIn('61112222', (target / 'T.json').read_text())
             self.assertNotIn('61112222', (target / 'manifest.json').read_text())
+            browse = (target / 'browse.json').read_text()
+            self.assertNotIn('61112222', browse)
+            self.assertEqual(json.loads(browse)['rows'][0][3:], ['n100001', True])
             self.assertIn('61112222', (target / 'contacts' / 'T.json').read_text())
             contacts['contacts']['n100001']['plate'] = 'OTHER8'
             companion.write_text(json.dumps(contacts))

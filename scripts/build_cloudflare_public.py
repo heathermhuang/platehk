@@ -47,6 +47,7 @@ ROOT_FILES = [
     "terms.html",
     "privacy.html",
     "contact.html",
+    "listings.html",
     "agent-claim.html",
     "mcp.html",
     "community.html",
@@ -307,6 +308,7 @@ def copy_private_market_signals(target: Path, *, required: bool = False, allow_s
             "signals": shard_signals,
         })
 
+    validated = set()
     contact_source = market_contacts_path(source)
     if contact_source.exists():
         contacts = json.loads(contact_source.read_text(encoding='utf-8'))
@@ -325,6 +327,7 @@ def copy_private_market_signals(target: Path, *, required: bool = False, allow_s
                         or item['observed_at'] != offer['last_seen_at']
                         or not re.fullmatch(r'852[456789]\d{7}', str(item['whatsapp_number']))):
                     raise RuntimeError('Invalid private WhatsApp contact')
+                validated.add((plate_norm, offer["listing_id"], offer["last_seen_at"]))
                 contact_shards.setdefault(plate_norm[0], {})[offer['listing_id']] = item
         for shard, items in contact_shards.items():
             write_json(target / 'contacts' / f'{shard}.json', {
@@ -332,6 +335,24 @@ def copy_private_market_signals(target: Path, *, required: bool = False, allow_s
                 'fresh_for_hours': payload['fresh_for_hours'], 'coverage': payload['coverage'],
                 'contacts': items,
             })
+
+
+    # Private filter index. Never include a seller number or source URL.
+    rows = []
+    for mark, offers in signals.items():
+        for offer in offers:
+            if not re.fullmatch(r"n\d+", str(offer["listing_id"])) or not str(offer["source_url"]).startswith("https://m.28car.com/num_dsp.php?"):
+                continue
+            try:
+                seen = int(market_timestamp(offer["last_seen_at"]).timestamp() * 1000)
+            except (ValueError, TypeError):
+                continue
+            price = offer["asking_price_hkd"]
+            price = price if type(price) is int and price > 0 else None
+            key = (mark, offer["listing_id"], offer["last_seen_at"])
+            rows.append([mark, price, seen, offer["listing_id"], key in validated])
+    rows.sort(key=lambda r: (r[0], r[1] or float("inf"), -r[2], r[3]))
+    write_json(target / "browse.json", {**metadata, "rows": rows})
 
 
 def build_assets(target: Path, *, require_market_snapshot: bool = False, allow_stale_market_snapshot: bool = False) -> None:

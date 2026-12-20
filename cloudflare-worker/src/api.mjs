@@ -1,3 +1,4 @@
+import { handleListings } from "./listings.mjs";
 import { handleComparables, handleIssue, handleIssues, handleResults, handleSearch } from "./auction-api.mjs";
 import { handleMarketSignal, handleListingFeed } from "./market-signal.mjs";
 import { handleOauthToken } from "./oauth-api.mjs";
@@ -19,6 +20,7 @@ export async function handleApiRequest(request, env) {
     if (route === "results") return await handleResults(request, env);
     if (route === "search") return await handleSearch(request, env);
     if (route === "comparables") return await handleComparables(request, env);
+    if (route === "listings") return await handleListings(request, env);
     if (route === "listing-feed") return await handleListingFeed(request, env);
     if (route === "market_signal") return await handleMarketSignal(request, env);
     if (route === "oauth/token") return await handleOauthToken(request, env);

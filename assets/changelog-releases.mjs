@@ -1,6 +1,25 @@
 // Dates follow the Hong Kong calendar for the linked change or deployment.
 export const releaseNotes = [
   {
+    id: "browse-current-listings",
+    date: "2026-12-20",
+    prs: [109],
+    en: {
+      title: "Browse current listings by asking price",
+      points: [
+        "Filter by budget, prefix and number pattern. Each result shows when the offer was seen and when it leaves the list.",
+        "Search now separates missing auction history from missing or unavailable listings. Eligible 28car mobile numbers still cost HK$99 to unlock."
+      ]
+    },
+    zh: {
+      title: "按叫價瀏覽現時放售車牌",
+      points: [
+        "可按預算、字首及數字模式篩選，並查看每則放售的記錄時間及顯示期限。",
+        "搜尋會分別顯示查無拍賣紀錄、未有放售及資料未能載入。解鎖合資格的 28car 賣方手機號碼仍為港幣 99 元。"
+      ]
+    }
+  },
+  {
     id: "saved-searches-and-listing-alerts",
     date: "2026-12-20",
     prs: [106],

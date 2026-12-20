@@ -101,6 +101,7 @@ function assertDependencies(dir, rules) {
 test("Worker modules keep their dependency direction", () => {
   assertDependencies(resolve(root, "cloudflare-worker/src"), [
     ["static-assets.mjs", []],
+    ["listings.mjs", ["contact-unlock.mjs", "http.mjs", "static-assets.mjs", "../../config/market-snapshot.mjs"]],
     ["market-snapshot.mjs", ["static-assets.mjs"]],
     ["market-signal.mjs", ["contact-unlock.mjs", "market-snapshot.mjs", "http.mjs", "plate-input.mjs", "../../config/market-snapshot.mjs", "../../assets/market-request.mjs"]],
     ["contact-unlock.mjs", ["market-snapshot.mjs", "http.mjs", "plate-input.mjs", "../../config/market-snapshot.mjs"]],
@@ -113,7 +114,7 @@ test("Worker modules keep their dependency direction", () => {
     ["auction-api.mjs", ["auction-data.mjs", "auction-index.mjs", "auction-search.mjs", "http.mjs", "public-result-contract.mjs", "static-assets.mjs", "../../assets/auction-datasets.mjs", "../../assets/auction-comparisons.mjs", "../../assets/auction-filters.mjs", "../../assets/search-key.mjs"]],
     ["oauth-api.mjs", ["http.mjs", "vision-auth.mjs"]],
     ["vision-api.mjs", ["http.mjs", "plate-input.mjs", "vision-auth.mjs", "vision-openai.mjs"]],
-    ["api.mjs", ["auction-api.mjs", "http.mjs", "market-signal.mjs", "oauth-api.mjs", "vision-api.mjs"]],
+    ["api.mjs", ["listings.mjs", "auction-api.mjs", "http.mjs", "market-signal.mjs", "oauth-api.mjs", "vision-api.mjs"]],
     ["mcp.mjs", ["api.mjs", "http.mjs", "../../assets/auction-datasets.mjs", "../../assets/auction-tools.mjs"]],
     ["http.mjs", ["../../lib/bounded-body.mjs"]],
     ["plate-input.mjs", []],

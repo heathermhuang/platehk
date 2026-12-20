@@ -15,6 +15,7 @@
     nav.setAttribute('aria-label', text('車牌查詢方式', 'Plate lookup options'));
     for (const [key, path, zh, en] of [
       ['prices', '/prices.html', '查歷史成交', 'Exact history'],
+      ['listings', '/listings.html', '現時放售', 'Current listings'],
       ['discover', '/discover.html', '按預算找牌', 'Browse by budget'],
       ['availability', '/availability.html', '官方可用號碼', 'Official availability'],
     ]) {
