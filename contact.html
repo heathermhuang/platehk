@@ -8,7 +8,7 @@
   <title>聯絡賣家 | Plate.hk</title>
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
   <link rel="stylesheet" href="/assets/ledger.css?v=20260825-02">
-  <link rel="stylesheet" href="/assets/contact-unlock.css?v=20261006-02">
+  <link rel="stylesheet" href="/assets/contact-unlock.css?v=20261220-01">
   <script defer src="/assets/analytics.js?v=20261220"></script>
   <script src="/assets/contact-unlock.js?v=20261128-07" defer></script>
 </head>
@@ -53,6 +53,11 @@
         <summary id="details-label">付款前須知</summary>
         <p id="disclosure">HK$99 是取得一則刊登聯絡資料的便利服務費，並非訂閱或車牌訂金。原刊登可免費查看；賣家是否回覆、車牌擁有權及能否轉名，均須另行確認。</p>
         <p id="recovery">你可在付款時使用的瀏覽器再次查看聯絡資料。換裝置或清除瀏覽器資料後，請保留 Stripe 收據以便我們協助核對。</p>
+      </details>
+      <details class="contact-details" id="hesitation" hidden>
+        <summary></summary>
+        <p id="reason-note" tabindex="-1" role="status"></p>
+        <div id="reasons"></div>
       </details>
       <div class="contact-help">
         <a id="help" href="https://forms.gle/1YFfSmraLp27YneU9" target="_blank" rel="noopener noreferrer">付款或聯絡資料有問題？聯絡我們</a>

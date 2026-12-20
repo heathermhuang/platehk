@@ -255,3 +255,128 @@ test('a restored checkout prompt rechecks the purchase instead of charging again
   await expect(page.locator('#pay')).toBeHidden();
   expect(checkouts).toBe(1);
 });
+
+async function measureLocally(page, group = 'support') {
+  const source = readFileSync(new URL('../assets/analytics.js',import.meta.url),'utf8');
+  // Run the actual event handlers on the loopback fixture without sending events.
+  await page.route(/^https:\/\//,route=>route.abort());
+  await page.route('**/assets/analytics.js*',route=>route.fulfill({
+    contentType:'application/javascript',
+    body:source.replace("['plate.hk','www.plate.hk'].includes(location.hostname)",'true'),
+  }));
+  await page.addInitScript(value=>localStorage.setItem('platehk.offer.v1',value),group);
+}
+const measured = page=>page.evaluate(()=>Array.from(window.dataLayer || []).filter(e=>e[0]==='event').map(e=>e[1]));
+
+for (const group of ['base','support']) test('fixed HK$99 offer and optional feedback · '+group,async({page})=>{
+  await measureLocally(page,group);
+  await page.route('**/api/contact/availability',route=>route.fulfill({json:preview}));
+  await page.route('**/api/contact/checkout',route=>route.fulfill({status:503,json:{error:'unavailable'}}));
+  await page.goto('/contact.html?plate=TEST8&listing_id=n100001&lang=en');
+  await expect(page.locator('#pay')).toHaveText('Continue to payment — HK$99');
+  await expect(page.locator('#status')).toContainText(group==='base'?'advertises a seller':'refund review');
+  await page.locator('#hesitation summary').click();
+  await page.getByRole('button',{name:'Might already be sold'}).click();
+  await expect(page.locator('#reasons')).toBeHidden();
+  await page.locator('#pay').click();
+  await expect(page.locator('#pay')).toBeEnabled();
+  expect((await measured(page)).filter(e=>/^(offer_|objection_|checkout_)/.test(e))).toEqual([
+    'offer_'+group+'_view','objection_available','offer_'+group+'_pay','checkout_start','checkout_error',
+  ]);
+  const payload=await page.evaluate(()=>JSON.stringify(window.dataLayer));
+  expect(payload).not.toContain('n100001');
+  expect(payload).not.toContain('TEST8');
+  await checkAccessibility(page);
+});
+
+test('eligible exact and similar unlock controls count separately on exposure and activation',async({page})=>{
+  await measureLocally(page);
+  const item={...signal,plate:'AA88',observed_at:new Date().toISOString(),
+    fresh_until:new Date(Date.now()+90000).toISOString(),asking_prices_hkd:[88000]};
+  await page.route('**/api/market_signal?*',route=>route.fulfill({json:{signals:[item]}}));
+  await page.route('**/api/contact/availability',route=>route.fulfill({json:preview}));
+  for(const [q,type] of [['AA88','exact'],['AA','similar']]){
+    await page.goto('/?lang=en&q='+q);
+    const cta=page.locator('#marketSignal a[data-market-contact]');
+    await expect(cta).toBeVisible();
+    await cta.scrollIntoViewIfNeeded();
+    await expect.poll(()=>measured(page)).toContain('unlock_'+type+'_view');
+    await cta.evaluate(el=>el.addEventListener('click',event=>event.preventDefault(),{once:true}));
+    await cta.click();
+    expect((await measured(page)).filter(e=>/^unlock_(exact|similar)/.test(e))).toEqual(['unlock_'+type+'_view','unlock_'+type+'_click']);
+  }
+});
+
+test('history offers honor freshness and analytics opt-out',async({page})=>{
+  await measureLocally(page);
+  await page.addInitScript(()=>localStorage.setItem('platehk.analytics','off'));
+  await page.route('**/api/market_signal?*',route=>route.fulfill({json:{...signal,observed_at:new Date().toISOString(),fresh_until:new Date(Date.now()+60000).toISOString()}}));
+  await page.route('**/api/contact/availability',route=>route.fulfill({json:preview}));
+  await page.goto('/plate.html?lang=en&q=TEST8');
+  await expect(page.locator('[data-market-card]')).toContainText('Last seen on 28car');
+  await page.getByRole('link',{name:'Unlock seller mobile — HK$99'}).click();
+  await expect(page.locator('#pay')).toBeVisible();
+  await expect(page.locator('#hesitation')).toBeHidden();
+  expect(await measured(page)).toEqual([]);
+});
+
+test('watch restores filters and alerts only on fresh listing or price changes',async({page})=>{
+  await page.addInitScript(()=>Object.defineProperty(navigator,'locks',{value:undefined}));
+  let price=0;
+  await page.route('**/api/market_signal?*',route=>route.fulfill({json:{signals:price?[{
+    ...signal, plate:'AA88',asking_prices_hkd:[price],fresh_until:new Date(Date.now()+60000).toISOString(),
+  }]:[]}}));
+  await page.goto('/?q=AA88&lang=en&mode=exact&sort=date_desc');
+  const watch=page.locator('#listingWatch');
+  await expect(page.locator('#matchMode')).toHaveValue('exact');
+  await expect(page.locator('#sort')).toHaveValue('date_desc');
+  await watch.getByRole('button',{name:'Save search',exact:true}).click();
+  await expect(watch).toContainText('No current listing');
+  price=68000;
+  await page.goto('/shortlist.html?lang=en');
+  await expect(watch.locator('summary strong')).toHaveText(/1 listing update/);
+  await watch.locator('summary').click();
+  await watch.getByRole('link',{name:/AA88/}).click();
+  await expect(page.locator('#q')).toHaveValue('AA88');
+  await expect(page.locator('#matchMode')).toHaveValue('exact');
+  await expect(page.locator('#sort')).toHaveValue('date_desc');
+  await watch.locator('summary').click();
+  await expect(watch).toContainText('Listing found');
+  await expect(watch.locator('summary strong')).toHaveCount(0);
+  price=52000;
+  await watch.getByRole('button',{name:'Check listings'}).click();
+  await expect(watch).toContainText('Listing updated');
+  await expect(watch.locator('a')).toHaveAttribute('href',/mode=exact/);
+  await watch.getByRole('button',{name:'Remove AA88'}).click();
+  await expect(watch.locator('details')).toBeHidden();
+  expect(await page.evaluate(()=>localStorage.getItem('platehk.watches.v1'))).toBeNull();
+});
+
+test('watch updates across tabs without re-adding removed searches and handles blocked storage',async({page,context})=>{
+  await page.route('**/api/market_signal?*',route=>route.fulfill({json:{signals:[]}}));
+  const other = await context.newPage();
+  await other.goto('/shortlist.html?lang=en');
+  await page.goto('/?lang=en&q=AA88');
+  await page.getByRole('button',{name:'Save search',exact:true}).click();
+  await expect(other.locator('#listingWatch summary')).toContainText('Saved searches (1)');
+  await other.locator('#listingWatch summary').click();
+  await other.getByRole('button',{name:'Remove AA88'}).click();
+  await expect(page.locator('#listingWatch details')).toBeHidden();
+  await other.close();
+  await page.addInitScript(()=>Object.defineProperty(window,'localStorage',{configurable:true,get(){throw new Error('Storage blocked');}}));
+  await page.reload();
+  await page.getByRole('button',{name:'Save search',exact:true}).click();
+  await expect(page.locator('#listingWatch')).toContainText('Allow site storage');
+  await expect(page.locator('#rows tr').first()).toBeAttached();
+});
+
+test('ineligible cards have no unlock impression or payment control',async({page})=>{
+  await measureLocally(page);
+  await page.route('**/api/market_signal?*',route=>route.fulfill({json:{signals:[{
+    ...signal,contact_unlock_available:false,plate:'AA88',fresh_until:new Date(Date.now()+60000).toISOString(),
+  }]}}));
+  await page.goto('/?lang=en&q=AA88');
+  await expect(page.locator('#marketSignal')).toContainText('Contact unavailable');
+  await expect(page.locator('[data-market-contact]')).toHaveCount(0);
+  expect((await measured(page)).filter(name=>name.startsWith('unlock_'))).toEqual([]);
+});

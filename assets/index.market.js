@@ -21,12 +21,12 @@ window.createPlateMarketFlow = function createPlateMarketFlow({
       titleSuffix: "或可洽購",
       plateLabelText: (plate) => `車牌 ${plate}`,
       body: "此刊登暫時沒有可供解鎖的賣方手機號碼。",
-      unlockBody: "付款 HK$99，解鎖這則刊登列明的賣方手機號碼。WhatsApp 是否可用未經核實。",
+      unlockBody: "一次付款，即可查看刊登的手機號碼。WhatsApp 是否可用未經核實。",
       price: "目前叫價",
       priceRange: "目前叫價範圍",
       priceContact: "部分放售須另議價格",
-      observed: (date) => `最近核對：${date}`,
-      disclaimer: "第三方刊登可能已過期、資料有誤或不符合轉移規則；這不是可買到或可轉名的保證。",
+      observed: (date) => `28car 最後刊登紀錄：${date}（香港時間）`,
+      disclaimer: "請向賣家確認是否仍然放售及能否轉名。",
       unavailable: "聯絡資料暫未提供",
       seller: "我是賣方：接收買家出價",
     },
@@ -35,12 +35,12 @@ window.createPlateMarketFlow = function createPlateMarketFlow({
       titleSuffix: "may be obtainable",
       plateLabelText: (plate) => `Plate ${plate}`,
       body: "This listing has no usable advertised seller mobile number available to unlock.",
-      unlockBody: "Pay HK$99 to unlock this listing’s advertised seller mobile number. WhatsApp availability is unverified.",
+      unlockBody: "Pay once to see the advertised number. WhatsApp availability is unverified.",
       price: "Current asking price",
       priceRange: "Current asking range",
       priceContact: "Some offers require a price enquiry",
-      observed: (date) => `Last checked: ${date}`,
-      disclaimer: "Third-party listings may be stale, inaccurate, or incompatible with transfer rules. This is not a guarantee of availability or transferability.",
+      observed: (date) => `Last seen on 28car: ${date} HKT`,
+      disclaimer: "Confirm availability and transfer eligibility with the seller.",
       unavailable: "Contact unavailable",
       seller: "I am the seller: receive buyer offers",
     },
@@ -117,7 +117,16 @@ window.createPlateMarketFlow = function createPlateMarketFlow({
     };
   }
 
+  const viewed = new Set();
+  const detach = [];
+  function measureControl(control, surface, signal) {
+    const stop = window.PlateAnalytics?.observeUnlock?.(control, surface,
+      Date.parse(signal.fresh_until), viewed, surface + ':' + signal.plate);
+    if (stop) detach.push(stop);
+  }
+
   function clearRowActions() {
+    while (detach.length) detach.pop()();
     rowsEl.querySelectorAll(".row-market-btn").forEach((button) => button.remove());
   }
 
@@ -150,6 +159,7 @@ window.createPlateMarketFlow = function createPlateMarketFlow({
         button.setAttribute("aria-label", `${actionLabel}: ${plateLabel}`);
         button.innerHTML = whatsappIcon();
         actions.append(button);
+        measureControl(button, "row", signal);
       });
     });
   }
@@ -179,19 +189,19 @@ window.createPlateMarketFlow = function createPlateMarketFlow({
       <div class="market-signal-copy">
         <div class="market-kicker">${escapeHtml(copy.kicker)}</div>${plate !== currentQuery ? `<p class="market-relation">${escapeHtml(getCurrentLang()==="en"?`Similar plate: ${plateLabel}`:`相似車牌：${plateLabel}`)}</p>` : ""}
         <h2 class="market-title"><span class="plate" aria-label="${escapeHtml(copy.plateLabelText(plateLabel))}">${escapeHtml(plateLabel)}</span><span> ${escapeHtml(copy.titleSuffix)}</span></h2>
-        <p>${escapeHtml(signal.contact_unlock_available === true ? copy.unlockBody : copy.body)}</p>
+        ${signal.contact_unlock_available === true ? "" : `<p>${escapeHtml(copy.body)}</p>`}
         <div class="market-facts">
           <span><strong>${escapeHtml(prices.label)}:</strong> ${escapeHtml(prices.value)}</span>
           ${observed ? `<span>${escapeHtml(copy.observed(observed))}</span>` : ""}
           ${contactPrice}
         </div>
-        <p class="market-disclaimer">${escapeHtml(copy.disclaimer)}</p>
       </div>
       <div class="market-actions">
-        ${signal.contact_unlock_available === true ? `<a class="market-inquire-btn" data-market-contact="${escapeHtml(plate)}" href="/contact.html?plate=${encodeURIComponent(plate)}&listing_id=${encodeURIComponent(signal.listing_id)}&lang=${getCurrentLang() === "en" ? "en" : "zh"}">${whatsappIcon()}<span>${getCurrentLang() === "en" ? "Unlock seller mobile — HK$99" : "解鎖賣方手機 — HK$99"}</span></a>` : ""}
+        ${signal.contact_unlock_available === true ? `<a class="market-inquire-btn" data-market-contact="${escapeHtml(plate)}" href="/contact.html?plate=${encodeURIComponent(plate)}&listing_id=${encodeURIComponent(signal.listing_id)}&lang=${getCurrentLang() === "en" ? "en" : "zh"}"><span>${getCurrentLang() === "en" ? "Unlock seller mobile — HK$99" : "解鎖賣方手機 — HK$99"}</span></a>` : ""}
         ${signal.contact_unlock_available !== true ? `<span class="market-disclaimer" role="status">${escapeHtml(copy.unavailable)}</span>` : ""}
         ${introductionEnabled && sourceUrl ? `<button class="market-seller-btn" type="button" data-market-sell="${escapeHtml(plate)}">${escapeHtml(copy.seller)}</button>` : ""}
       </div>
+      <p class="market-disclaimer">${signal.contact_unlock_available === true ? escapeHtml(copy.unlockBody) + " " : ""}${escapeHtml(copy.disclaimer)}</p>
       </article>
     `;
   }
@@ -214,6 +224,11 @@ window.createPlateMarketFlow = function createPlateMarketFlow({
     marketSignalEl.innerHTML = `<div class="market-signal-list">${visibleSignals.map(signalMarkup).join("")}</div>`;
     marketSignalEl.hidden = false;
     syncRowActions();
+    const primary = visibleSignals[0];
+    if (primary.contact_unlock_available === true) {
+      measureControl(marketSignalEl.querySelector("a[data-market-contact]"),
+        normalizePlate(primary.plate) === query ? "exact" : "similar", primary);
+    }
     stopWatchingExpiry = marketFreshness.watchMarketExpiry(nextExpiry, renderSignals);
   }
 
@@ -330,6 +345,7 @@ window.createPlateMarketFlow = function createPlateMarketFlow({
       return;
     }
     lastLookupKey = lookupKey;
+    viewed.clear();
     const sequence = ++lookupSequence;
     activeLookup?.abort();
     const controller = new AbortController();

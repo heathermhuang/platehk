@@ -121,3 +121,16 @@ References: [Stripe payment methods](https://docs.stripe.com/payments/payment-me
 [Apple Pay](https://docs.stripe.com/apple-pay?platform=web),
 [Google Pay](https://docs.stripe.com/google-pay?platform=web),
 [HSBC PayMe for Business](https://payme.hsbc.com.hk/en/business/).
+
+## Listing watches
+
+Search and history pages can save one search per normalized mark, up to 20 in
+the current browser. The shortlist page also shows saved searches. A fresh
+market check compares listing identity and asking prices to the saved
+baseline. Searching by a fragment still watches only the exact mark.
+
+GET /api/listing-feed?plate=AA88 serves a public Atom feed for one mark.
+It uses the public offer shard and the existing freshness policy and rate
+limit. It does not read contact shards. New listings and price changes use
+different entry IDs. Feed readers decide when to fetch and notify. Removing
+a browser watch and unsubscribing from a feed are independent actions.

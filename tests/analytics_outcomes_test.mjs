@@ -158,3 +158,30 @@ test('seller measurements are bounded, private and respect analytics controls',(
     assert.equal(disabled.events().length,0);
   }
 });
+
+test('activation establishes one eligible view and expired or prevented clicks are ignored',()=>{
+  const a=analytics();
+  const listeners={};
+  const control={isConnected:true,addEventListener(k,fn){listeners[k]=fn;},removeEventListener(k){delete listeners[k];}};
+  const stop=a.api.observeUnlock(control,'exact',Date.now()+60000);
+  listeners.click({defaultPrevented:true});
+  assert.equal(a.events().length,1);
+  listeners.click({defaultPrevented:false});
+  listeners.click({defaultPrevented:false});
+  assert.deepEqual(a.events().map(x=>x[1]),['page_view','unlock_exact_view','unlock_exact_click','unlock_exact_click']);
+  stop();
+  assert.equal(listeners.click,undefined);
+  a.api.observeUnlock(control,'detail',Date.now()-1);
+  listeners.click({defaultPrevented:false});
+  assert.equal(a.events().length,4);
+  for (const opt of [{gpc:true},{dnt:'1'},{optOut:true},{host:'localhost'}]) {
+    const anon=analytics(opt);
+    assert.equal(anon.api.offerGroup(),null);
+    anon.api.market('objection_price');
+    assert.equal(anon.events().length,0);
+  }
+  a.api.market('objection_trust',{phone:'12345'});
+  a.api.market('objection_secret');
+  assert.equal(a.events().at(-1)[1],'objection_trust');
+  assert.deepEqual(Object.keys(a.events().at(-1)[2]),['page_location']);
+});

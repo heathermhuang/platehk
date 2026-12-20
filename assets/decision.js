@@ -310,11 +310,27 @@ async function loadComparables(plate,host) {
   }
  }catch{requestError(content,()=>loadComparables(plate,host));}
 }
+if (['plate', 'shortlist'].includes(document.body.dataset.decisionPage)) {
+  const watch = make('div');
+  watch.id = 'listingWatch';
+  watch.hidden = true;
+  document.querySelector('#plateHistory, #shortlistItems')?.before(watch);
+  import('./listing-watch.mjs');
+}
 const staticDetail=document.querySelector('[data-plate-detail]');
 const query=normalize(staticDetail?.dataset.plateDetail || new URLSearchParams(location.search).get('q'));
 if((staticDetail||document.body.dataset.decisionPage==='plate')&&validQuery(query)) {
  if(document.body.dataset.decisionPage==='plate'){const heading=document.querySelector(`main h1[data-lang-only=${lang}]`);if(heading)heading.textContent=`${query} · ${text('歷史拍賣紀錄','Auction history')}`;}
- const historyHost=document.querySelector('#plateHistory');if(historyHost)loadHistory(query,historyHost);
+ const historyHost=document.querySelector('#plateHistory');
+ if(historyHost) {
+   loadHistory(query,historyHost);
+   const offer = make('section',null,'market-card');
+   offer.dataset.marketCard = '';
+   offer.dataset.plate = query;
+   offer.hidden = true;
+   historyHost.before(offer);
+   import('./plate.market.js').catch(() => offer.remove());
+ }
  const host=staticDetail || document.querySelector('#plateComparables');
  if(host){const controls=make('div',null,'decision-actions');if(!historyHost)controls.append(saveButton(query));controls.append(link(text('我的清單及比較','My shortlist and comparison'),`/shortlist.html?lang=${lang}`));const heroActions=staticDetail?document.querySelector("main .hero .actions"):null;if(heroActions)heroActions.append(controls);else host.before(controls);loadComparables(query,host);refreshSaveButtons();}
  track('plate_detail',{plate:query});
@@ -323,7 +339,7 @@ function renderShortlist(){
  const host=document.querySelector('#shortlistItems');if(!host)return;
  const saved=shortlist.getSaved();
  const selected=new Set([...host.querySelectorAll('input:checked')].map(el=>el.value));host.replaceChildren();
- if(!saved.length){const action=link(text('開始找車牌','Find a plate'),`/discover.html?lang=${lang}`);action.className='btn primary';host.append(make('p',text('尚未收藏車牌。查看歷史成交後按「收藏車牌」，再選 1 至 4 個作比較。','No saved plates yet. Open a historical result, choose Save plate, then select one to four to compare.')),action);}
+ if(!saved.length){const action=link(text('開始找車牌','Find a plate'),`/discover.html?lang=${lang}`);action.className='btn primary';host.append(make('p',text('比較清單暫時未有車牌。查看歷史成交後按「收藏車牌」，再選 1 至 4 個作比較。','No saved plates yet for comparison. Open a historical result, choose Save plate, then select one to four to compare.')),action);}
  for(const plate of saved){const item=make('div',null,'decision-actions');const label=make('label');const input=make('input');input.type='checkbox';input.value=plate;input.checked=selected.has(plate);input.setAttribute('aria-label',text(`比較 ${plate}`,`Compare ${plate}`));add(label,input,document.createTextNode(' '+plate));add(item,label,link(text('查看紀錄','View history'),detailHref(plate)),saveButton(plate));host.append(item);}
  const compare=document.querySelector('#compareSelected');
  const updateSelection=()=>{resetShortlistComparison();const count=host.querySelectorAll('input:checked').length;if(compare){compare.disabled=count===0||count>4;compare.textContent=text(`比較所選（${count}/4）`,`Compare selected (${count}/4)`);}};

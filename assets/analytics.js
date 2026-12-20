@@ -4,6 +4,11 @@
   // Only event names and bounded measurements cross this boundary. Never send
   // a listing ID, mark, Stripe URL, session identifier or contact details.
   const commerce = new Set([
+    'unlock_exact_view','unlock_exact_click','unlock_similar_view','unlock_similar_click',
+    'unlock_row_view','unlock_row_click','unlock_detail_view','unlock_detail_click',
+    'offer_base_view','offer_base_pay','offer_support_view','offer_support_pay',
+    'objection_price','objection_trust','objection_available','objection_browsing','objection_checkout',
+    'search_saved','search_resumed','search_removed','watch_alert_open','watch_feed_copy',
     'market_requested','market_complete','market_cancelled','market_timeout','market_error',
     'listing_shown','contact_open','contact_ready','contact_unavailable',
     'checkout_start','checkout_redirect','checkout_cancel','checkout_error',
@@ -80,11 +85,53 @@
   }
   function market(name, duration) {
     if (!enabled || !commerce.has(name)) return;
-    const data = {page_location:cleanLocation};
+    const data = {page_location:location.pathname.startsWith('/plates/') ? location.origin + '/plates/' : cleanLocation};
     if (Number.isFinite(duration)) data.duration_ms = Math.max(0, Math.min(60000, Math.round(duration)));
     try { window.gtag('event', name, data); } catch {} // Tracking must never block a purchase.
   }
-  window.PlateAnalytics = {track, lookup, lookupError, market};
+  // Measure the eligible control itself, separately from the rendered panel.
+  // Callers disconnect before replacing a card or result rows.
+  function observeUnlock(control, surface, deadline, seen = new Set(), key = surface) {
+    if (!enabled || !control || !Number.isFinite(deadline)) return () => {};
+    const current = () => control.isConnected && !document.hidden && Date.now() < deadline;
+    let observer;
+    function impression() {
+      if (!current() || seen.has(key)) return;
+      seen.add(key);
+      market('unlock_' + surface + '_view');
+      observer?.disconnect();
+    }
+    function clicked(event) {
+      if (event.defaultPrevented || !current()) return;
+      impression();
+      market('unlock_' + surface + '_click');
+    }
+    // A keyboard activation also establishes exposure, even before an observer callback.
+    control.addEventListener('click', clicked);
+    if (!seen.has(key) && typeof IntersectionObserver === 'function') {
+      observer = new IntersectionObserver(entries => {
+        if (entries.some(entry => entry.isIntersecting && entry.intersectionRatio >= 0.5)) impression();
+      }, {threshold: 0.5});
+      observer.observe(control);
+    }
+    return () => {
+      observer?.disconnect();
+      control.removeEventListener('click', clicked);
+    };
+  }
+
+  function offerGroup() {
+    if (!enabled) return null;
+    try {
+      const key = 'platehk.offer.v1';
+      const saved = localStorage.getItem(key);
+      if (saved === 'base' || saved === 'support') return saved;
+      const group = Math.random() < 0.5 ? 'base' : 'support';
+      localStorage.setItem(key, group);
+      return localStorage.getItem(key) === group ? group : null;
+    } catch { return null; }
+  }
+  window.PlateAnalytics = {track, lookup, lookupError, market, observeUnlock, offerGroup};
   if (!enabled) return;
   window.dataLayer = window.dataLayer || [];
   window.gtag = function(){window.dataLayer.push(arguments);};

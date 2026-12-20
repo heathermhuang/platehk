@@ -79,7 +79,8 @@
       const priceLine = node("div", "market-price", t.asking);
       priceLine.append(node("strong", "", price));
       copy.append(priceLine);
-      copy.append(node("p", "", signal.contact_unlock_available === true ? t.unlockBody : t.body));
+      const explanation = node("p", "market-explanation", signal.contact_unlock_available === true ? t.unlockBody : t.body);
+      if (!card.closest(".decision-main")) copy.append(explanation);
 
       const actions = node("div", "market-actions");
       if (signal.contact_unlock_available === true) {
@@ -109,7 +110,17 @@
       }
 
 
+      const observed = new Date(signal.observed_at);
+      if (Number.isFinite(observed.getTime())) {
+        const when = new Intl.DateTimeFormat(lang === "en" ? "en-HK" : "zh-HK", {
+          dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Hong_Kong"
+        }).format(observed);
+        copy.append(node("p", "market-observed", lang === "en"
+          ? `Last seen on 28car: ${when} HKT` : `28car 最後刊登紀錄：${when}（香港時間）`));
+      }
+      let detach;
       function expire() {
+        detach?.();
         card.hidden = true;
         card.replaceChildren();
       }
@@ -119,9 +130,11 @@
         expire();
       }
       card.replaceChildren(copy, actions);
+      if (card.closest(".decision-main")) card.append(explanation);
       card.hidden = false;
       window.PlateAnalytics?.market?.("listing_shown");
       card.addEventListener("click", dismissIfExpired);
+      detach = window.PlateAnalytics?.observeUnlock?.(card.querySelector(".whatsapp-action"), "detail", deadline);
       document.addEventListener("visibilitychange", dismissIfExpired);
       watchMarketExpiry(deadline, expire);
     })

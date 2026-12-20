@@ -20,7 +20,7 @@ ORIGIN = "https://publish.invalid"
 VERSIONED_REFERENCE = re.compile(r"""(/assets/([^/?"'\s>]+)\?v=)[^"'\s>]+""")
 CACHE_VERSION = re.compile(r"""^const CACHE_VERSION = ['"][^'"]+['"];""", re.M)
 STAMPED_ASSETS = (
-    "analytics.js", "ledger.css", "ux.css", "ux.js", "info-shell.js", "index.browser.css",
+    "analytics.js", "listing-watch.mjs", "ledger.css", "ux.css", "ux.js", "info-shell.js", "index.browser.css",
     "index.browser.js", "decision.css", "index.js", "index.state.js", "index.home.js", "index.webmcp.js",
     "index.config.js", "index.data.js", "index.issue.js", "index.present.js", "index.share.js", "decision.js",
     "auction-outcomes.js", "camera.js", "audit.js", "api-page.js", "search-key.js", "auction-tools.js",

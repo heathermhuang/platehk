@@ -1,6 +1,27 @@
 // Dates follow the Hong Kong calendar for the linked change or deployment.
 export const releaseNotes = [
   {
+    id: "saved-searches-and-listing-alerts",
+    date: "2026-12-20",
+    prs: [106],
+    en: {
+      title: "Saved searches, listing alerts and clearer contact offers",
+      points: [
+        "Save a search in this browser. Return to see new listings and asking-price changes for that exact plate, or copy the feed into an Atom reader.",
+        "Plate history now shows fresh 28car listings when available. The seller’s advertised mobile number still costs HK$99 to unlock.",
+        "You can share an optional reason for skipping payment without entering any contact details."
+      ]
+    },
+    zh: {
+      title: "儲存搜尋、追蹤放售及查看賣家聯絡資料",
+      points: [
+        "可在此瀏覽器儲存搜尋。再次開啟時可查看同一車牌的新放售及叫價變動，亦可複製連結到 Atom 閱讀器。",
+        "車牌歷史頁會顯示近期的 28car 放售紀錄。查看賣家刊登的手機號碼仍為港幣 99 元。",
+        "可自願選擇暫不付款的原因，毋須提供聯絡資料。"
+      ]
+    }
+  },
+  {
     id: "listing-lookup-and-checkout-recovery",
     date: "2026-12-20",
     prs: [105],
