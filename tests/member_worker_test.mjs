@@ -461,6 +461,8 @@ test('independent identity, seller permission, publication, enquiries and disput
   } else {
     await json(await m(holder,'publish',listing.id,{consent:true}));
   }
+  assert.deepEqual((await db.prepare("SELECT event FROM member_ops WHERE mark='AB88' ORDER BY seq").all()).results.map(r=>r.event),
+    ['Claim started','Claim submitted','Claim verified','Listing created · pending','Listing eligible','Listing published']);
   const [published] = await publicOffers();
   assert.deepEqual(Object.keys(published).sort(),['expires','id','mark','mark_display','offer','price_hkd','reviewed','seller_role']);
   assert.equal(published.mark_display,'AB 88');
@@ -819,4 +821,30 @@ test('only trusted automated authority unlocks a consented listing and buyer enq
   assert.deepEqual(after.authority, before.authority);
   assert.equal(after.listings[0].state, 'published');
   assert.equal(after.enquiries[0].received, 1);
+  assert.deepEqual((await db.prepare("SELECT event FROM member_ops WHERE mark='AB821' ORDER BY seq").all()).results.map(r=>r.event),
+    ['Claim started','Claim verified','Listing created · eligible','Listing published','Claim started']);
+});
+
+test('ops captures commits once, ignores retries and recovers private delivery', async t => {
+  const { deliverOps } = await import('../services/member/src/ops.mjs');
+  const { browser, db } = await fixture(t);
+  const alice = browser();
+  await alice.login('alice@example.test');
+  await alice.login('alice@example.test');
+  assert.equal((await db.prepare('SELECT count(*) n FROM member_ops').first()).n,1);
+  const env = {DB:db,TELEGRAM_CHAT_ID:'123',TELEGRAM_BOT_TOKEN:'mock'};
+  await deliverOps(env,async () => Response.json({ok:false,parameters:{retry_after:300}},{status:429}));
+  assert.ok((await db.prepare('SELECT due-unixepoch() n FROM member_ops').first()).n>290);
+  await alice.login('alice@example.test');
+  await db.prepare('UPDATE member_ops SET due=0').run();
+  const messages=[];
+  const send = async (_,options) => {
+    messages.push(JSON.parse(options.body).text);
+    return Response.json({ok:true,result:{message_id:42,chat:{id:123}}});
+  };
+  await Promise.all([deliverOps(env,send),deliverOps(env,send)]);
+  assert.equal(messages.length,1);
+  assert.match(messages[0],/Registered.*\n.*HKT/);
+  assert.doesNotMatch(messages[0],/alice|example|@|signIn/);
+  assert.equal((await db.prepare('SELECT receipt FROM member_ops').first()).receipt,42);
 });

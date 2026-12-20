@@ -6,7 +6,7 @@ import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 export async function startLocalMember(deliver) {
   const runtime = new Miniflare(convertV4MiniflareOptions({
     host: '127.0.0.1',
-    modules: ['index', 'auth', 'http', 'claims', 'image', 'market', 'staff', 'document-check', 'automated-authority'].map(name => ({
+    modules: ['index', 'ops', 'auth', 'http', 'claims', 'image', 'market', 'staff', 'document-check', 'automated-authority'].map(name => ({
       type: 'ESModule', path: fileURLToPath(new URL('src/' + name + '.mjs', import.meta.url)),
     })),
     compatibilityDate: '2026-03-01',
@@ -38,7 +38,7 @@ export async function startLocalMember(deliver) {
     const migrations = new URL('migrations/', import.meta.url);
     for (const file of (await readdir(migrations)).filter(name => name.endsWith('.sql')).sort()) {
       const sql = await readFile(new URL(file, migrations), 'utf8');
-      await db.batch(sql.split(';').map(part => part.trim()).filter(Boolean).map(part => db.prepare(part)));
+      await db.batch(sql.split(/;(?!(?:\s*)END;)/).map(part => part.trim()).filter(Boolean).map(part => db.prepare(part)));
     }
     return { runtime, db };
   } catch (error) {
