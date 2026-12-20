@@ -1,3 +1,4 @@
+import { deliverOps } from './ops.mjs';
 import { confirmSignIn, session, signOut, startSignIn } from './auth.mjs';
 import { marketApi, marketRoles, publicMarket } from './market.mjs';
 import { authorityHandoffEnabled } from './automated-authority.mjs';
@@ -138,7 +139,7 @@ export default {
   async scheduled(event, env) {
     if (env.SYNTHETIC_MODE !== 'local' && env.MEMBER_MODE !== 'production') return;
     const now = Math.floor(event.scheduledTime / 1000);
-    await runClaimJobs(env, now);
+    await Promise.all([runClaimJobs(env, now), deliverOps(env).catch(() => console.warn('Member ops queue unavailable'))]);
     await env.DB.batch([
       env.DB.prepare('DELETE FROM authority_attempts WHERE expires<=?').bind(now),
       env.DB.prepare('DELETE FROM sessions WHERE expires<=?').bind(now),

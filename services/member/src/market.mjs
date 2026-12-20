@@ -22,7 +22,8 @@ const participants = `SELECT d.id,h.member_id FROM disputes d JOIN holdings h ON
   UNION SELECT d.id,m.delegate_id FROM disputes d JOIN holdings h ON h.mark=d.mark
   JOIN mandates m ON m.holding_id=h.id
   WHERE d.id=?1 AND d.state='frozen' AND h.revoked IS NULL AND m.revoked IS NULL AND m.expires>unixepoch()`;
-const changed = result => requireInput(result.meta.changes === 1, 409, 'unavailable');
+// These writes target one primary key. D1 also counts the AFTER trigger's outbox row.
+const changed = result => requireInput(result.meta.changes > 0, 409, 'unavailable');
 const recent = member => requireInput(member.authenticated > nowSeconds() - 900, 403, 'reauthenticate');
 
 export async function publicMarket(env, url) {

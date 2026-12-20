@@ -462,6 +462,8 @@ test('independent identity, seller permission, publication, enquiries and disput
   } else {
     await json(await m(holder,'publish',listing.id,{consent:true}));
   }
+  assert.deepEqual((await db.prepare("SELECT event FROM member_ops WHERE mark='AB88' ORDER BY seq").all()).results.map(r=>r.event),
+    ['Claim started','Claim submitted','Claim verified','Listing created · pending','Listing eligible','Listing published']);
   const [published] = await publicOffers();
   assert.deepEqual(Object.keys(published).sort(),['expires','id','mark','mark_display','offer','price_hkd','reviewed','seller_role']);
   assert.equal(published.mark_display,'AB 88');
@@ -820,6 +822,66 @@ test('only trusted automated authority unlocks a consented listing and buyer enq
   assert.deepEqual(after.authority, before.authority);
   assert.equal(after.listings[0].state, 'published');
   assert.equal(after.enquiries[0].received, 1);
+  assert.deepEqual((await db.prepare("SELECT event FROM member_ops WHERE mark='AB821' ORDER BY seq").all()).results.map(r=>r.event),
+    ['Claim started','Claim verified','Listing created · eligible','Listing published','Claim started']);
+});
+
+test('ops captures commits once, ignores retries and recovers private delivery', async t => {
+  const { deliverOps } = await import('../services/member/src/ops.mjs');
+  const { browser, db } = await fixture(t);
+  const alice = browser();
+  await alice.login('alice@example.test');
+  await alice.login('alice@example.test');
+  assert.equal((await db.prepare('SELECT count(*) n FROM member_ops').first()).n,1);
+  const env = {DB:db,TELEGRAM_CHAT_ID:'123',TELEGRAM_BOT_TOKEN:'mock'};
+  await deliverOps(env,async () => Response.json({ok:false,parameters:{retry_after:300}},{status:429}));
+  assert.ok((await db.prepare('SELECT due-unixepoch() n FROM member_ops').first()).n>290);
+  await alice.login('alice@example.test');
+  await db.prepare('UPDATE member_ops SET due=0').run();
+  const messages=[];
+  const send = async (_,options) => {
+    assert.equal(options.redirect, 'manual');
+    messages.push(JSON.parse(options.body).text);
+    return Response.json({ok:true,result:{message_id:42,chat:{id:123}}});
+  };
+  await Promise.all([deliverOps(env,send),deliverOps(env,send)]);
+  assert.equal(messages.length,1);
+  assert.match(messages[0],/Registered.*\n.*HKT/);
+  assert.doesNotMatch(messages[0],/alice|example|@|signIn/);
+  assert.equal((await db.prepare('SELECT receipt FROM member_ops').first()).receipt,42);
+});
+
+test('workerd sends ops requests without following redirects',async t=>{
+  const { Miniflare, convertV4MiniflareOptions } = await import('miniflare');
+  const { fileURLToPath } = await import('node:url');
+  const modulePath = fileURLToPath(new URL('../services/member/src/ops.mjs',import.meta.url));
+  const messages = [];
+  const mf = new Miniflare(convertV4MiniflareOptions({
+    compatibilityDate:'2026-03-01',
+    modules:[
+      {type:'ESModule',path:modulePath+'.test.mjs',contents:`
+        import {deliverOps} from './ops.mjs';
+        export default {async fetch() {
+          let row = {seq:1,event:'Registered',entity:'qa-fixture',member_ref:'qa',created:1700000000,attempts:1};
+          let receipt;
+          const DB = {prepare:()=>({
+            run(){}, bind(id){receipt=id;return this;},
+            first(){const result=row;row=null;return result;}
+          })};
+          await deliverOps({DB,TELEGRAM_CHAT_ID:'123',TELEGRAM_BOT_TOKEN:'mock'});
+          return Response.json({receipt});
+        }};`},
+      {type:'ESModule',path:modulePath},
+    ],
+    outboundService:async request=>{
+      messages.push(await request.json());
+      return Response.json({ok:true,result:{message_id:1234,chat:{id:123}}});
+    },
+  }));
+  t.after(()=>mf.dispose());
+  assert.deepEqual(await (await mf.dispatchFetch('http://localhost/')).json(),{receipt:1234});
+  assert.equal(messages.length,1);
+  assert.match(messages[0].text,/^\[QA\] Plate.hk · Registered/);
 });
 
 test('browser verification reads My Vehicles and completes a photo-free claim', {
