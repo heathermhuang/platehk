@@ -420,6 +420,7 @@ window.createPlateIndexDataFlow = function createPlateIndexDataFlow({
 
     if (q && !validSearchKey(q)) {
       updateIssueView(selectedIssue);
+      window.PlateAnalytics?.market?.('lookup_invalid');
       render([], 0, "", { state: "invalid", message: t("invalidQuery") });
       return;
     }

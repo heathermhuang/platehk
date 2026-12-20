@@ -185,3 +185,16 @@ test('activation establishes one eligible view and expired or prevented clicks a
   assert.equal(a.events().at(-1)[1],'objection_trust');
   assert.deepEqual(Object.keys(a.events().at(-1)[2]),['page_location']);
 });
+
+test('exact settled supply outcomes join once without sending a mark or counting QA',()=>{
+  for (const options of [{},{webdriver:true},{optOut:true},{search:'?utm_campaign=ops_qa'}]) {
+    const a=analytics(options);
+    a.api.lookup({...lookup,match_mode:'exact'});
+    a.api.offerOutcome('AA88','eligible');
+    a.advance(1500);
+    a.api.offerOutcome('AA88','listed');
+    const counts=a.events().filter(e=>e[1].startsWith('demand_'));
+    assert.equal(counts.length,Object.keys(options).length ? 0 : 1);
+    assert.ok(!JSON.stringify(counts).includes('AA88'));
+  }
+});

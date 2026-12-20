@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-HK">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>現時放售車牌 | Plate.hk</title>
+  <link rel="canonical" href="https://plate.hk/listings.html">
+  <link rel="stylesheet" href="/assets/ledger.css?v=20260915-01">
+  <link rel="stylesheet" href="/assets/decision.css?v=20261114-01">
+  <link rel="stylesheet" href="/assets/ux.css?v=20260928-01">
+  <link rel="stylesheet" href="/assets/listings.css">
+  <script defer src="/assets/analytics.js?v=20261220-03"></script>
+</head>
+<body data-info-page="listings" data-title-zh="現時放售車牌 | Plate.hk" data-title-en="Current plate listings | Plate.hk">
+<div data-info-shell-header></div>
+<main class="decision-main" id="main-content">
+  <h1 data-copy-zh="現時放售車牌" data-copy-en="Current plate listings">現時放售車牌</h1>
+  <p data-lang-only="zh">以下為叫價。請向賣方確認是否仍然放售及能否轉名。<a data-preserve-lang href="/discover.html">查閱歷史拍賣金額</a></p>
+  <p data-lang-only="en" hidden>These are asking prices. Confirm availability and transfer eligibility with the seller. <a data-preserve-lang href="/discover.html">Browse historical auction prices</a></p>
+  <form id="filters">
+    <div class="decision-filters">
+      <label><span data-copy-zh="最高叫價 HK$" data-copy-en="Maximum asking price HK$"></span>
+        <input type="number" inputmode="numeric" name="budget" min="1" max="999999999" placeholder="50,000" step="1"></label>
+      <label><span data-copy-zh="字首" data-copy-en="Prefix"></span>
+        <input name="prefix" maxlength="8" placeholder="HK" pattern="[a-zA-Z0-9]{0,8}" autocomplete="off"></label>
+      <label><span data-copy-zh="數字模式" data-copy-en="Number pattern"></span>
+        <select name="pattern">
+          <option value="any" data-copy-zh="不限" data-copy-en="Any pattern"></option>
+          <option value="double" data-copy-zh="相連重複數字 · 88" data-copy-en="Repeated pair · 88"></option>
+          <option value="triple" data-copy-zh="三連號 · 888" data-copy-en="Repeated triple · 888"></option>
+          <option value="mirror" data-copy-zh="回文尾數 · 1221" data-copy-en="Mirrored digits · 1221"></option>
+          <option value="short" data-copy-zh="一至兩位數字" data-copy-en="One or two digits"></option>
+        </select></label>
+    </div>
+    <div class="decision-actions">
+      <button type="submit" data-copy-zh="搜尋放售" data-copy-en="Find listings"></button>
+      <button type="reset" data-copy-zh="重設" data-copy-en="Clear filters"></button>
+    </div>
+  </form>
+  <p class="decision-note" data-lang-only="zh">HK$99 可查看該則 28car 廣告的賣方手機號碼。未核實 WhatsApp 或車牌持有人。連車放售可經 My Garage 私下查詢。</p>
+  <p class="decision-note" data-lang-only="en" hidden>HK$99 unlocks the advertised mobile for one 28car listing. WhatsApp and ownership are unverified. For vehicle-inclusive offers, enquire privately in My Garage.</p>
+  <p id="notice" role="status" tabindex="-1"></p>
+  <div id="offers" class="decision-results"></div>
+  <div class="decision-actions">
+    <button id="prev" hidden data-copy-zh="上一頁" data-copy-en="Previous"></button>
+    <button id="next" hidden data-copy-zh="下一頁" data-copy-en="Next"></button>
+  </div>
+</main>
+<div data-info-shell-footer></div>
+<script src="/assets/info-locale.js?v=20260825-01"></script>
+<script src="/assets/info-shell.js?v=20260928-01"></script>
+<script type="module" src="/assets/listings.mjs"></script>
+</body></html>

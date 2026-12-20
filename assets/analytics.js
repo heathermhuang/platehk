@@ -4,6 +4,8 @@
   // Only event names and bounded measurements cross this boundary. Never send
   // a listing ID, mark, Stripe URL, session identifier or contact details.
   const commerce = new Set([
+    'demand_eligible','demand_listed','demand_absent','demand_stale','demand_error',
+    'lookup_partial_empty','lookup_history_empty','lookup_invalid','unlock_browse_view','unlock_browse_click',
     'unlock_exact_view','unlock_exact_click','unlock_similar_view','unlock_similar_click',
     'unlock_row_view','unlock_row_click','unlock_detail_view','unlock_detail_click',
     'offer_base_view','offer_base_pay','offer_support_view','offer_support_pay',
@@ -40,6 +42,24 @@
       else pendingAeoMatches = Math.min(pendingAeoMatches + 1, 10);
     }
   }
+  // Join only in page memory. GA receives one bounded outcome, never the query.
+  let settled = '', supply = null;
+  const automated = /^(www\.)?plate\.hk$/.test(location.hostname)
+    && (navigator.webdriver || /bot|spider|crawler|headless|platehk[-_]/i.test(navigator.userAgent || ''));
+  let operator = automated || /(?:^|[?&])(?:qa=|utm_(?:campaign|source)=[^&]*(?:qa|probe|smoke|deploy))/i.test(location.search);
+  try {
+    if (operator) sessionStorage.setItem('platehk.operator','1');
+    else operator = sessionStorage.getItem('platehk.operator') === '1';
+  } catch {}
+  function finishDemand() {
+    if (!settled || supply?.plate !== settled || operator) return;
+    market('demand_' + supply.status);
+    settled = '';
+  }
+  function offerOutcome(plate,status) {
+    supply = {plate,status};
+    finishDemand();
+  }
   let lastLookup = '';
   let pendingLookup = null;
   let lookupTimer = null;
@@ -57,6 +77,12 @@
     if (input && String(input.value || '').normalize('NFKC').toUpperCase().replace(/\s/g,'').replace(/I/g,'1').replace(/O/g,'0') !== data.plate) return;
     if (lastLookup === key) return;
     lastLookup = key;
+    if (data.action === 'main_lookup' && data.dataset === 'all' && !data.issue && !operator) {
+      const exact = data.match_mode === 'exact';
+      if (data.result_outcome === 'empty') market(exact ? 'lookup_history_empty' : 'lookup_partial_empty');
+      settled = exact ? data.plate : '';
+      finishDemand();
+    }
     track('lookup_complete', data);
     track(data.result_outcome === 'found' ? 'lookup_success' : 'lookup_no_result', data);
     if (data.result_outcome === 'found' && data.exact_match === true) track('lookup_exact_match', data);
@@ -84,7 +110,7 @@
     return true;
   }
   function market(name, duration) {
-    if (!enabled || !commerce.has(name)) return;
+    if (!enabled || !commerce.has(name) || operator) return;
     const data = {page_location:location.pathname.startsWith('/plates/') ? location.origin + '/plates/' : cleanLocation};
     if (Number.isFinite(duration)) data.duration_ms = Math.max(0, Math.min(60000, Math.round(duration)));
     try { window.gtag('event', name, data); } catch {} // Tracking must never block a purchase.
@@ -131,7 +157,7 @@
       return localStorage.getItem(key) === group ? group : null;
     } catch { return null; }
   }
-  window.PlateAnalytics = {track, lookup, lookupError, market, observeUnlock, offerGroup};
+  window.PlateAnalytics = {track, lookup, lookupError, offerOutcome, market, observeUnlock, offerGroup};
   if (!enabled) return;
   window.dataLayer = window.dataLayer || [];
   window.gtag = function(){window.dataLayer.push(arguments);};
@@ -189,6 +215,7 @@
   document.addEventListener('input', event => {
     if (event.target.matches?.('#q,#dataset,#issue,#matchMode,.ux-browser input,.ux-browser select')) {
       cancelPendingLookup();
+      settled = ''; supply = null;
       lastLookup = '';
     }
   }, true);

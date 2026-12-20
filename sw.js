@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'v186';
+const CACHE_VERSION = 'v187';
 const CACHE_PREFIX = 'pvrm-static-';
 const CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;
 // Shell pages and non-discoverable requests are authored; their script and
@@ -25,6 +25,7 @@ const SHELL_PAGES = [
 ];
 const SHELL_ASSETS = [
   "./assets/analytics.js?v=20260915-01",
+  "./assets/analytics.js?v=20261220-03",
   "./assets/api-page.js?v=20261128-06",
   "./assets/auction-calendar.mjs",
   "./assets/auction-comparisons.mjs",
@@ -52,11 +53,11 @@ const SHELL_ASSETS = [
   "./assets/index.browser.css?v=20261122-01",
   "./assets/index.browser.js?v=20261128-05",
   "./assets/index.config.js?v=20261128-09",
-  "./assets/index.data.js?v=20261128-30",
+  "./assets/index.data.js?v=20261220-03",
   "./assets/index.home.js?v=20261128-07",
   "./assets/index.issue.js?v=20261128-16",
   "./assets/index.js?v=20261128-22",
-  "./assets/index.market.js?v=20261128-16",
+  "./assets/index.market.js?v=20261220-03",
   "./assets/index.offline-data.js?v=20260426-01",
   "./assets/index.preferences.js?v=20261128-10",
   "./assets/index.present.js?v=20261128-19",
@@ -173,7 +174,7 @@ self.addEventListener('fetch', (event) => {
   if (req.headers.has("authorization")) return;
   // Calendar exports confirm the current event, while the agenda can replay its cache.
   if (url.pathname.endsWith("/data/events.json") && req.headers.get("x-platehk-event-read") === "network") return;
-  if (["/search", "/search/"].includes(url.pathname) || url.pathname === "/api/market_signal" || url.pathname === "/api/listing-feed"
+  if (["/search", "/search/"].includes(url.pathname) || url.pathname === "/api/market_signal" || url.pathname === "/api/listing-feed" || url.pathname === "/api/listings"
       || url.pathname.startsWith("/api/contact/") || url.pathname.startsWith("/api/agent/")
       || ["/contact.html", "/agent/claim", "/agent-claim", "/agent-claim.html"].includes(url.pathname)) return;
 

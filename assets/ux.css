@@ -182,7 +182,7 @@ body:has(#manualInput) .brand h1 { font-size: 24px !important; line-height: 1.2 
 /* Keep lookup paths together while preserving distinct official evidence. */
 .lookup-shortcuts {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 4px;
   margin-block: 0 16px;
   padding: 4px;

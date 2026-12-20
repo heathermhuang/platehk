@@ -164,6 +164,31 @@ window.createPlateMarketFlow = function createPlateMarketFlow({
     });
   }
 
+  let lastStatus = '';
+  function showStatus(status) {
+    lastStatus = status;
+    const node = document.getElementById?.('offerStatus');
+    if (!node) return;
+    const en = getCurrentLang() === 'en';
+    const messages = {
+      absent: en ? 'No current 28car listing for this exact plate.' : '28car 暫未有此完整車牌的放售紀錄。',
+      stale: en ? 'Listing data is unavailable or expired.' : '放售資料未能取得或已過期。',
+      error: en ? 'Could not check listings. Try again.' : '未能查詢放售資料，請重試。',
+    };
+    node.hidden = !messages[status];
+    node.textContent = messages[status] || '';
+    if (!node.hidden) {
+      const link = document.createElement('a');
+      link.href = en ? '/listings.html?lang=en' : '/listings.html';
+      link.textContent = en ? 'Browse listings' : '瀏覽放售';
+      node.append(' ',link);
+    }
+  }
+  function report(plate,status) {
+    showStatus(status);
+    window.PlateAnalytics?.offerOutcome?.(plate,status);
+  }
+
   function hideSignals() {
     stopWatchingExpiry();
     currentSignals = new Map();
@@ -286,6 +311,7 @@ window.createPlateMarketFlow = function createPlateMarketFlow({
     activeLookup?.abort();
     activeLookup = null;
     lastLookupKey = "";
+    showStatus("");
     currentPlateLabels.clear();
     hideSignals();
   }
@@ -306,7 +332,9 @@ window.createPlateMarketFlow = function createPlateMarketFlow({
       measure("market_requested");
       let signals;
       try {
-        signals = await requestMarketSignals(uncached, { signal });
+        let firstStatus;
+        signals = await requestMarketSignals(uncached, { signal, onStatus:value=>{firstStatus=value;} });
+        if (firstStatus === 'stale' && uncached[0] === plates[0]) throw new Error('stale');
         measure("market_complete", Date.now() - start);
       } catch (error) {
         measure(signal.aborted ? "market_cancelled" :
@@ -342,6 +370,7 @@ window.createPlateMarketFlow = function createPlateMarketFlow({
     removeExpiredCacheEntries();
     if (lastLookupKey === lookupKey && (activeLookup || plates.every(plate => signalCache.has(plate)))) {
       if (currentSignals.size) renderSignals();
+      if (!activeLookup) report(currentQuery, currentSignals.get(currentQuery)?.contact_unlock_available ? 'eligible' : currentSignals.has(currentQuery) ? 'listed' : 'absent');
       return;
     }
     lastLookupKey = lookupKey;
@@ -350,6 +379,7 @@ window.createPlateMarketFlow = function createPlateMarketFlow({
     activeLookup?.abort();
     const controller = new AbortController();
     activeLookup = controller;
+    showStatus('');
     hideSignals();
     try {
       const results = await fetchSignals(plates, sequence, controller.signal);
@@ -359,6 +389,8 @@ window.createPlateMarketFlow = function createPlateMarketFlow({
         const signal = results[index];
         if (signal) currentSignals.set(plate, signal);
       });
+      const exact = currentSignals.get(currentQuery);
+      report(currentQuery,exact?.contact_unlock_available ? 'eligible' : exact ? 'listed' : 'absent');
       if (!currentSignals.size) {
         hideSignals();
         return;
@@ -372,8 +404,9 @@ window.createPlateMarketFlow = function createPlateMarketFlow({
         const signal = currentSignals.get(queryPlate) || currentSignals.values().next().value;
         if (signal?.inquiry_enabled) openModal(signal.plate);
       }
-    } catch {
+    } catch (error) {
       if (sequence === lookupSequence) {
+        report(currentQuery,error.message === 'stale' ? 'stale' : 'error');
         lastLookupKey = "";
         hideSignals();
       }
@@ -413,6 +446,7 @@ window.createPlateMarketFlow = function createPlateMarketFlow({
     schedule,
     clear,
     applyLanguage() {
+      showStatus(lastStatus);
       if (currentSignals.size) renderSignals();
     },
     closeModal,

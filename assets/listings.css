@@ -1,0 +1,14 @@
+#filters button[type=submit] { background:var(--accent); color:var(--accent-ink); font-weight:700 }
+#filters input[name=prefix] { text-transform:uppercase }
+#offers .decision-result { display:grid; align-content:start; gap:8px; border-top:3px solid var(--accent) }
+#offers header { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; align-items:baseline }
+#offers h2 { font-size:1.4rem; letter-spacing:.05em; margin:0; overflow-wrap:anywhere }
+#offers p, #offers .decision-actions { margin:0 }
+#offers .decision-actions { margin-top:8px }
+#offers .market-observed { font-variant-numeric:tabular-nums }
+#offers a { overflow-wrap:anywhere }
+#notice { font-weight:650 }
+@media(max-width:700px) {
+  #offers, #filters .decision-filters { grid-template-columns:1fr }
+  #offers .whatsapp-action { width:100%; text-align:center; box-sizing:border-box }
+}

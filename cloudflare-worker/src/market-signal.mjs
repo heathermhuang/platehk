@@ -152,7 +152,15 @@ export async function handleMarketSignal(request, env) {
         return publicMarketSignal(plate, payload, activeMarketOffers(payload, plate), env, request, contactShards.get(plate[0]));
       }));
     const signals = signalResults.filter((signal) => signal.availability_detected);
-    return jsonResponse({ plates_requested: plates.length, signals });
+    // An absent prefix on a complete snapshot is distinct from a broken or expired shard.
+    const first = plates[0][0];
+    const shard = payloads.get(first);
+    const snapshot = shard || await readMarketOffers(env,request.url,'manifest');
+    const age = Date.now() - Date.parse(snapshot?.scraped_at);
+    const current = isMarketSnapshot(snapshot) && snapshot.coverage?.complete === true
+      && age >= -600000 && age < marketFreshnessMs(snapshot)
+      && (shard ? Boolean(shard.signals) : Array.isArray(snapshot.shards) && !snapshot.shards.includes(first));
+    return jsonResponse({ plates_requested: plates.length, signals, first_status:current?'current':'stale' });
   }
   const plate = normalizeQuery(url.searchParams.get("plate") || "");
   if (!plate) return badRequest("plate is required");
