@@ -37,6 +37,23 @@ test('single-plate Atom feed is stable and never reads a private contact or emit
   assert.ok(id(xml));
   rows=[{...offer,last_seen_at:new Date(Date.now()-1000).toISOString()}];
   assert.equal(id(await (await get('plate=AA88')).text()),id(xml));
+  const watch = async () => {
+    const response = await worker.fetch(new Request('https://plate.hk/api/market_signal?plates=AA88', {
+      headers:{referer:'https://plate.hk/', 'sec-fetch-site':'same-origin','cf-connecting-ip':'192.0.2.199'},
+    }),env,{});
+    const {signals:[signal]} = await response.json();
+    assert.deepEqual(signal.asking_prices_hkd,[9800]);
+    return observation(signal);
+  };
+  const first = await watch();
+  rows.push({...offer,listing_id:'n5679'});
+  const more = await watch();
+  assert.notEqual(more,first);
+  rows.reverse();
+  assert.equal(await watch(),more);
+  rows.reverse();
+  rows[1] = {...offer,listing_id:'n5680'};
+  assert.notEqual(await watch(),more);
   rows=[{...offer,asking_price_hkd:9000}];
   assert.notEqual(id(await (await get('plate=AA88')).text()),id(xml));
   rows=[{...offer,last_seen_at:'2000-01-01T00:00:00Z'}];

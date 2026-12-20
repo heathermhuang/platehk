@@ -321,6 +321,7 @@ test('history offers honor freshness and analytics opt-out',async({page})=>{
 });
 
 test('watch restores filters and alerts only on fresh listing or price changes',async({page})=>{
+  await page.addInitScript(()=>Object.defineProperty(navigator,'locks',{value:undefined}));
   let price=0;
   await page.route('**/api/market_signal?*',route=>route.fulfill({json:{signals:price?[{
     ...signal, plate:'AA88',asking_prices_hkd:[price],fresh_until:new Date(Date.now()+60000).toISOString(),

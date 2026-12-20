@@ -19,7 +19,7 @@ function read() {
     && typeof row.filters === 'string' && row.filters.length < 300).slice(0,LIMIT);
 }
 
-function update(change) {
+async function update(change) {
   const apply = () => {
     const rows = read();
     change(rows);
@@ -34,7 +34,9 @@ function update(change) {
 export function observation(signal) {
   if (!freshMarketSignalDeadline(signal) || !/^n\d+$/.test(signal.listing_id)) return '';
   const prices = (signal.asking_prices_hkd || []).filter(n => Number.isSafeInteger(n) && n > 0);
-  return [signal.listing_id,...prices.sort((a,b) => a-b)].join('/');
+  // A secondary listing may change without changing the primary or price range.
+  const versions = Array.isArray(signal.offer_versions) ? signal.offer_versions : [];
+  return [versions.join(',') || signal.listing_id,...prices.sort((a,b) => a-b)].join('/');
 }
 
 function install(root) {

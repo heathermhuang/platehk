@@ -94,6 +94,11 @@ async function publicMarketSignal(plate, payload, offers, env, request, contactS
     availability_detected: true,
     source: MARKET_SOURCE,
     offer_count: offers.length,
+    // Stable across snapshot rotation and source ordering. No contact fields.
+    offer_versions: offers.map(offer => {
+      const amount = offer.asking_price_hkd;
+      return offer.listing_id + ":" + (Number.isSafeInteger(amount) && amount > 0 ? amount : "enquiry");
+    }).sort(),
     asking_prices_hkd: prices.slice(0, 8),
     has_contact_price: offers.some((offer) => offer.price_type === "contact"),
     observed_at: observedAt,
