@@ -513,6 +513,17 @@ test('installed precache matches the rendered shell and serves a deferred asset 
     expect(marketWasReplayed).toBe(false);
     expect(deniedRequests.has(marketPath)).toBe(true);
 
+    const feedPath = '/api/listing-feed';
+    deniedPaths.add(feedPath);
+    const replayed = await page.evaluate(async path => {
+      const cache = (await caches.keys()).find(key=>key.startsWith('pvrm-static-'));
+      const url = path + '?plate=AA88';
+      await (await caches.open(cache)).put(url,new Response('<feed/>'));
+      return fetch(url).then(()=>true,()=>false);
+    },feedPath);
+    expect(replayed).toBe(false);
+    expect(deniedRequests.has(feedPath)).toBe(true);
+
     const dependencies=await page.evaluate(()=>Array.from(
       document.querySelectorAll('script[src],link[rel="stylesheet"]'),
       element=>element.src||element.href
@@ -535,6 +546,11 @@ test('installed precache matches the rendered shell and serves a deferred asset 
     expect(await page.evaluate(async url=>(await fetch(url,{cache:'no-store'})).ok,growth)).toBe(true);
     expect(deniedRequests.has(growthPath)).toBe(true);
 
+    // Saved searches already import search-key.mjs on the homepage. Use a
+    // fresh document so a warm module registry cannot mask an offline miss.
+    htmlPaths.add('/offline-module-probe.html');
+    await page.goto(new URL('/offline-module-probe.html',page.url()).href);
+    await expect.poll(()=>page.evaluate(()=>Boolean(navigator.serviceWorker.controller))).toBe(true);
     const legacyModulePaths=[
       '/assets/decision-core.mjs',
       '/assets/auction-calendar.mjs',

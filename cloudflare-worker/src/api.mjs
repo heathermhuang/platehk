@@ -1,5 +1,5 @@
 import { handleComparables, handleIssue, handleIssues, handleResults, handleSearch } from "./auction-api.mjs";
-import { handleMarketSignal } from "./market-signal.mjs";
+import { handleMarketSignal, handleListingFeed } from "./market-signal.mjs";
 import { handleOauthToken } from "./oauth-api.mjs";
 import { handleVisionPlate, handleVisionSession } from "./vision-api.mjs";
 import { handleApiError, jsonResponse, notFound, requireGetLike } from "./http.mjs";
@@ -19,6 +19,7 @@ export async function handleApiRequest(request, env) {
     if (route === "results") return await handleResults(request, env);
     if (route === "search") return await handleSearch(request, env);
     if (route === "comparables") return await handleComparables(request, env);
+    if (route === "listing-feed") return await handleListingFeed(request, env);
     if (route === "market_signal") return await handleMarketSignal(request, env);
     if (route === "oauth/token") return await handleOauthToken(request, env);
     if (route === "vision_session") return await handleVisionSession(request, env);

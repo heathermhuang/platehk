@@ -190,3 +190,36 @@ The daily coverage job checks the last completed forced market publication,
 then the production index, two historical outcomes and comparable sales.
 The publication workflow also checks a fresh exact listing against its
 private snapshot. An overdue job fails before the normal 72-hour expiry.
+
+## Eligible offers and the HK$99 wording test
+
+Use the deployment time as the start of the new series. Exclude tagged QA
+sessions. Compare Hong Kong mobile and desktop separately. Keep the existing
+listing_shown event for continuity. It counts panel renders, including listings
+that do not have an eligible phone.
+
+- unlock_exact_view and unlock_exact_click cover the exact main search offer.
+  unlock_similar_view and unlock_similar_click cover a different suggested
+  plate. unlock_detail_view and unlock_detail_click cover exact history and
+  static plate pages. unlock_row_view and unlock_row_click cover row buttons.
+  A view requires at least half the eligible control in view in a visible tab,
+  or an activation. Repainting the same result does not add another view.
+  Count distinct users per step and avoid adding surfaces together.
+- Build a closed funnel per surface from its view to click, contact_ready,
+  checkout_start, checkout_redirect, payment_verified and contact_revealed.
+  Separate reopened contacts. Compare completed payments against Stripe.
+- With analytics and browser storage available, the ready screen assigns a
+  browser at random to the base or support message with equal probability.
+  The support message explains reopening and refund review. Both charge
+  HK$99. Paid returns, saved purchases and cancellation returns stay out.
+  Compare unique users with offer_base_pay after offer_base_view and
+  offer_support_pay after offer_support_view. Count checkout errors separately.
+  Review confidence intervals and paid completion before choosing wording.
+  Low volumes can leave the result inconclusive.
+- The optional single-choice responses are objection_price, objection_available,
+  objection_trust, objection_browsing and objection_checkout. They reflect
+  volunteered reasons, not all visitors who leave. A respondent may later pay.
+- search_saved, search_resumed, watch_alert_open, search_removed and
+  watch_feed_copy measure activity with saved searches. Feed copies do not
+  confirm subscriptions. Compare returning users and repeat lookup activity
+  over equal periods. The saved search itself stays out of the event payload.

@@ -70,6 +70,7 @@ const SHELL_ASSETS = [
   "./assets/ledger.css?v=20260812-11",
   "./assets/ledger.css?v=20260825-02",
   "./assets/ledger.css?v=20260915-01",
+  "./assets/listing-watch.mjs?v=20261220-01",
   "./assets/market-freshness.mjs",
   "./assets/market-request.mjs",
   "./assets/popular-index.js?v=20260928-01",
@@ -172,7 +173,7 @@ self.addEventListener('fetch', (event) => {
   if (req.headers.has("authorization")) return;
   // Calendar exports confirm the current event, while the agenda can replay its cache.
   if (url.pathname.endsWith("/data/events.json") && req.headers.get("x-platehk-event-read") === "network") return;
-  if (["/search", "/search/"].includes(url.pathname) || url.pathname === "/api/market_signal"
+  if (["/search", "/search/"].includes(url.pathname) || url.pathname === "/api/market_signal" || url.pathname === "/api/listing-feed"
       || url.pathname.startsWith("/api/contact/") || url.pathname.startsWith("/api/agent/")
       || ["/contact.html", "/agent/claim", "/agent-claim", "/agent-claim.html"].includes(url.pathname)) return;
 

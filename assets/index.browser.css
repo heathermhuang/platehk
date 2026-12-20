@@ -273,3 +273,14 @@ html[lang=en] .data-browser [data-growth-lang=zh] { display: none !important; }
   .data-browser .data-skip, .data-browser .ux-task-nav, .data-browser .controls, .data-browser .share-modal, .data-browser .record-placeholder { display: none !important; }
   .data-browser #resultsTable .col-source { display: none !important; }
 }
+
+.data-browser .market-signal-item { gap: 12px 18px; }
+.data-browser .market-signal-item > .market-disclaimer { grid-column: 1 / -1; margin: 0 !important; }
+.data-browser .market-facts strong { margin-inline-end: .35em; }
+.data-browser .market-inquire-btn { text-decoration: none; text-align: center; }
+@media (max-width: 720px) {
+  .data-browser .market-signal { padding: 12px; }
+  .data-browser .market-signal .market-title { font-size: 16px; gap: 6px; margin: 6px 0; }
+  .data-browser .market-facts { margin-top: 6px; gap: 3px; flex-direction: column; align-items: start; }
+  .data-browser .market-facts span { min-height: 20px; padding: 0; background: none; border: none; }
+}

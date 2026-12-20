@@ -158,3 +158,44 @@ export async function handleMarketSignal(request, env) {
   const contactShard = contactUnlockEnabled(env) ? await readMarketContacts(env, request.url, plate[0]) : null;
   return jsonResponse(await publicMarketSignal(plate, payload, offers, env, request, contactShard));
 }
+
+// Exact, public listing observations only. The feed never reads contact shards.
+export async function handleListingFeed(request, env) {
+  const methodError = requireGetLike(request);
+  if (methodError) return methodError;
+  const params = new URL(request.url).searchParams;
+  const raw = (params.get("plate") || "").normalize("NFKC").replace(/\s+/g, "").toUpperCase();
+  if (!/^[A-PR-Z0-9]{1,16}$/.test(raw) || params.size !== 1) return badRequest("One exact plate is required");
+  const plate = normalizeQuery(raw);
+  enforcePublicReadRateLimit(request, "market-signal", 90, 600);
+  const payload = await loadMarketSignalShard(request, env, plate[0]);
+  const snapshot = payload || await readMarketOffers(env, request.url, "manifest");
+  const updated = Date.parse(snapshot?.scraped_at);
+  // No shard also occurs for prefixes without offers. An empty feed should
+  // remain subscribable without inventing a listing.
+  if (!Number.isFinite(updated)) return jsonResponse({error: "snapshot_unavailable"}, 503);
+  const timestamp = new Date(updated).toISOString();
+  const self = "https://plate.hk/api/listing-feed?plate=" + plate;
+  const page = "https://plate.hk/?mode=exact&amp;q=" + plate;
+  const entries = activeMarketOffers(payload, plate).map(offer => {
+    const amount = Number.isSafeInteger(offer.asking_price_hkd) && offer.asking_price_hkd > 0
+      ? offer.asking_price_hkd : null;
+    const price = amount ? "HK$" + amount.toLocaleString("en-US") : "Price on request";
+    const seen = new Date(offerObservedMs(offer)).toISOString();
+    // Daily re-observation of an unchanged listing must not generate new alerts.
+    return `<entry><id>${self}#${offer.listing_id}-${amount ?? "enquiry"}</id>
+      <title>${plate} · ${price}</title><updated>${seen}</updated>
+      <link href="${page}"/><summary>28car · ${plate} · ${price}. Confirm availability with the seller. 請向賣家確認是否仍然放售。</summary></entry>`;
+  });
+  const xml = `<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <id>${self}</id><title>Plate.hk · ${plate} · 放售 Listings</title>
+  <updated>${timestamp}</updated><author><name>Plate.hk</name></author>
+  <link rel="self" href="${self}"/><link href="${page}"/>
+  ${entries.join("\n")}
+</feed>`;
+  return new Response(request.method === "HEAD" ? null : xml, { headers: {
+    "content-type": "application/atom+xml; charset=utf-8",
+    "cache-control": "no-store", "x-robots-tag": "noindex", "x-content-type-options": "nosniff",
+  }});
+}

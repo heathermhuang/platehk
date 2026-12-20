@@ -11,7 +11,7 @@
     help: "Need help with payment or this contact?", helpNote: "If the number is incorrect or you paid but could not get it, keep your Stripe receipt and contact us for verification and a refund.",
     terms: "Terms", privacy: "Privacy", footerNote: "Contact access provided by Plate.hk",
     checking: "Checking the advertised contact…", ready: "The listing advertises a seller mobile number. You’ll see it after payment. WhatsApp availability is unverified.",
-    asking: "Seller’s asking price: ", priceRequest: "Price on enquiry", observed: "Last seen on 28car: ",
+    asking: "Seller’s asking price: ", priceRequest: "Price on enquiry", observed: "Last seen on 28car (HKT): ",
     opening: "Opening secure checkout…", cancelled: "Checkout cancelled. Continue whenever you’re ready.",
     unavailableTitle: "Contact temporarily unavailable", unavailable: "We can’t offer this unlock right now. Please try again later, or contact us for help.",
     checkoutFailed: "We couldn’t open checkout. Please try again. If you have already paid, use your receipt to get help below.",
@@ -36,7 +36,7 @@
     help: "付款或聯絡資料有問題？聯絡我們", helpNote: "如號碼有誤或付款後未能取得資料，請保留 Stripe 收據，聯絡我們核對及安排退款。",
     terms: "使用條款", privacy: "私隱政策", footerNote: "由 Plate.hk 提供聯絡資料服務",
     checking: "正在檢查刊登的聯絡資料…", ready: "刊登列明賣家手機號碼，付款後即可查看。WhatsApp 是否可用未經核實。",
-    asking: "賣家叫價：", priceRequest: "價格另議", observed: "最近在 28car 見到：",
+    asking: "賣家叫價：", priceRequest: "價格另議", observed: "28car 最後刊登紀錄（香港時間）：",
     opening: "正在開啟安全付款頁…", cancelled: "已取消這次付款流程。準備好後可再繼續。",
     unavailableTitle: "暫時未能提供聯絡資料", unavailable: "現在未能提供解鎖服務，請稍後再試，或聯絡我們協助。",
     checkoutFailed: "暫時未能開啟付款頁，請再試一次。如你已付款，請保留收據並透過下方連結聯絡我們。",
@@ -64,6 +64,46 @@
   let listing = params.get("listing_id") || "";
   let session = params.get("session_id");
   const measure = name => window.PlateAnalytics?.market?.(name);
+  let group;
+  function offerTest() {
+    group = window.PlateAnalytics?.offerGroup?.();
+    if (!group) return;
+    if (group === "support") {
+      status.textContent = english
+        ? "See the advertised number after payment and reopen it in this browser. If the number is wrong, keep your receipt and contact us for a refund review."
+        : "付款後即時查看刊登的電話號碼，並可在此瀏覽器再次查看。如號碼有誤，請保留收據並聯絡我們核實退款。";
+    }
+    measure(`offer_${group}_view`);
+
+    const prompt = el("hesitation");
+    prompt.hidden = false;
+    prompt.querySelector("summary").textContent = english
+      ? "Not ready to pay? Tell us why" : "暫時不付款？告訴我們原因";
+    const answers = el("reasons");
+    const note = el("reason-note");
+    note.textContent = english
+      ? "Optional. Choose one reason to share it through Google Analytics."
+      : "自願回覆。選一項原因，即會透過 Google Analytics 提交。";
+    for (const [code, zh, en] of [
+      ["price","HK$99 太貴","HK$99 is too much"],
+      ["available","不肯定是否仍在放售","Might already be sold"],
+      ["trust","擔心號碼無效","Unsure the number works"],
+      ["browsing","只想查價","Only checking prices"],
+      ["checkout","付款遇到問題","Trouble paying"],
+    ]) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = english ? en : zh;
+      button.addEventListener("click", () => {
+        if (answers.hidden) return;
+        answers.hidden = true;
+        measure(`objection_${code}`);
+        note.textContent = english ? "Thank you for the feedback." : "多謝你的意見。";
+        note.focus();
+      });
+      answers.append(button);
+    }
+  }
   const returning = Boolean(session);
   let phone = "";
   let checking = false;
@@ -198,6 +238,7 @@
   });
   el("pay").addEventListener("click",async () => {
     if (session || checking || el("pay").disabled || card.dataset.state !== "ready") return;
+    if (group) measure(`offer_${group}_pay`);
     measure("checkout_start");
     el("pay").disabled = true;
     el("pay").textContent = t.opening;
@@ -228,6 +269,7 @@
     status.textContent = params.get("cancelled") === "1" ? t.cancelled : t.ready;
     el("pay").hidden = false;
     el("payment-note").hidden = false;
+    if (params.get("cancelled") !== "1") offerTest();
   }).catch(() => {
     showState("unavailable");
     measure("contact_unavailable");

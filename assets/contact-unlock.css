@@ -54,3 +54,9 @@ body { margin:0; line-height:1.55; }
   .contact-price-row { font-size:0.9375rem; }
 }
 @media (prefers-reduced-motion:no-preference) { .contact-primary,.contact-secondary { transition:background-color .15s; } }
+
+#hesitation { padding-top: 8px; margin-top: 8px; border-top: 1px solid var(--line); }
+#hesitation summary { color: var(--accent); font-weight: 600; }
+#reasons { display: flex; flex-wrap: wrap; gap: 8px; }
+#reasons button { padding: 8px 12px; min-height: 44px; font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line-strong); border-radius: 4px; cursor: pointer; }
+#reasons button:hover { background: var(--surface-muted); }

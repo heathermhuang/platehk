@@ -346,7 +346,7 @@
           searchNoteDatasetEmpty: "",
           searchNoteIssue: (label) => `You are viewing ${label}. Search within this issue or page through the full results.`,
           searchNoteShort: "Short queries use the static index first, then refine to the most relevant results.",
-          searchNoteQuery: (count) => `${count} results currently match this query.`,
+          searchNoteQuery: (count) => Number(count) === 1 ? "1 result matches this query." : `${count} results currently match this query.`,
           searchHistoryLabel: "Recent",
           searchHistoryClear: "Clear",
           pageTitle: "Personalized Vehicle Registration Marks Auction Search",
