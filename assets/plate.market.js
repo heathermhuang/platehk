@@ -120,6 +120,7 @@
       }
       card.replaceChildren(copy, actions);
       card.hidden = false;
+      window.PlateAnalytics?.market?.("listing_shown");
       card.addEventListener("click", dismissIfExpired);
       document.addEventListener("visibilitychange", dismissIfExpired);
       watchMarketExpiry(deadline, expire);

@@ -1,6 +1,15 @@
 (() => {
   if (window.PlateAnalytics) return;
   const allowed = new Set(['search_complete','search_error','plate_detail','shortlist_save','shortlist_remove','compare_view','official_link','calendar_save','discovery_search','lookup_complete','lookup_success','lookup_exact_match','lookup_no_result','lookup_error','auction_result_view','results_feed_open','results_feed_copy']);
+  // Only event names and bounded measurements cross this boundary. Never send
+  // a listing ID, mark, Stripe URL, session identifier or contact details.
+  const commerce = new Set([
+    'market_requested','market_complete','market_cancelled','market_timeout','market_error',
+    'listing_shown','contact_open','contact_ready','contact_unavailable',
+    'checkout_start','checkout_redirect','checkout_cancel','checkout_error',
+    'payment_verified','contact_revealed','contact_reopened','contact_expired',
+    'contact_refunded','contact_pending','contact_browser_required','contact_rejected','contact_error'
+  ]);
   const production = ['plate.hk','www.plate.hk'].includes(location.hostname);
   const dnt = navigator.doNotTrack === '1' || navigator.msDoNotTrack === '1' || window.doNotTrack === '1' || navigator.globalPrivacyControl === true;
   let enabled = production && !dnt;
@@ -69,7 +78,13 @@
     track('lookup_error', values);
     return true;
   }
-  window.PlateAnalytics = {track, lookup, lookupError};
+  function market(name, duration) {
+    if (!enabled || !commerce.has(name)) return;
+    const data = {page_location:cleanLocation};
+    if (Number.isFinite(duration)) data.duration_ms = Math.max(0, Math.min(60000, Math.round(duration)));
+    try { window.gtag('event', name, data); } catch {} // Tracking must never block a purchase.
+  }
+  window.PlateAnalytics = {track, lookup, lookupError, market};
   if (!enabled) return;
   window.dataLayer = window.dataLayer || [];
   window.gtag = function(){window.dataLayer.push(arguments);};

@@ -1,6 +1,25 @@
 // Dates follow the Hong Kong calendar for the linked change or deployment.
 export const releaseNotes = [
   {
+    id: "listing-lookup-and-checkout-recovery",
+    date: "2026-12-20",
+    prs: [105],
+    en: {
+      title: "Listing lookups and payment recovery",
+      points: [
+        "Search waits briefly before checking seller listings while you type.",
+        "Returning from checkout refreshes the payment screen. Pending purchases are checked again when you return to the tab."
+      ]
+    },
+    zh: {
+      title: "放售資料查詢及付款狀態更新",
+      points: [
+        "輸入車牌時，系統會稍候才查詢放售資料，減少重複請求。",
+        "從付款頁返回時會更新付款畫面。若付款尚待確認，返回分頁後會再次核對。"
+      ]
+    }
+  },
+  {
     id: "new-year-calendar-and-auction-outcomes",
     date: "2026-12-17",
     prs: [104],

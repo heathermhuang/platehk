@@ -202,3 +202,56 @@ for (const lang of ['en','zh']) {
     await checkAccessibility(page);
   });
 }
+
+async function captureStages(page) {
+  await page.addInitScript(() => {
+    window.stages = [];
+    document.addEventListener('readystatechange', () => {
+      if (document.readyState !== 'interactive') return;
+      let api;
+      Object.defineProperty(window, 'PlateAnalytics', {
+        configurable: true, get: () => api,
+        set(value) { api = {...value, market: name => window.stages.push(name)}; },
+      });
+    });
+  });
+}
+
+test('returning to a pending purchase verifies once and reopening never promises another sale', async ({page}) => {
+  await captureStages(page);
+  let checks = 0;
+  await page.route('**/api/contact/reveal', route => route.fulfill(++checks === 1
+    ? {status:409,json:{error:'payment_pending'}} : {json:contact}));
+  await page.goto('/contact.html?session_id=cs_test_fixture&lang=en');
+  await expect(page.locator('.contact-card')).toHaveAttribute('data-state','pending');
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.locator('#phone')).toBeVisible();
+  expect(await page.evaluate(() => window.stages)).toEqual(['contact_pending','payment_verified','contact_revealed']);
+  await page.reload();
+  await expect(page.locator('#phone')).toBeVisible();
+  expect(await page.evaluate(() => window.stages)).toEqual(['contact_reopened']);
+  expect(checks).toBe(3);
+});
+
+test('a restored checkout prompt rechecks the purchase instead of charging again', async ({page}) => {
+  await captureStages(page);
+  await page.route('**/api/contact/availability', route => route.fulfill({json:preview}));
+  await page.route('**/api/contact/reveal', route => route.fulfill({json:contact}));
+  let checkouts = 0;
+  await page.route('**/api/contact/checkout', route => {
+    checkouts++;
+    return route.fulfill({status:503,json:{error:'contact_unlock_unavailable'}});
+  });
+  await page.goto('/contact.html?plate=TEST8&listing_id=n100001&lang=en');
+  await page.locator('#pay').click();
+  await expect(page.locator('#pay')).toBeEnabled();
+  expect(await page.evaluate(() => window.stages)).toEqual(['contact_open','contact_ready','checkout_start','checkout_error']);
+  await page.evaluate(() => {
+    localStorage.setItem('platehk-contact-purchase:TEST8:n100001','cs_test_fixture');
+    document.querySelector('#pay').disabled = true;
+    window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true}));
+  });
+  await expect(page.locator('#phone')).toBeVisible();
+  await expect(page.locator('#pay')).toBeHidden();
+  expect(checkouts).toBe(1);
+});

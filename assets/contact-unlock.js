@@ -63,6 +63,8 @@
   let plate = params.get("plate") || "";
   let listing = params.get("listing_id") || "";
   let session = params.get("session_id");
+  const measure = name => window.PlateAnalytics?.market?.(name);
+  const returning = Boolean(session);
   let phone = "";
   let checking = false;
   let pendingChecks = 0;
@@ -119,6 +121,8 @@
       const contact = await request("reveal",{session_id:session});
       if (!/^852[456789]\d{7}$/.test(contact.whatsapp_number || "")) throw new Error("invalid_contact");
       setListing(contact);
+      // A successful browser return is a verified observation, not a revenue ledger.
+      if (returning) measure("payment_verified");
       phone = contact.whatsapp_number;
       showState("paid");
       el("title").textContent = t.paidTitle;
@@ -126,6 +130,7 @@
       status.textContent = t.paid;
       el("phone").value = `+852 ${phone.slice(3,7)} ${phone.slice(7)}`;
       el("number-panel").hidden = false;
+      measure(returning ? "contact_revealed" : "contact_reopened");
       el("whatsapp").href = `https://wa.me/${phone}?text=${encodeURIComponent(t.draft(plate))}`;
       ["whatsapp","copy","reopen-note"].forEach(id => { el(id).hidden = false; });
       el("details-label").textContent = t.paidDetails;
@@ -137,6 +142,12 @@
       // Keep the return URL usable when site storage is blocked; the server still requires the buyer cookie.
       try { if (remembered) history.replaceState(null,"",`/contact.html?plate=${encodeURIComponent(plate)}&listing_id=${encodeURIComponent(listing)}&lang=${lang}`); } catch {}
     } catch (error) {
+      const reason = new Map([
+        ["purchase_refunded","contact_refunded"], ["payment_expired","contact_expired"],
+        ["payment_pending","contact_pending"], ["original_browser_required","contact_browser_required"],
+        ["invalid_purchase","contact_rejected"], ["invalid_session","contact_rejected"]
+      ]);
+      if (!automatic || error.message !== "payment_pending") measure(reason.get(error.message) || "contact_error");
       if (error.message === "purchase_refunded") {
         setListing(error.data || {});
         showState("refunded");
@@ -177,7 +188,17 @@
       el("copy-status").textContent = t.copyFallback;
     }
   });
+  // Safari can restore the disabled payment button from its back/forward cache.
+  // Re-read purchase state before offering another checkout.
+  window.addEventListener("pageshow", event => {
+    if (event.persisted && (session || el("pay").disabled)) location.reload();
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && card.dataset.state === "pending" && pendingChecks < 3) reveal(true);
+  });
   el("pay").addEventListener("click",async () => {
+    if (session || checking || el("pay").disabled || card.dataset.state !== "ready") return;
+    measure("checkout_start");
     el("pay").disabled = true;
     el("pay").textContent = t.opening;
     status.textContent = t.opening;
@@ -185,8 +206,10 @@
       const data = await request("checkout",{plate,listing_id:listing,lang});
       const url = new URL(data.checkout_url);
       if (url.protocol !== "https:" || url.hostname !== "checkout.stripe.com") throw new Error("invalid_checkout");
+      measure("checkout_redirect");
       location.assign(url.toString());
     } catch (error) {
+      measure("checkout_error");
       status.textContent = error.message === "cookies_required" ? t.cookies : t.checkoutFailed;
       el("pay").textContent = t.pay;
       el("pay").disabled = false;
@@ -194,16 +217,20 @@
   });
   setListing({plate,listing_id:listing});
   if (session) { reveal(); return; }
+  measure("contact_open");
+  if (params.get("cancelled") === "1") measure("checkout_cancel");
   showState("checking");
   status.textContent = t.checking;
   request("availability",{plate,listing_id:listing}).then(data => {
     setListing(data);
     showState("ready");
+    measure("contact_ready");
     status.textContent = params.get("cancelled") === "1" ? t.cancelled : t.ready;
     el("pay").hidden = false;
     el("payment-note").hidden = false;
   }).catch(() => {
     showState("unavailable");
+    measure("contact_unavailable");
     el("purchase").hidden = true;
     el("title").textContent = t.unavailableTitle;
     el("description").textContent = t.unavailable;

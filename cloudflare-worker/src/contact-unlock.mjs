@@ -269,7 +269,9 @@ export async function handleContactUnlock(request, env) {
       "metadata[source_url]": contact.source_url,
       "metadata[observed_at]": contact.observed_at,
       "metadata[asking_price_hkd]": contact.asking_price_hkd == null ? "" : String(contact.asking_price_hkd),
-      "expires_at": String(Math.floor(Date.now() / 1000) + 1800),
+      // Stripe measures its 30-minute minimum on receipt. Leave room for
+      // the request to cross a second boundary and for the provider timeout.
+      "expires_at": String(Math.floor(Date.now() / 1000) + 31 * 60),
       "custom_text[submit][message]": body.lang === "en"
         ? "Use your own email and WhatsApp number so Plate.hk can contact you about this purchase, support or refunds after you leave. HK$99 unlocks one advertised seller mobile number. WhatsApp availability is unverified. The 28car listing is free; seller reply, ownership and sale are not guaranteed."
         : "請填寫你自己的電郵及 WhatsApp 號碼，方便 Plate.hk 在你離開頁面後就這次購買、客服或退款聯絡你。HK$99 可取得一則刊登的賣家手機號碼。WhatsApp 是否可用未經核實。28car 原刊登可免費查看；賣家回覆、擁有權及交易均不保證。",
