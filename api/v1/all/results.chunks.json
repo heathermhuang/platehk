@@ -1,1 +1,1 @@
-{"schema_version":1,"format":"json-array-chunks","dataset":"all","total_rows":220527,"chunk_rows":220527,"chunks":[{"file":"results.slim.json","count":220527,"start":0,"end":220526}],"sort_indexes":{}}
+{"schema_version":1,"format":"json-array-chunks","dataset":"all","total_rows":220847,"chunk_rows":220847,"chunks":[{"file":"results.slim.json","count":220847,"start":0,"end":220846}],"sort_indexes":{}}
