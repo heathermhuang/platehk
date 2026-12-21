@@ -1,30 +1,12 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-19T18:50:16+00:00",
+  "generated_at": "2026-12-21T06:57:56+00:00",
   "timezone": "Asia/Hong_Kong",
   "source_urls": [
     "https://www.td.gov.hk/en/public_services/vehicle_registration_mark_n/ca/index.html",
     "https://www.td.gov.hk/tc/public_services/vehicle_registration_mark_n/ca/index.html"
   ],
   "events": [
-    {
-      "id": "tvrm_eauction-2026-12-17",
-      "type": "tvrm_eauction",
-      "start_at": "2026-12-17T12:00:00+08:00",
-      "end_at": "2026-12-21T12:00:00+08:00",
-      "date_label_en": "17 December noon to 21 December noon 2026",
-      "date_label_zh": "2026年12月17日中午至12月21日中午",
-      "source_page_url_en": "https://www.td.gov.hk/en/public_services/vehicle_registration_mark_n/ca/index.html",
-      "source_page_url_zh": "https://www.td.gov.hk/tc/public_services/vehicle_registration_mark_n/ca/index.html",
-      "source_url_en": "https://www.td.gov.hk/en/public_services/vehicle_registration_mark_n/ca/index.html",
-      "source_url_zh": "https://www.td.gov.hk/tc/public_services/vehicle_registration_mark_n/ca/index.html",
-      "action_url_en": "https://e-auction.td.gov.hk/en",
-      "action_url_zh": "https://e-auction.td.gov.hk/tc",
-      "source_text_en": "17 December noon to 21 December noon 2026",
-      "meta": {
-        "source": "td_coming_auction"
-      }
-    },
     {
       "id": "tvrm_eauction-2026-12-31",
       "type": "tvrm_eauction",

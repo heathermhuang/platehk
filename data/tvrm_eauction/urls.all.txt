@@ -77,3 +77,4 @@ https://e-auction.td.gov.hk/en/auctions/history?result=76&date=2026-10-22
 https://e-auction.td.gov.hk/en/auctions/history?result=78&date=2026-11-05
 https://e-auction.td.gov.hk/en/auctions/history?result=80&date=2026-11-19
 https://e-auction.td.gov.hk/en/auctions/history?result=81&date=2026-12-03
+https://e-auction.td.gov.hk/en/auctions/history?result=83&date=2026-12-17
