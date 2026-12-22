@@ -26,7 +26,10 @@ def parser_version(files: tuple[str, ...]) -> str:
     for name in sorted((*files, 'scripts/pdf_parse_cache.py', 'requirements.txt')):
         digest.update(name.encode())
         digest.update((ROOT / name).read_bytes())
-    for package in ('pdfplumber', 'pdfminer.six', 'pypdfium2'):
+    for module in sorted((ROOT / 'scripts/_vendor/pdfplumber').rglob('*.py')):
+        digest.update(module.relative_to(ROOT).as_posix().encode())
+        digest.update(module.read_bytes())
+    for package in ('pdfminer.six', 'pypdfium2'):
         digest.update(f'{package}:{importlib.metadata.version(package)}'.encode())
     digest.update(str(sys.version_info[:2]).encode())
     return digest.hexdigest()

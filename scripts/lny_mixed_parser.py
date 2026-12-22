@@ -17,7 +17,11 @@ import re
 from dataclasses import dataclass
 from typing import Optional
 
-import pdfplumber
+if __package__:
+    from ._vendor import pdfplumber
+else:
+    from _vendor import pdfplumber
+
 import pypdfium2 as pdfium
 
 AMOUNT_TOKEN_RE = re.compile(r"^\d{1,3}(?:,\d{3})+$")
