@@ -242,6 +242,8 @@ jobs:
       - name: Build Telegram update report
         if: steps.verify_publication.outcome == 'success' && (github.event_name == 'schedule' || inputs.notify)
         id: telegram_report
+        env:
+          REFRESH_SCOPE: ${{ steps.plan.outputs.scope }}
         continue-on-error: true
         run: |
           python scripts/build_update_telegram_report.py report \
@@ -251,7 +253,7 @@ jobs:
             --committed "${{ steps.commit.outputs.committed || 'false' }}" \
             --deployment "${{ (steps.deploy_market.outcome == 'success' || steps.deploy_official.outcome == 'success') && 'deployed' || 'skipped' }}" \
             --verification publication \
-            --mode "${{ steps.plan.outputs.scope }}" --commit-sha "$(git rev-parse HEAD)"
+            --mode "$REFRESH_SCOPE" --commit-sha "$(git rev-parse HEAD)"
 
       - name: Send Telegram update report
         if: steps.telegram_report.outcome == 'success'
@@ -271,12 +273,15 @@ jobs:
         run: node scripts/refresh_control.mjs release
 
       - name: Write summary
+        env:
+          PLAN_OUTCOME: ${{ steps.plan.outputs.outcome || 'failed' }}
+          PLAN_SCOPE: ${{ steps.plan.outputs.scope || 'unknown' }}
         if: always()
         run: |
           {
             echo "### PlateHK conditional refresh"
-            echo "- Outcome: ${{ steps.plan.outputs.outcome || 'failed' }}"
-            echo "- Scope: ${{ steps.plan.outputs.scope || 'unknown' }}"
+            echo "- Outcome: $PLAN_OUTCOME"
+            echo "- Scope: $PLAN_SCOPE"
             echo "- Expensive refresh required: ${{ steps.plan.outputs.run || 'false' }}"
             echo "- Generated data committed: ${{ steps.commit.outputs.committed || 'false' }}"
           } >> "$GITHUB_STEP_SUMMARY"

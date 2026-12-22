@@ -51,12 +51,21 @@ async function releaseClaim(id) {
 }
 
 async function writeDecisionOutputs(decision, cleanupProbeId = '') {
+  const scope = decision.scope ?? 'check';
+  const outcome = decision.outcome ?? 'changed';
+  const probeId = decision.probe_id ?? '';
+  if (typeof decision.run !== 'boolean'
+      || !['check', 'events', 'official', 'market'].includes(scope)
+      || !['changed', 'unchanged', 'pending', 'source_unavailable', 'probe_handoff_failed'].includes(outcome)
+      || ![probeId, cleanupProbeId].every(id => id === '' || (typeof id === 'string' && PROBE_ID.test(id)))) {
+    throw new Error('Invalid refresh decision');
+  }
   if (!process.env.GITHUB_OUTPUT) return;
   await fs.appendFile(process.env.GITHUB_OUTPUT, [
     `run=${decision.run ? 'true' : 'false'}`,
-    `scope=${decision.scope || 'check'}`,
-    `probe_id=${decision.probe_id || ''}`,
-    `outcome=${decision.outcome || 'changed'}`,
+    `scope=${scope}`,
+    `probe_id=${probeId}`,
+    `outcome=${outcome}`,
     `cleanup_probe_id=${cleanupProbeId}`,
     '',
   ].join('\n'));
@@ -87,7 +96,7 @@ if (command === 'plan') {
       decision={run:false,outcome:'source_unavailable',source_error_count:1,control_error:error.message};
     }
     if (decision.outcome!=='source_unavailable' && !(decision.source_error_count>0)) break;
-    if (decision.run && PROBE_ID.test(decision.probe_id || '')) {
+    if (decision.run === true && typeof decision.probe_id === 'string' && PROBE_ID.test(decision.probe_id)) {
       if (!await releaseClaim(decision.probe_id)) {
         cleanupProbeId = decision.probe_id;
         decision = {...decision, run: false, outcome: 'source_unavailable'};
@@ -105,9 +114,9 @@ if (command === 'plan') {
   }
 
   // The ID returned with a pending decision belongs to another job.
-  if (decision.run && PROBE_ID.test(decision.probe_id || '')) cleanupProbeId = decision.probe_id;
+  if (decision.run === true && typeof decision.probe_id === 'string' && PROBE_ID.test(decision.probe_id)) cleanupProbeId = decision.probe_id;
   try {
-    if (decision.run) {
+    if (decision.run === true) {
       probe ??= await readClaimedProbe(decision.probe_id, decision.scope);
       await writePrivateFile(PROBE_PATH, JSON.stringify(probe));
     }
@@ -122,7 +131,7 @@ if (command === 'plan') {
       }
       if (!released) {
         try {
-          await writeDecisionOutputs({...decision, run: false, outcome: 'probe_handoff_failed'}, cleanupProbeId);
+          await writeDecisionOutputs({run: false, outcome: 'probe_handoff_failed', probe_id: cleanupProbeId}, cleanupProbeId);
         } catch {
           console.warn('Unable to write the workflow lease cleanup handle.');
         }
