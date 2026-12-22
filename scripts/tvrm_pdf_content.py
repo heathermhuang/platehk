@@ -8,7 +8,11 @@ from itertools import chain
 from pathlib import Path
 from typing import Optional
 
-import pdfplumber
+if __package__:
+    from ._vendor import pdfplumber
+else:
+    from _vendor import pdfplumber
+
 import pypdfium2 as pdfium
 
 
