@@ -12,7 +12,11 @@ from pathlib import Path
 from typing import Optional
 from urllib.parse import quote, unquote, urljoin, urlsplit, urlunsplit
 
-import pdfplumber
+if __package__:
+    from ._vendor import pdfplumber
+else:
+    from _vendor import pdfplumber
+
 import pypdfium2 as pdfium
 from bs4 import BeautifulSoup
 

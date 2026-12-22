@@ -58,6 +58,10 @@ jobs:
       - name: Audit Python dependencies
         run: python -m pip_audit -r requirements.txt --progress-spinner=off
 
+      - name: Audit vendored PDF parser source
+        # Installed dependencies are resolved and audited in full above.
+        run: python -m pip_audit -r scripts/_vendor/audit.txt --require-hashes --disable-pip --strict --progress-spinner=off
+
       - name: Audit WhatsApp introduction service dependencies
         run: |
           npm ci --prefix services/whatsapp-introductions
