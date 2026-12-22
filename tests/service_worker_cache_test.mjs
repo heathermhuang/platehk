@@ -146,3 +146,36 @@ test('private and no-store responses are excluded during installation and runtim
     assert.equal(writes.length, 0);
   }
 });
+
+test('public search can read a saved JSON result offline without caching API responses', async () => {
+  const request = new Request(origin + '/api/search?q=AA88');
+  const writes = [];
+  let saved = Response.json({total: 1});
+  const cache = {match: async req => req.url === request.url ? saved : undefined,
+    put: (...args) => writes.push(args)};
+  function lookup(fetch, req = request) {
+    const event = {
+      request: req,
+      respondWith(promise) { this.response = promise; },
+      waitUntil(promise) { this.lifetime = promise; },
+    };
+    loadWorker(fetch, cache).get('fetch')(event);
+    return event;
+  }
+  const online = lookup(async () => Response.json({total: 2}));
+  await online.lifetime;
+  assert.deepEqual(await (await online.response).json(), {total: 2});
+  assert.equal(writes.length, 0);
+  const offline = async () => { throw new Error('offline'); };
+  assert.deepEqual(await (await lookup(offline).response).json(), {total: 1});
+  for (saved of [
+    undefined,
+    new Response('html'),
+    Response.json({}, {headers: {'cache-control': 'private'}}),
+    Response.json({}, {headers: {'cache-control': 'no-store'}}),
+  ]) {
+    await assert.rejects(lookup(offline).response, /offline/);
+  }
+  const authenticated = new Request(request, {headers: {authorization: 'fixture'}});
+  assert.equal(lookup(offline, authenticated).response, undefined);
+});

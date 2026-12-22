@@ -144,13 +144,13 @@ function publicAsset(url) {
     || /^\/(?:plates|auction-results)\/[\w/-]+\.html$/.test(path);
 }
 
-function canCacheResponse(url, response) {
-  if (!response.ok || !publicAsset(url)) return false;
-  if (response.url && !publicAsset(new URL(response.url))) return false;
+function canUseResponse(url, response) {
+  if (!response?.ok) return false;
+  if (response.url && response.url !== url.href && !publicAsset(new URL(response.url))) return false;
   if (/(?:^|,)\s*(?:no-store|private)\s*(?:,|=|$)/i.test(response.headers.get('cache-control') || '')) return false;
   const pathname = url.pathname;
   const dataDirectory = /\/data\/(?:issues|all\.(?:char1|bigram|prefix2)|tvrm_(?:physical|eauction|legacy))\//;
-  if (!pathname.endsWith('.json') && !dataDirectory.test(pathname)) return true;
+  if (pathname !== '/api/search' && !pathname.endsWith('.json') && !dataDirectory.test(pathname)) return true;
   const type = (response.headers.get('content-type') || '').split(';', 1)[0].trim().toLowerCase();
   return type === 'application/json' || /^application\/[a-z0-9._-]+\+json$/.test(type);
 }
@@ -162,7 +162,7 @@ self.addEventListener('install', (event) => {
       const results = await Promise.allSettled(ASSETS.map(async (asset) => {
         const url = new URL(asset, self.location.href);
         const response = await fetch(url.href);
-        if (!canCacheResponse(url, response)) throw new Error('Unexpected precache response');
+        if (!publicAsset(url) || !canUseResponse(url, response)) throw new Error('Unexpected precache response');
         await cache.put(url.href, response);
       }));
       const failed = results.filter((r) => r.status === 'rejected').length;
@@ -183,17 +183,22 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (!publicAsset(url)) return;
-  if (req.headers.has("authorization")) return;
+  if (url.origin !== self.location.origin || req.headers.has("authorization")) return;
+  // Only public assets can be written. An exact public search may also
+  // read a previously saved JSON result if the network is unavailable.
+  const writable = publicAsset(url);
+  if (!writable && url.pathname !== '/api/search') return;
   // Calendar exports confirm the current event, while the agenda can replay its cache.
   if (url.pathname.endsWith("/data/events.json") && req.headers.get("x-platehk-event-read") === "network") return;
   const network = fetch(req);
-  event.waitUntil(network.then((response) => {
-    if (!canCacheResponse(url, response)) return;
+  if (writable) event.waitUntil(network.then((response) => {
+    if (!canUseResponse(url, response)) return;
     const copy = response.clone();
     return caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
   }).catch(() => {}));
-  event.respondWith(
-    network.catch(() => caches.open(CACHE_NAME).then((cache) => cache.match(req)))
-  );
+  event.respondWith(network.catch(async error => {
+    const saved = await (await caches.open(CACHE_NAME)).match(req);
+    if (!canUseResponse(url, saved)) throw error;
+    return saved;
+  }));
 });
