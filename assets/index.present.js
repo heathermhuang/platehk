@@ -1,6 +1,6 @@
 window.createPlateIndexSourceResolver = function createPlateIndexSourceResolver(getCurrentLang) {
   function describe(href) {
-    const url = String(href || "");
+    const url = window.PlateAuctionSource.trustedAuctionSource(href) || "";
     const filename = url.split(/[?#]/, 1)[0];
     return { href: url, kind: /\.xlsx?$/i.test(filename) ? "workbook" : "pdf" };
   }
@@ -200,7 +200,7 @@ window.createPlateIndexPresenters = function createPlateIndexPresenters({
         <td class="col-category" data-label="${escapeHtml(t("thCategory"))}">${renderCategoryCell(row)}</td>
         <td class="col-source" data-label="${escapeHtml(t("thPdf"))}">
           <div class="row-actions">
-            <a class="icon-btn" href="${escapeHtml(source.href)}" target="_blank" rel="noopener" title="${escapeHtml(linkText)}" aria-label="${sourceLabel} · ${plateLabel} · ${escapeHtml(linkText)}"><img class="action-icon-img" src="./assets/action-icon.svg" alt="" aria-hidden="true" /><span class="source-label">${sourceLabel}</span></a>
+            ${source.href ? `<a class="icon-btn" href="${escapeHtml(source.href)}" target="_blank" rel="noopener" title="${escapeHtml(linkText)}" aria-label="${sourceLabel} · ${plateLabel} · ${escapeHtml(linkText)}"><img class="action-icon-img" src="./assets/action-icon.svg" alt="" aria-hidden="true" /><span class="source-label">${sourceLabel}</span></a>` : ""}
             <button class="icon-btn row-share-btn" type="button" title="${shareLabel}" aria-label="${shareLabel}"><img class="action-icon-img" src="./assets/action-share-icon.svg" alt="" aria-hidden="true" /></button>
           </div>
         </td>

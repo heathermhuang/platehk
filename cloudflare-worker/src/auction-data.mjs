@@ -1,3 +1,4 @@
+import { trustedAuctionSource } from "../../assets/auction-source.mjs";
 import { CHILD_DATASETS, DATASET_KEYS, composeAuctionKey, issueLookupKey, issueShardPath } from "../../assets/auction-datasets.mjs";
 import { loadResultChunkPlan, readResultChunk, resultIndexUnavailable } from "./auction-result-index.mjs";
 import { FLAT_RESULTS_FILENAME } from "./public-result-contract.mjs";
@@ -37,8 +38,8 @@ export function mapStaticRow(row, datasetKey, auctionMeta = null) {
     single_line: row?.single_line || null,
     double_line: doubleLine,
     amount_hkd: row?.amount_hkd == null ? null : Number(row.amount_hkd),
-    pdf_url: row?.pdf_url || auctionMeta?.pdf_url || null,
-    source_url: row?.source_url || auctionMeta?.source_url || null,
+    pdf_url: trustedAuctionSource(row?.pdf_url || auctionMeta?.pdf_url),
+    source_url: trustedAuctionSource(row?.source_url || auctionMeta?.source_url),
     source_format: row?.source_format || auctionMeta?.source_format || null,
     source_type: row?.source_type || auctionMeta?.source_type || null,
     source_sheet: row?.source_sheet || auctionMeta?.source_sheet || null,

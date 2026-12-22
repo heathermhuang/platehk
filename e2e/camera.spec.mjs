@@ -177,7 +177,7 @@ test("mobile camera results retain exact search and source actions", async ({ pa
           amount_hkd: 88000,
           auction_date: "2026-08-01",
           dataset_key: "pvrm",
-          source_url: "https://example.test/source/HK88",
+          source_url: "https://www.td.gov.hk/source/HK88.pdf",
         }],
       },
     });
@@ -194,8 +194,22 @@ test("mobile camera results retain exact search and source actions", async ({ pa
   await actions.scrollIntoViewIfNeeded();
   await expect(actions).toBeVisible();
   await expect(actions.locator("a").first()).toHaveAttribute("href", /index\.html\?lang=en&q=HK88$/);
-  await expect(actions.locator("a").nth(1)).toHaveAttribute("href", "https://example.test/source/HK88");
+  await expect(actions.locator("a").nth(1)).toHaveAttribute("href", "https://www.td.gov.hk/source/HK88.pdf");
   await expect(page.locator("#openSearchLink")).toHaveAttribute("href", /index\.html\?lang=en&q=HK88$/);
+});
+
+test("camera keeps exact search but omits an untrusted source", async ({ page }) => {
+  await page.route("**/api/search?**", route => route.fulfill({ json: {
+    total: 1,
+    rows: [{ single_line: "HK 88", amount_hkd: 88000, auction_date: "2026-08-01",
+      dataset_key: "pvrm", source_url: "https://example.test/source/HK88" }],
+  } }));
+  await page.goto("/camera.html?lang=en");
+  await page.locator("#manualInput").fill("HK 88");
+  await page.locator("#manualSearchBtn").click();
+  const links = page.locator("#results .result-actions a");
+  await expect(links).toHaveCount(1);
+  await expect(links.first()).toHaveAttribute("href", /index\.html\?lang=en&q=HK88$/);
 });
 
 test("mobile double-line results, language, and short-height navigation stay coherent", async ({ page }) => {
@@ -320,7 +334,7 @@ test('bad photos and failed photo scans support replacement and retry', async ({
 
 
 test('tall phone screens keep camera results in the page flow', async ({ page }) => {
-  await page.route('**/api/search?**', route => route.fulfill({ json: { total: 1, rows: [{ single_line: 'HK 88', amount_hkd: 88000, auction_date: '2026-08-01', dataset_key: 'pvrm', source_url: 'https://example.test/source/HK88' }] } }));
+  await page.route('**/api/search?**', route => route.fulfill({ json: { total: 1, rows: [{ single_line: 'HK 88', amount_hkd: 88000, auction_date: '2026-08-01', dataset_key: 'pvrm', source_url: 'https://www.td.gov.hk/source/HK88.pdf' }] } }));
   for (const height of [844, 926]) {
     await page.setViewportSize({ width: 390, height });
     await page.goto('/camera.html?lang=en');

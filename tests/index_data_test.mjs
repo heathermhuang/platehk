@@ -295,6 +295,8 @@ test("the issue panel keeps the total record count and uses the filtered page bo
     },
     location: { pathname: "/" },
   });
+  context.URL = URL;
+  loadScript("auction-source.js", context);
   loadScript("index.present.js", context);
   loadScript("index.issue.js", context);
   const issuePanelEl = {};
@@ -554,6 +556,8 @@ function createIssueProceedsFixture({ getIssueRows, getAuctionMeta, loadIssue })
     },
     location: { pathname: "/" },
   });
+  context.URL = URL;
+  loadScript("auction-source.js", context);
   loadScript("index.present.js", context);
   loadScript("index.issue.js", context);
   const issuePanelEl = {};
@@ -592,7 +596,7 @@ test("issue proceeds are computed once and shared by both views", () => {
   const rows = [{ get amount_hkd() { reads++; return storedAmount; } }];
   const { view, issuePanelEl, issueTotalEl, issueEl } = createIssueProceedsFixture({
     getIssueRows: () => rows,
-    getAuctionMeta: () => ({ source_url: "https://example.test/fixture.xlsx?download=1" }),
+    getAuctionMeta: () => ({ source_url: "https://plate.hk/fixture.xlsx?download=1" }),
     loadIssue: () => assert.fail("cached rows should not be loaded again"),
   });
   view.updateIssueView(issueEl.value);
@@ -766,12 +770,14 @@ test("history mutations use the newest shared list and honor a clear event", () 
 
 test("source kind is derived from the chosen localized file", () => {
   const context = vm.createContext({ window: {} });
+  context.URL = URL;
+  loadScript("auction-source.js", context);
   loadScript("index.present.js", context);
   let lang = "en";
   const links = context.window.createPlateIndexSourceResolver(() => lang);
   const row = {
-    source_url: "https://fixture.test/default.pdf",
-    pdf_url_en: "https://fixture.test/localized.XLSX?download=1#sheet",
+    source_url: "https://www.td.gov.hk/default.pdf",
+    pdf_url_en: "https://www.td.gov.hk/localized.XLSX?download=1#sheet",
   };
   const english = links.forRow(row);
   assert.equal(english.href, row.pdf_url_en);
