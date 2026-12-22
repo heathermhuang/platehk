@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'v187';
+const CACHE_VERSION = 'v188';
 const CACHE_PREFIX = 'pvrm-static-';
 const CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;
 // Shell pages and non-discoverable requests are authored; their script and
@@ -133,8 +133,21 @@ const RUNTIME_ASSETS = [
 ];
 const ASSETS = [...new Set([...SHELL_PAGES, ...SHELL_ASSETS, ...RUNTIME_ASSETS])];
 
+const shellPaths = new Set(SHELL_PAGES.map(path => new URL(path, self.location.href).pathname));
+
+function publicAsset(url) {
+  if (url.origin !== self.location.origin) return false;
+  const path = url.pathname;
+  return shellPaths.has(path)
+    || /^\/assets\/[\w./-]+\.(?:js|mjs|css|svg|png|woff2)$/.test(path)
+    || /^\/data\/(?:[\w.-]+\/)*[\w.-]+\.json$/.test(path)
+    || /^\/(?:plates|auction-results)\/[\w/-]+\.html$/.test(path);
+}
+
 function canCacheResponse(url, response) {
-  if (!response.ok) return false;
+  if (!response.ok || !publicAsset(url)) return false;
+  if (response.url && !publicAsset(new URL(response.url))) return false;
+  if (/(?:^|,)\s*(?:no-store|private)\s*(?:,|=|$)/i.test(response.headers.get('cache-control') || '')) return false;
   const pathname = url.pathname;
   const dataDirectory = /\/data\/(?:issues|all\.(?:char1|bigram|prefix2)|tvrm_(?:physical|eauction|legacy))\//;
   if (!pathname.endsWith('.json') && !dataDirectory.test(pathname)) return true;
@@ -170,14 +183,10 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;
+  if (!publicAsset(url)) return;
   if (req.headers.has("authorization")) return;
   // Calendar exports confirm the current event, while the agenda can replay its cache.
   if (url.pathname.endsWith("/data/events.json") && req.headers.get("x-platehk-event-read") === "network") return;
-  if (["/search", "/search/"].includes(url.pathname) || url.pathname === "/api/market_signal" || url.pathname === "/api/listing-feed" || url.pathname === "/api/listings"
-      || url.pathname.startsWith("/api/contact/") || url.pathname.startsWith("/api/agent/")
-      || ["/contact.html", "/agent/claim", "/agent-claim", "/agent-claim.html"].includes(url.pathname)) return;
-
   const network = fetch(req);
   event.waitUntil(network.then((response) => {
     if (!canCacheResponse(url, response)) return;
