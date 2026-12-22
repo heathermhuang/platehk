@@ -29,6 +29,7 @@ raise SystemExit(0 if importlib.util.find_spec("pip_audit") else 1)
 PY
 then
   "${PYTHON_BIN}" -m pip_audit -r requirements.txt --progress-spinner=off
+  "${PYTHON_BIN}" -m pip_audit -r scripts/_vendor/audit.txt --require-hashes --disable-pip --strict --progress-spinner=off
 else
   echo "pip-audit not installed; skipping dependency audit."
 fi
