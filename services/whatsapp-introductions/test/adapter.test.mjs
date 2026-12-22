@@ -40,26 +40,34 @@ test("custom Playwright driver passes the fixed proxy and persistent profile", a
   assert.equal(browser.isConnected(), true);
 });
 
-test("group retries reuse a previously created group with the same unique name", async () => {
+test("a matching group title cannot authorize reuse", async () => {
   const calls = [];
   const adapter = new OpenWAAdapter({});
   adapter.remoteClient = {
-    async ask(method) {
+    async ask(method, args) {
       calls.push(method);
       if (method === "getAllGroups") {
         return [{ id: "120363000000@g.us", name: "Plate.hk AB123 Z9Q7" }];
       }
-      if (method === "getGroupInviteLink") return "https://chat.whatsapp.com/example";
+      if (method === "createGroup") {
+        assert.deepEqual(args, ["Plate.hk AB123 Z9Q7", participants]);
+        return { gid: "120363000001@g.us" };
+      }
+      if (method === "getGroupInviteLink") {
+        assert.deepEqual(args, ["120363000001@g.us"]);
+        return "https://chat.whatsapp.com/example";
+      }
       throw new Error(`Unexpected method ${method}`);
     },
   };
+  const participants = ["buyer@c.us", "seller@c.us"];
   const result = await adapter.createGroup({
     name: "Plate.hk AB123 Z9Q7",
-    participants: ["85260000001@c.us", "85260000002@c.us"],
+    participants,
   });
   assert.deepEqual(result, {
-    groupId: "120363000000@g.us",
+    groupId: "120363000001@g.us",
     inviteLink: "https://chat.whatsapp.com/example",
   });
-  assert.deepEqual(calls, ["getAllGroups", "getGroupInviteLink"]);
+  assert.deepEqual(calls, ["createGroup", "getGroupInviteLink"]);
 });

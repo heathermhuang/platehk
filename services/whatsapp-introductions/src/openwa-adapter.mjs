@@ -153,20 +153,9 @@ export class OpenWAAdapter {
   }
 
   async createGroup({ name, participants }) {
-    let groupId = "";
-    try {
-      const groups = await this.call("getAllGroups");
-      const existing = Array.isArray(groups) && groups.find((group) =>
-        String(group?.name || group?.formattedTitle || group?.contact?.name || "") === name,
-      );
-      groupId = normalizeChatId(existing?.id || existing?.chatId);
-    } catch {
-      // Group lookup is a retry-safety optimization; creation can continue without it.
-    }
-    if (!groupId) {
-      const result = await this.call("createGroup", [name, participants]);
-      groupId = normalizeChatId(result?.gid || result?.id || result);
-    }
+    // A group title cannot establish who is already in the group.
+    const result = await this.call("createGroup", [name, participants]);
+    const groupId = normalizeChatId(result?.gid || result?.id || result);
     if (!groupId || !groupId.endsWith("@g.us")) throw new Error("OpenWA did not return a group ID");
     let inviteLink = "";
     try {

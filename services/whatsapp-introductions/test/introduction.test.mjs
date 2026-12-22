@@ -74,7 +74,7 @@ function harness() {
   };
 }
 
-async function reachPaidGroup(h) {
+async function reachCheckout(h) {
   const buyerIntent = buyerStartMessage({
     plate: "AB 123",
     budgetHkd: 20000,
@@ -95,7 +95,7 @@ async function reachPaidGroup(h) {
   state = await h.store.read((value) => value);
   match = state.matches[match.id];
   const payment = state.payments[match.paymentId];
-  await h.workflow.handleCheckoutEvent({
+  return {
     eventId: "evt_1",
     matchId: match.id,
     leadId: lead.id,
@@ -104,12 +104,18 @@ async function reachPaidGroup(h) {
     amountTotal: 19900,
     currency: "hkd",
     paymentStatus: "paid",
-  });
-  state = await h.store.read((value) => value);
+  };
+}
+
+async function reachPaidGroup(h) {
+  const event = await reachCheckout(h);
+  await h.workflow.handleCheckoutEvent(event);
+  const state = await h.store.read((value) => value);
+  const match = state.matches[event.matchId];
   return {
-    lead: state.leads[lead.id],
+    lead: state.leads[event.leadId],
     match: state.matches[match.id],
-    payment: state.payments[payment.id],
+    payment: state.payments[match.paymentId],
     introduction: Object.values(state.introductions)[0],
   };
 }
@@ -280,4 +286,51 @@ test("failed, canceled and malformed refund responses never claim a completed re
     assert.equal(Object.values(state.outbox).find(a => a.type === "refund").status, "dead");
     assert.equal(h.sent.some(item => item.text.includes("has issued the introduction-fee refund")), false);
   }
+});
+
+for (const reason of ["deadline", "swept", "inactive", "reservation", "lead deadline"]) {
+  test(`paid checkout with stale consent requires review without disclosure or refund (${reason})`, async () => {
+    const h = harness();
+    const event = await reachCheckout(h);
+    if (["deadline", "swept"].includes(reason)) h.advance(30 * 60 * 1000);
+    if (reason === "swept") await h.workflow.sweep();
+    await h.store.transact(state => {
+      const lead = state.leads[event.leadId];
+      if (reason === "inactive") lead.status = "expired";
+      if (reason === "reservation") lead.reservedMatchId = "other";
+      if (reason === "lead deadline") lead.expiresAt = lead.createdAt;
+    });
+    await h.workflow.handleCheckoutEvent(event);
+    await h.workflow.handleCheckoutEvent({ ...event, eventId: "repeat" });
+    const state = await h.store.read(value => value);
+    assert.equal(h.groups.length, 0);
+    assert.equal(h.refunds.length, 0);
+    assert.deepEqual(state.introductions, {});
+    assert.equal(Object.values(state.payments)[0].status, "review_required");
+    assert.equal((await h.workflow.status()).paymentsForReview, 1);
+    if (reason === "reservation") assert.equal(state.leads[event.leadId].reservedMatchId, "other");
+  });
+}
+
+test("a second notification after refund cannot reopen an introduction", async () => {
+  const h = harness();
+  const event = await reachCheckout(h);
+  await h.workflow.handleCheckoutEvent(event);
+  h.advance(25 * 60 * 60 * 1000);
+  await h.workflow.sweep();
+  await h.workflow.handleCheckoutEvent({ ...event, eventId: "repeat" });
+  assert.equal(h.groups.length, 1);
+  assert.equal(h.refunds.length, 1);
+  assert.equal(await h.store.read(s => Object.values(s.payments)[0].status), "refunded");
+});
+
+test("a queued group cannot outlive an expired lead", async () => {
+  const h = harness();
+  const event = await reachCheckout(h);
+  await h.workflow.handleCheckoutEvent(event, { drain: false });
+  h.advance(8 * 24 * 60 * 60 * 1000);
+  await h.workflow.sweep();
+  assert.equal(h.groups.length, 0);
+  assert.equal(h.refunds.length, 0);
+  assert.equal((await h.workflow.status()).paymentsForReview, 1);
 });

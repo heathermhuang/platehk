@@ -48,3 +48,16 @@ without creating another refund. Failed, canceled, malformed, or still-unresolve
 refunds after ten attempts become dead outbox actions and make health checks fail
 for operator follow-up. A pending refund does not close the group or send a refund
 completion message. These local transitions do not replace Stripe reconciliation.
+
+### Introduction exceptions
+
+An expired or superseded reservation cannot start a group. A late payment
+sets `review_required` in encrypted payment state, increments the internal
+`paymentsForReview` count and emits a generic manual review warning. Review
+the payment privately before deciding how to resolve it. This hold never
+issues a refund automatically. A repeated payment notification cannot
+reopen a refunded match.
+
+Each creation attempt requests a fresh group for the approved pair. If the
+provider created a group but failed before returning its ID, a retry can
+create a duplicate. Never use a group title to recover an invite.
