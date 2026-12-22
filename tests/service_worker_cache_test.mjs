@@ -114,3 +114,68 @@ test('runtime cache rejection leaves the live response available and a network r
   assert.deepEqual(await (await offline.response).json(), {version: 'cached'});
   await offline.lifetime;
 });
+
+test('only public assets and auction data can use the offline cache', async () => {
+  for (const path of ['/api/vision_session', '/api/new', '/account', '/contact.html', '/_market/fixture.json']) {
+    const writes = [];
+    const event = {
+      request: new Request(origin + path),
+      respondWith(promise) { this.response = promise; },
+      waitUntil(promise) { this.lifetime = promise; },
+    };
+    loadWorker(async () => Response.json({}, {headers:{'cache-control':'no-store'}}),
+      {put: () => writes.push(path)}).get('fetch')(event);
+    await event.lifetime;
+    assert.deepEqual(writes, []);
+    assert.equal(event.response, undefined, path);
+  }
+});
+
+test('private and no-store responses are excluded during installation and runtime', async () => {
+  for (const directive of ['No-Store', 'max-age=30, Private="Set-Cookie"']) {
+    const fetch = async () => Response.json({}, {headers:{'cache-control': directive}});
+    const writes = [];
+    const cache = {put: () => writes.push(true)};
+    const live = serve(fetch, cache);
+    await live.lifetime;
+    assert.equal((await live.response).status, 200);
+    assert.equal(writes.length, 0);
+    let ready;
+    loadWorker(fetch, cache).get('install')({waitUntil(promise) { ready = promise; }});
+    await ready;
+    assert.equal(writes.length, 0);
+  }
+});
+
+test('public search can read a saved JSON result offline without caching API responses', async () => {
+  const request = new Request(origin + '/api/search?q=AA88');
+  const writes = [];
+  let saved = Response.json({total: 1});
+  const cache = {match: async req => req.url === request.url ? saved : undefined,
+    put: (...args) => writes.push(args)};
+  function lookup(fetch, req = request) {
+    const event = {
+      request: req,
+      respondWith(promise) { this.response = promise; },
+      waitUntil(promise) { this.lifetime = promise; },
+    };
+    loadWorker(fetch, cache).get('fetch')(event);
+    return event;
+  }
+  const online = lookup(async () => Response.json({total: 2}));
+  await online.lifetime;
+  assert.deepEqual(await (await online.response).json(), {total: 2});
+  assert.equal(writes.length, 0);
+  const offline = async () => { throw new Error('offline'); };
+  assert.deepEqual(await (await lookup(offline).response).json(), {total: 1});
+  for (saved of [
+    undefined,
+    new Response('html'),
+    Response.json({}, {headers: {'cache-control': 'private'}}),
+    Response.json({}, {headers: {'cache-control': 'no-store'}}),
+  ]) {
+    await assert.rejects(lookup(offline).response, /offline/);
+  }
+  const authenticated = new Request(request, {headers: {authorization: 'fixture'}});
+  assert.equal(lookup(offline, authenticated).response, undefined);
+});

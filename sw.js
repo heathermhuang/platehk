@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'v187';
+const CACHE_VERSION = 'v188';
 const CACHE_PREFIX = 'pvrm-static-';
 const CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;
 // Shell pages and non-discoverable requests are authored; their script and
@@ -133,11 +133,24 @@ const RUNTIME_ASSETS = [
 ];
 const ASSETS = [...new Set([...SHELL_PAGES, ...SHELL_ASSETS, ...RUNTIME_ASSETS])];
 
-function canCacheResponse(url, response) {
-  if (!response.ok) return false;
+const shellPaths = new Set(SHELL_PAGES.map(path => new URL(path, self.location.href).pathname));
+
+function publicAsset(url) {
+  if (url.origin !== self.location.origin) return false;
+  const path = url.pathname;
+  return shellPaths.has(path)
+    || /^\/assets\/[\w./-]+\.(?:js|mjs|css|svg|png|woff2)$/.test(path)
+    || /^\/data\/(?:[\w.-]+\/)*[\w.-]+\.json$/.test(path)
+    || /^\/(?:plates|auction-results)\/[\w/-]+\.html$/.test(path);
+}
+
+function canUseResponse(url, response) {
+  if (!response?.ok) return false;
+  if (response.url && response.url !== url.href && !publicAsset(new URL(response.url))) return false;
+  if (/(?:^|,)\s*(?:no-store|private)\s*(?:,|=|$)/i.test(response.headers.get('cache-control') || '')) return false;
   const pathname = url.pathname;
   const dataDirectory = /\/data\/(?:issues|all\.(?:char1|bigram|prefix2)|tvrm_(?:physical|eauction|legacy))\//;
-  if (!pathname.endsWith('.json') && !dataDirectory.test(pathname)) return true;
+  if (pathname !== '/api/search' && !pathname.endsWith('.json') && !dataDirectory.test(pathname)) return true;
   const type = (response.headers.get('content-type') || '').split(';', 1)[0].trim().toLowerCase();
   return type === 'application/json' || /^application\/[a-z0-9._-]+\+json$/.test(type);
 }
@@ -149,7 +162,7 @@ self.addEventListener('install', (event) => {
       const results = await Promise.allSettled(ASSETS.map(async (asset) => {
         const url = new URL(asset, self.location.href);
         const response = await fetch(url.href);
-        if (!canCacheResponse(url, response)) throw new Error('Unexpected precache response');
+        if (!publicAsset(url) || !canUseResponse(url, response)) throw new Error('Unexpected precache response');
         await cache.put(url.href, response);
       }));
       const failed = results.filter((r) => r.status === 'rejected').length;
@@ -170,21 +183,22 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;
-  if (req.headers.has("authorization")) return;
+  if (url.origin !== self.location.origin || req.headers.has("authorization")) return;
+  // Only public assets can be written. An exact public search may also
+  // read a previously saved JSON result if the network is unavailable.
+  const writable = publicAsset(url);
+  if (!writable && url.pathname !== '/api/search') return;
   // Calendar exports confirm the current event, while the agenda can replay its cache.
   if (url.pathname.endsWith("/data/events.json") && req.headers.get("x-platehk-event-read") === "network") return;
-  if (["/search", "/search/"].includes(url.pathname) || url.pathname === "/api/market_signal" || url.pathname === "/api/listing-feed" || url.pathname === "/api/listings"
-      || url.pathname.startsWith("/api/contact/") || url.pathname.startsWith("/api/agent/")
-      || ["/contact.html", "/agent/claim", "/agent-claim", "/agent-claim.html"].includes(url.pathname)) return;
-
   const network = fetch(req);
-  event.waitUntil(network.then((response) => {
-    if (!canCacheResponse(url, response)) return;
+  if (writable) event.waitUntil(network.then((response) => {
+    if (!canUseResponse(url, response)) return;
     const copy = response.clone();
     return caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
   }).catch(() => {}));
-  event.respondWith(
-    network.catch(() => caches.open(CACHE_NAME).then((cache) => cache.match(req)))
-  );
+  event.respondWith(network.catch(async error => {
+    const saved = await (await caches.open(CACHE_NAME)).match(req);
+    if (!canUseResponse(url, saved)) throw error;
+    return saved;
+  }));
 });
