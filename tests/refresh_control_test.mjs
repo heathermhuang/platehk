@@ -451,3 +451,11 @@ test('collection requests a fresh observation after posting platform evidence',a
   const result=await run([{payload:{run:false,outcome:'unchanged',source_error_count:0}}],{fresh:true});
   assert.equal(result.status,0);assert.equal(result.calls[0].body.refresh,true);assert.equal(result.calls[0].body.force,false);
 });
+
+test('unsupported controller fields cannot become workflow outputs', async () => {
+  for (const field of [{scope:'other'}, {outcome:'other'}, {probe_id:'other'}, {run:'false'}]) {
+    const result = await run([{payload:{run:false, outcome:'pending', ...field}}]);
+    assert.notEqual(result.status, 0);
+    assert.equal(result.output, '');
+  }
+});
