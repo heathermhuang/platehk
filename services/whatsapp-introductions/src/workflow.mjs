@@ -38,6 +38,18 @@ function releaseLead(state, match) {
   if (lead?.reservedMatchId === match?.id) delete lead.reservedMatchId;
 }
 
+function activeReservation(lead, match, now) {
+  return lead?.status === "active" && Date.parse(lead.expiresAt) > now
+    && lead.reservedMatchId === match.id;
+}
+
+function holdPayment(state, payment, match) {
+  payment.status = "review_required";
+  match.status = "expired";
+  releaseLead(state, match);
+  console.warn("Introduction payment requires manual review due to stale consent");
+}
+
 function latestAvailableLead(state, plate, now) {
   return Object.values(state.leads)
     .filter((lead) => lead.plate === plate
@@ -349,10 +361,15 @@ export class IntroductionWorkflow {
         && event.paymentStatus === "paid"
         && event.currency === "hkd"
         && event.amountTotal === this.config.introFeeHkd * 100;
-      if (!valid || payment.status === "paid" || payment.status === "earned") return;
-      payment.status = "paid";
+      if (!valid || payment.status !== "open") return;
       payment.paymentIntentId = event.paymentIntentId;
       payment.paidAt = iso(now);
+      if (match.status !== "awaiting_payment" || !(Date.parse(match.expiresAt) > now)
+          || !activeReservation(lead, match, now)) {
+        holdPayment(state, payment, match);
+        return;
+      }
+      payment.status = "paid";
       match.status = "paid";
       const introduction = {
         id: newId("I"),
@@ -456,6 +473,22 @@ export class IntroductionWorkflow {
         .filter((item) => item.status === "pending" && Date.parse(item.nextAttemptAt) <= now)
         .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))[0];
       if (!action) return null;
+      if (action.type === "create_group") {
+        const intro = state.introductions[action.payload.introductionId];
+        const match = state.matches[intro?.matchId];
+        const payment = state.payments[intro?.paymentId];
+        if (intro?.status !== "group_pending" || match?.status !== "paid" || payment?.status !== "paid"
+            || !activeReservation(state.leads[intro.leadId], match, now)) {
+          action.status = "done";
+          action.completedAt = iso(now);
+          delete action.payload.participants;
+          if (intro?.status === "group_pending" && ["paid", "expired"].includes(match?.status) && payment?.status === "paid") {
+            intro.status = "review_required";
+            holdPayment(state, payment, match);
+          }
+          return { type: "skipped" };
+        }
+      }
       action.status = "processing";
       action.attempts += 1;
       action.startedAt = iso(now);
@@ -470,6 +503,7 @@ export class IntroductionWorkflow {
       for (let count = 0; count < 25; count += 1) {
         const action = await this.nextAction();
         if (!action) break;
+        if (action.type === "skipped") continue;
         try {
           const result = await this.performAction(action);
           await this.completeAction(action, result);
@@ -654,6 +688,7 @@ export class IntroductionWorkflow {
       leads: Object.values(state.leads).reduce((counts, item) => ({ ...counts, [item.status]: (counts[item.status] || 0) + 1 }), {}),
       matches: Object.values(state.matches).reduce((counts, item) => ({ ...counts, [item.status]: (counts[item.status] || 0) + 1 }), {}),
       introductions: Object.values(state.introductions).reduce((counts, item) => ({ ...counts, [item.status]: (counts[item.status] || 0) + 1 }), {}),
+      paymentsForReview: Object.values(state.payments).filter(item => item.status === "review_required").length,
       outboxPending: Object.values(state.outbox).filter((item) => item.status === "pending" || item.status === "processing").length,
       outboxDead: Object.values(state.outbox).filter((item) => item.status === "dead").length,
     }));
