@@ -17,6 +17,7 @@ TEXT_EXTENSIONS = {
     ".md",
     ".txt",
     ".json",
+    ".jsonc",
     ".yml",
     ".yaml",
     ".sh",
@@ -28,6 +29,14 @@ TEXT_EXTENSIONS = {
 FINDER_DUPLICATE_RE = re.compile(r" \d+(?:\.[^.]+)?$")
 
 PATTERNS = [
+    ("stripe_key", re.compile(r"\b[rs]k_(?:live|test)_[A-Za-z0-9]{20,}\b")),
+    ("stripe_webhook", re.compile(r"\bwhsec_[A-Za-z0-9]{20,}\b")),
+    ("github_token", re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{60,})\b")),
+    # Legacy Cloudflare bearer strings have no unique prefix. Require assignment context.
+    ("cloudflare_token", re.compile(
+        r"""(?i)\b(?:cloudflare|cf)_api_token["']?\s*[:=]\s*["']?[a-z0-9_-]{40,}(?![a-z0-9_-])"""
+    )),
+    ("cloudflare_token", re.compile(r"\bcfat_[A-Za-z0-9_-]{30,}")),
     ("openai_api_key", re.compile(r"\bsk-(?:proj-)?[A-Za-z0-9_-]{20,}\b")),
     ("telegram_bot_token", re.compile(r"\b\d{8,12}:[A-Za-z0-9_-]{30,}\b")),
     ("aws_access_key_id", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
@@ -82,7 +91,7 @@ def scan_file(path: Path) -> list[tuple[str, int, str]]:
             continue
         for name, pattern in PATTERNS:
             if pattern.search(line):
-                findings.append((name, lineno, line.strip()))
+                findings.append((name, lineno, "[redacted]"))
     return findings
 
 
@@ -97,8 +106,8 @@ def main() -> int:
         return 0
 
     print("Potential tracked secrets found:")
-    for name, rel, lineno, line in findings:
-        print(f"- {rel}:{lineno} [{name}] {line[:200]}")
+    for name, rel, lineno, _ in findings:
+        print(f"- {rel}:{lineno} [{name}]")
     return 1
 
 
