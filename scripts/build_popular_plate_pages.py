@@ -93,6 +93,11 @@ STATIC_PAGES = [
 ]
 
 
+def script_json(value: dict) -> str:
+    """Keep dataset text inside the HTML script element without changing the JSON value."""
+    return json.dumps(value, ensure_ascii=False).replace("<", r"\u003c")
+
+
 def load_json(path: Path):
     return json.loads(path.read_text())
 
@@ -610,7 +615,7 @@ def render_page(entries_by_norm: dict[str, dict], entry: dict, related: list[dic
     <meta name="twitter:image:alt" content="Plate.hk Hong Kong vehicle registration marks database logo" />
     <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg?v=20260827-05" />
     <link rel="alternate" type="application/json" href="https://plate.hk/api/search?dataset=all&amp;q={plate_norm}&amp;sort=amount_desc&amp;page=1&amp;page_size=200" title="{html.escape(plate)} auction records as JSON" />
-    <script type="application/ld+json">{json.dumps(ld_json, ensure_ascii=False)}</script>
+    <script type="application/ld+json">{script_json(ld_json)}</script>
     <link rel="stylesheet" href="../assets/ledger.css?v={INFO_CSS_VERSION}" />
     <style>
       :root {{
@@ -791,7 +796,7 @@ def render_index(entries: list[dict]) -> str:
     <meta name="twitter:description" content="快速瀏覽熱門香港車牌的歷史公開拍賣成交結果與官方來源。" />
     <meta name="twitter:image" content="https://plate.hk/assets/logo.svg" />
     <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg?v=20260827-05" />
-    <script type="application/ld+json">{json.dumps(ld_json, ensure_ascii=False)}</script>
+    <script type="application/ld+json">{script_json(ld_json)}</script>
     <meta name="theme-color" content="#f4f1e8" />
     <link rel="stylesheet" href="../assets/ledger.css?v={INFO_CSS_VERSION}" />
     <style>
@@ -907,7 +912,7 @@ def render_directory(entries: list[dict]) -> str:
     <meta name="description" content="按號碼類型瀏覽 {len(entries)} 個香港車牌歷史拍賣結果頁，查看成交日期、價錢及官方來源。">
     <meta name="robots" content="index,follow,max-image-preview:large">
     <link rel="canonical" href="{canonical}">
-    <script type="application/ld+json">{json.dumps(ld_json, ensure_ascii=False)}</script>
+    <script type="application/ld+json">{script_json(ld_json)}</script>
     <link rel="stylesheet" href="/assets/ledger.css?v={INFO_CSS_VERSION}">
     <style>.directory-wrap{{max-width:1120px;margin:auto;padding:28px 18px 60px}}.directory-wrap h1{{font-size:clamp(28px,4vw,44px)}}.directory-wrap section{{margin-top:30px}}.directory-wrap section p{{color:var(--muted)}}.directory-list{{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px 20px;list-style:none;padding:0}}.directory-list li{{padding:8px;border-bottom:1px solid var(--line)}}.directory-list a{{font-weight:800}}.directory-list span{{display:block;font-size:12px;color:var(--muted);margin-top:3px}}</style>
     <link rel="stylesheet" href="/assets/ux.css?v=20260928-01"><script defer src="/assets/ux.js?v=20260928-01"></script>
@@ -1100,7 +1105,7 @@ def render_about(stats: dict[str, dict]) -> str:
     <meta name="twitter:image" content="https://plate.hk/assets/logo.svg" />
     <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg?v=20260827-05" />
     <link rel="alternate" type="application/json" href="https://plate.hk/api/v1/index.json" title="Plate.hk public API dataset index" />
-    <script type="application/ld+json">{json.dumps(ld_json, ensure_ascii=False)}</script>
+    <script type="application/ld+json">{script_json(ld_json)}</script>
     <link rel="stylesheet" href="./assets/ledger.css?v={INFO_CSS_VERSION}" />
     <style>
       :root {{ --bg:#f4f1e8; --panel:#fffaf0; --line:#c9c0ad; --ink:#1d1b17; --muted:#5f594d; --accent:#3a5d4b; }}
