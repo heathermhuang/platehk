@@ -114,8 +114,8 @@ test('a blank single line keeps the double-line record identity', async ({ page 
       result_status: 'sold',
       auction_date: '2026-03-28',
       dataset_key: 'pvrm',
-      source_url: 'https://fixture.test/default.pdf',
-      pdf_url_en: 'https://fixture.test/localized.xlsx?download=1&sheet=2',
+      source_url: 'https://www.td.gov.hk/default.pdf',
+      pdf_url_en: 'https://www.td.gov.hk/localized.xlsx?download=1&sheet=2',
     }],
   } }));
   await page.goto('/?lang=en&q=AB88');
@@ -126,13 +126,26 @@ test('a blank single line keeps the double-line record identity', async ({ page 
   await expect(detail).toHaveAttribute('aria-label', /AB 88/);
   await expect(detail.locator('.double-plate span')).toHaveText(['AB', '88']);
   const source = row.locator('.col-source a');
-  await expect(source).toHaveAttribute('href', 'https://fixture.test/localized.xlsx?download=1&sheet=2');
+  await expect(source).toHaveAttribute('href', 'https://www.td.gov.hk/localized.xlsx?download=1&sheet=2');
   await expect(source).toHaveAttribute('title', 'View source file');
   await capturePosterQr(page);
   await row.locator('.row-share-btn').click();
   await expect(page.locator('#sharePreview')).toHaveAttribute('src', /^data:image\/png/);
   const expected = new URL('/?lang=en&q=AB88', page.url()).href;
   await expect.poll(() => page.evaluate(() => window.capturedPosterQr)).toBe(expected);
+});
+
+test('untrusted localized sources leave the result and share action intact', async ({ page }) => {
+  await page.route('**/api/search?*', route => route.fulfill({ json: {
+    total: 1,
+    rows: [{ single_line: 'AB 88', amount_hkd: 1000, result_status: 'sold',
+      auction_date: '2026-03-28', dataset_key: 'pvrm',
+      pdf_url_en: 'https://fixture.test/localized.xlsx?download=1&sheet=2' }],
+  } }));
+  await page.goto('/?lang=en&q=AB88');
+  const row = page.locator('#rows tr[data-plate="AB88"]');
+  await expect(row.locator('.row-share-btn')).toBeVisible();
+  await expect(row.locator('.col-source a')).toHaveCount(0);
 });
 
 test('editing a plate retires navigation from the previous results', async ({page}) => {
