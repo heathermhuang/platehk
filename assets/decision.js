@@ -1,3 +1,4 @@
+import { trustedAuctionSource } from './auction-source.mjs';
 import './auction-outcomes.js';
 import { normalize, validQuery } from './search-key.mjs';
 import { parseFilters, filterKeys, comparisonPlateKey as plateOf } from './auction-filters.mjs';
@@ -16,10 +17,8 @@ const notice = value => {const el=document.querySelector('#decisionNotice');if(e
 const detailHref = plate => `/plate.html?q=${encodeURIComponent(plate)}&lang=${lang}`;
 function link(label,href) { const a=make('a',label);a.href=href;return a; }
 function sourceUrl(row) {
-  for(const raw of [row.pdf_url,row.source_url])try { if(typeof raw!=='string'||!raw.trim())continue;const u=new URL(raw,'https://plate.hk/');
-    if(u.protocol==='https:' && ['plate.hk','www.plate.hk','td.gov.hk','www.td.gov.hk'].includes(u.hostname))return u.href;
-  }catch{}
-  return null;
+  const source = trustedAuctionSource(row.pdf_url) || trustedAuctionSource(row.source_url);
+  return source && new URL(source, 'https://plate.hk/').href;
 }
 const priceOf = row => window.PlateAuctionOutcomes.format(row, lang);
 const datasetName = key => ({pvrm:'PVRM',tvrm_physical:text('TVRM 實體拍賣','TVRM physical'),tvrm_eauction:text('拍牌易','E-auction'),tvrm_legacy:'TVRM 1973–2006'})[key] || key;

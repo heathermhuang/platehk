@@ -99,12 +99,19 @@ def load_json(path: Path):
 
 def source_url(row: dict) -> str:
     raw = str(row.get("pdf_url") or "").strip()
-    if raw.startswith("./"):
-        return f"{SITE_URL}/{raw[2:]}"
-    parsed = urlparse(raw)
-    if parsed.scheme in {"http", "https"} and parsed.hostname in {"td.gov.hk", "www.td.gov.hk"}:
+    if re.search(r"[\\\x00-\x1f\x7f]", raw):
+        return ""
+    if re.match(r"^(?:\./|/)?(?:data|auction-sources)/", raw):
+        raw = f"{SITE_URL}/{raw.removeprefix('./').lstrip('/')}"
+    try:
+        parsed = urlparse(raw)
+        if parsed.scheme != "https" or parsed.username is not None or parsed.port not in (None, 443):
+            return ""
+    except ValueError:
+        return ""
+    if parsed.hostname in {"td.gov.hk", "www.td.gov.hk", "e-auction.td.gov.hk"}:
         return raw
-    if parsed.scheme == "https" and parsed.netloc == "plate.hk" and parsed.path.startswith("/auction-sources/"):
+    if parsed.hostname == "plate.hk" and parsed.path.startswith(("/auction-sources/", "/data/")):
         return raw
     return ""
 

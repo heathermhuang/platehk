@@ -927,6 +927,8 @@ class FrontendContractsTests(unittest.TestCase):
         )
         official = "https://www.td.gov.hk/filemanager/example.pdf"
         self.assertEqual(module.source_url({"pdf_url": official}), official)
+        for invalid in ("http://www.td.gov.hk/test.pdf", "https://user@td.gov.hk/test.pdf", "./other/file"):
+            self.assertEqual(module.source_url({"pdf_url": invalid}), "")
         self.assertEqual(module.source_url({"pdf_url": "https://example.com/source.pdf"}), "")
         self.assertEqual(module.source_url({"pdf_url": "javascript:alert(1)"}), "")
         self.assertIn("p.&lt;2&gt;", module.source_link_html({"pdf_url": official, "page": "<2>"}))

@@ -1,3 +1,4 @@
+import { trustedAuctionSource } from "../../assets/auction-source.mjs";
 import { CHILD_DATASETS, canonicalIssue, issueLookupKey, validIssueId } from "../../assets/auction-datasets.mjs";
 import { readIndexCandidates, readLocalIndexPage, scanIndexPage } from "./auction-index.mjs";
 import { collectSearchMatches, plateNormForRow, sortSearchMatches } from "./auction-search.mjs";
@@ -70,6 +71,14 @@ function isLocalDevelopmentRequest(request) {
   return hostname === "localhost" || hostname === "127.0.0.1";
 }
 
+function publicSourceRow(row) {
+  const result = { ...row };
+  for (const key of ["pdf_url", "source_url", "archived_pdf_url", "pdf_url_en", "pdf_url_zh", "source_url_en", "source_url_zh"]) {
+    if (Object.hasOwn(result, key)) result[key] = trustedAuctionSource(result[key]);
+  }
+  return result;
+}
+
 function buildSearchPayload(dataset, query, issue, mode, sort, page, pageSize, total, rows) {
   return {
     dataset,
@@ -101,7 +110,7 @@ async function loadAllVisibleTotal(env, request) {
 }
 
 function publicIssueMetadata(dataset, issue, auctionMeta) {
-  const archivedPdf = issue.archived_pdf_url || auctionMeta?.archived_pdf_url;
+  const archivedPdf = trustedAuctionSource(issue.archived_pdf_url || auctionMeta?.archived_pdf_url);
   return {
     ...(dataset === "all"
       ? {
@@ -120,7 +129,7 @@ function publicIssueMetadata(dataset, issue, auctionMeta) {
       ? (auctionMeta?.year_range == null ? null : String(auctionMeta.year_range))
       : String(issue.year_range),
     is_lny: issue.is_lny != null ? Boolean(issue.is_lny) : Boolean(auctionMeta?.is_lny),
-    pdf_url: archivedPdf || issue.pdf_url || auctionMeta?.pdf_url || null,
+    pdf_url: archivedPdf || trustedAuctionSource(issue.pdf_url || auctionMeta?.pdf_url),
     ...(archivedPdf ? { archived_pdf_url: archivedPdf } : {}),
     total_sale_proceeds_hkd: issue.total_sale_proceeds_hkd == null
       ? (auctionMeta?.total_sale_proceeds_hkd == null ? null : Number(auctionMeta.total_sale_proceeds_hkd))
@@ -206,7 +215,7 @@ async function loadStaticResults(env, request, dataset, sort, page, pageSize) {
   ]);
   // The aggregate preset already has the public row shape.
   const mapped = combined && usePreset
-    ? rows
+    ? rows.map(publicSourceRow)
     : rows.map(row => mapStaticRow(row, dataset, auctionMap?.get(String(row?.auction_date || "")) || null));
   const ordered = usePreset ? mapped : sortRowsForResults(mapped, sort);
   return {
@@ -252,7 +261,7 @@ async function searchStaticAll(env, request, query, issue, sort, mode, page, pag
   if (!isLocalDevelopmentRequest(request)) throw new ApiError("search_index_unavailable", 503);
   const cached = await readLocalIndexPage(env, request, query, sort, page, pageSize);
   if (cached) {
-    const payload = buildSearchPayload("all", query, null, mode, sort, page, pageSize, cached.total, cached.rows);
+    const payload = buildSearchPayload("all", query, null, mode, sort, page, pageSize, cached.total, cached.rows.map(publicSourceRow));
     // The original hot-cache payload predates the mode field.
     if (cached.source === "hot") delete payload.mode;
     return payload;

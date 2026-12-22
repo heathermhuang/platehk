@@ -274,8 +274,9 @@
           .map((r) => {
             const ok = r.pdf_ok ? `<span class="ok">${esc(t("ok"))}</span>` : `<span class="bad">${esc(t("missing"))}</span>`;
             const issue = esc(r.issue_label || r.issue_date || "");
-            const pdf = r.pdf_url
-              ? `<a href="${esc(r.pdf_url)}" target="_blank" rel="noopener">${esc(r.local_name || "PDF")}</a>
+            const pdfHref = window.PlateAuctionSource.trustedAuctionSource(r.pdf_url);
+            const pdf = pdfHref
+              ? `<a href="${esc(pdfHref)}" target="_blank" rel="noopener">${esc(r.local_name || "PDF")}</a>
                  <div class="muted pdf-meta">${esc(r.pdf_title || "")}</div>
                  <details><summary>${lang==="en"?"File details":"檔案詳情"}</summary><div class="muted pdf-meta"><code>${esc(r.local_path || "")}</code></div><span>${esc(String(r.size || 0))} bytes</span></details>`
               : `<div class="muted"><code>${esc(r.local_path || "")}</code></div>`;

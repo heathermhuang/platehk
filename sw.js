@@ -39,6 +39,8 @@ const SHELL_ASSETS = [
   "./assets/auction-outcomes.js?v=20261114-01",
   "./assets/auction-result-page.js?v=20261128-02",
   "./assets/auction-result-page.mjs",
+  "./assets/auction-source.js?v=20261222-01",
+  "./assets/auction-source.mjs",
   "./assets/auction-tools.js?v=20261128-06",
   "./assets/audit.js?v=20261128-06",
   "./assets/camera.js?v=20261114-01",

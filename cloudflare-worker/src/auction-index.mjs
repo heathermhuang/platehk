@@ -1,3 +1,4 @@
+import { trustedAuctionSource } from "../../assets/auction-source.mjs";
 import {
   BIGRAM_DIRECTORY, BROWSE_PATH_PATTERN, CHAR_DIRECTORY, COMPACT_ROW, MAX_BROWSE_SHARD_ROWS, MAX_BROWSE_SHARDS,
   MIN_COMPACT_ROW_FIELDS, RESULT_STATE, ROW_METADATA, SCHEMA_VERSION,
@@ -53,6 +54,9 @@ function rowsFromIndexPayload(decoded) {
   };
 }
 
+// A browse scan reuses the same auction metadata for many thousands of rows.
+const validatedSources = new WeakMap();
+
 function inflateCompleteSearchIndexRow(compact, meta) {
   if (!Array.isArray(compact) || compact.length < MIN_COMPACT_ROW_FIELDS) return null;
   const rowMeta = Array.isArray(meta?.row_metadata?.[compact[COMPACT_ROW.metadata]])
@@ -62,6 +66,14 @@ function inflateCompleteSearchIndexRow(compact, meta) {
     ? meta.result_states[compact[COMPACT_ROW.result_state]]
     : [null, null];
   if (!rowMeta) return null;
+  let sources = validatedSources.get(rowMeta);
+  if (!sources) {
+    sources = {
+      pdf_url: trustedAuctionSource(rowMeta[ROW_METADATA.pdf_url]),
+      source_url: trustedAuctionSource(rowMeta[ROW_METADATA.source_url]),
+    };
+    validatedSources.set(rowMeta, sources);
+  }
   return {
     dataset_key: rowMeta[ROW_METADATA.dataset_key] == null ? "" : String(rowMeta[ROW_METADATA.dataset_key]),
     auction_key: rowMeta[ROW_METADATA.auction_key] == null ? "" : String(rowMeta[ROW_METADATA.auction_key]),
@@ -73,8 +85,7 @@ function inflateCompleteSearchIndexRow(compact, meta) {
     single_line: compact[COMPACT_ROW.single_line] || null,
     double_line: Array.isArray(compact[COMPACT_ROW.double_line]) ? compact[COMPACT_ROW.double_line] : null,
     amount_hkd: compact[COMPACT_ROW.amount_hkd] == null ? null : Number(compact[COMPACT_ROW.amount_hkd]),
-    pdf_url: rowMeta[ROW_METADATA.pdf_url] || null,
-    source_url: rowMeta[ROW_METADATA.source_url] || null,
+    ...sources,
     source_format: rowMeta[ROW_METADATA.source_format] || null,
     source_type: rowMeta[ROW_METADATA.source_type] || null,
     source_sheet: rowMeta[ROW_METADATA.source_sheet] || null,

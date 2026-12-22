@@ -1,3 +1,4 @@
+import { trustedAuctionSource } from "../../assets/auction-source.mjs";
 import { handleApiRequest } from "./api.mjs";
 
 const copy = {
@@ -70,14 +71,8 @@ function escapeHtml(value) {
 }
 
 function sourceLink(value, origin) {
-  if (!value) return "";
-  try {
-    const source = new URL(value, origin);
-    if (source.username || source.password) return "";
-    return source.protocol === "https:" || source.origin === origin ? source.href : "";
-  } catch {
-    return "";
-  }
+  const safe = trustedAuctionSource(value);
+  return safe ? new URL(safe, origin).href : "";
 }
 
 function renderRow(row, labels, origin) {

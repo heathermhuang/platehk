@@ -6,6 +6,7 @@ import hashlib
 import json
 import re
 import shutil
+import subprocess
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from functools import partial
@@ -408,6 +409,7 @@ def build_assets(target: Path, *, require_market_snapshot: bool = False, allow_s
     write_json(api_v1_dir / "index.json", published_index)
 
     build_complete_search_index(load_complete_search_index_rows(tracked_api), api_v1_dir / "all")
+    subprocess.run(["node", ROOT / "scripts/sanitize_auction_sources.mjs", api_v1_dir], check=True)
     stamp_browser_assets(target, server_only_roots=(PRIVATE_MARKET_ASSET_ROOT,))
 
 

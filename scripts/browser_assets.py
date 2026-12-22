@@ -26,12 +26,13 @@ STAMPED_ASSETS = (
     "auction-outcomes.js", "camera.js", "audit.js", "api-page.js", "search-key.js", "auction-tools.js",
     "auction-datasets.js", "index.preferences.js", "index.market.js", "plate.market.js", "contact-unlock.js",
     "request-deadline.js", "auction-event-range.js", "auction-event-feed.js", "auction-result-page.js",
-    "changelog.js",
+    "changelog.js", "auction-source.js",
 )
 
 
 # The raw homepage uses these classic scripts in both HTTP and file mode.
 HOMEPAGE_SCRIPT_DEPENDENCIES = {
+    "index.present.js": ("auction-source.js",),
     "index.browser.js": ("index.config.js",),
     "index.config.js": ("auction-datasets.js",),
     "index.state.js": ("auction-datasets.js",),
@@ -57,6 +58,7 @@ HOMEPAGE_SCRIPT_DEPENDENCIES = {
 
 
 CLASSIC_MODULES = {
+    "auction-source": ("PlateAuctionSource", ("trustedAuctionSource",)),
     "auction-datasets": (
         "PlateAuctionDatasets", ("CHILD_DATASETS", "DATASET_KEYS", "composeAuctionKey", "canonicalIssue", "issueLookupKey", "issueShardPath", "validIssueId"),
     ),

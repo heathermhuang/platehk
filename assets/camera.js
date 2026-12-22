@@ -691,7 +691,7 @@
         resultsEl.innerHTML = rows
           .map((row) => {
             const searchHref = `./index.html?lang=${currentLang}&q=${encodeURIComponent(normalizePlate(plateText(row)))}`;
-            const pdfHref = row.pdf_url || row.source_url || "";
+            const pdfHref = window.PlateAuctionSource.trustedAuctionSource(row.pdf_url || row.source_url);
             return `
               <article class="result-row">
                 <div class="result-head">
