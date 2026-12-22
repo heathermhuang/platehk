@@ -25,6 +25,13 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class WorkflowTests(unittest.TestCase):
+    def test_security_checkout_has_read_only_access_without_persisted_credentials(self):
+        workflow = (ROOT / ".github/workflows/security.yml").read_text()
+        self.assertIn("\npermissions:\n  contents: read\n\njobs:", workflow)
+        self.assertEqual(workflow.count("permissions:"), 1)
+        checkout = workflow.split("uses: actions/checkout@", 1)[1].split("      - name:", 1)[0]
+        self.assertIn("persist-credentials: false", checkout)
+
     def test_scheduled_workflows_use_ci_deploy_command(self) -> None:
         package = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
         self.assertIn("--require-market-snapshot", package["scripts"]["cf:deploy"])
