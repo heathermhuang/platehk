@@ -1,5 +1,6 @@
 beautifulsoup4==4.14.3
 openpyxl==3.1.5
-pdfplumber==0.11.9
+# The vendored pdfplumber extraction modules use this exact upstream pin.
+pdfminer.six==20251230
 xlrd==2.0.2
 pypdfium2==5.15.2

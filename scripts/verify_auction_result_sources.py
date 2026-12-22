@@ -13,7 +13,11 @@ import re
 from datetime import date
 from pathlib import Path
 
-import pdfplumber
+if __package__:
+    from ._vendor import pdfplumber
+else:
+    from _vendor import pdfplumber
+
 from verified_auction_rounds import load_verified_rounds
 
 TRADITIONAL_ROW = re.compile(
