@@ -12,7 +12,7 @@ import {
 import { configureOpenAiVision } from '../cloudflare-worker/src/vision-openai.mjs';
 import { SOURCE_PATHS } from '../scripts/deploy_refresh_worker.mjs';
 
-const env = { APP_SECURITY_TOKEN_SECRET: 'fixture-only-signing-key-at-least-32-bytes' };
+const env = { VISION_GUARD: {idFromName:n=>n,get:()=>({fetch:async()=>Response.json({ok:true})})}, APP_SECURITY_TOKEN_SECRET: 'fixture-only-signing-key-at-least-32-bytes' };
 const client = () => new Request('https://plate.test/api/vision_session', { headers: { 'user-agent': 'security-regression', 'cf-connecting-ip': '198.51.100.99' } });
 
 test('vision sessions fail closed without a dedicated signing secret', async () => {

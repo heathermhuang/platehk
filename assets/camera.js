@@ -76,6 +76,7 @@
           visionNotConfigured: "AI 辨識暫時不可用。請直接輸入車牌搜尋。",
           visionFailed: "AI 辨識服務暫時失敗。請重試這次辨識，或直接輸入車牌搜尋。",
           visionRateLimited: "辨識請求過於頻繁，請稍等片刻再試。",
+          visionDailyLimit: "今日的 AI 辨識額度已用完，於香港時間上午 8 時重設。你仍可手動輸入車牌搜尋。",
           visionCooldownActive: (seconds) => `辨識過於頻繁，系統會在 ${seconds} 秒後再接受新請求。`,
           visionOriginDenied: "此辨識請求來源不被接受，請從本站重新打開相機頁。",
           nonHongKongPlateIgnored: (label) => `偵測到${label}，已略過；請把香港車牌放進框內。`,
@@ -165,6 +166,7 @@
           visionNotConfigured: "AI scanning is unavailable. Enter the plate number manually.",
           visionFailed: "AI scanning is temporarily unavailable. Retry this scan or enter the plate manually.",
           visionRateLimited: "Too many AI scan requests. Please wait a moment and try again.",
+          visionDailyLimit: "The daily AI scan limit has been reached. It resets at 8 am Hong Kong time. You can still enter a plate manually.",
           visionCooldownActive: (seconds) => `Too many scans. New AI requests will be accepted again in ${seconds} seconds.`,
           visionOriginDenied: "This scan request origin was rejected. Please reopen the camera page from this site.",
           nonHongKongPlateIgnored: (label) => `${label} detected and ignored. Place the Hong Kong plate inside the frame.`,
@@ -262,6 +264,7 @@
       let latestRawText = "";
       let searchAbort = null;
       let visionCooldownUntil = 0;
+      let dailyLimitReached = false;
       let visionSessionToken = "";
       let visionSessionExpiresAt = 0;
 
@@ -670,7 +673,8 @@
         return visionSessionToken;
       }
 
-      function applyVisionCooldown(seconds) {
+      function applyVisionCooldown(seconds, daily = false) {
+        dailyLimitReached = daily;
         const safeSeconds = Math.max(1, Number(seconds) || 10);
         visionCooldownUntil = Date.now() + safeSeconds * 1000;
       }
@@ -836,7 +840,7 @@
         if (cooldownMs > 0) {
           const seconds = Math.max(1, Math.ceil(cooldownMs / 1000));
           setStatus("warn", t("statusError"));
-          ocrMetaEl.textContent = t("visionCooldownActive")(seconds);
+          ocrMetaEl.textContent = dailyLimitReached ? t("visionDailyLimit") : t("visionCooldownActive")(seconds);
           return;
         }
         if (!drawFrameToCanvas()) {
@@ -876,10 +880,10 @@
             if (code === "vision_not_configured") {
               throw new Error(t("visionNotConfigured"));
             }
-            if (code === "rate_limited") {
+            if (code === "rate_limited" || code === "vision_budget_exhausted") {
               const retryAfter = Number(resp.headers.get("Retry-After") || 0) || 10;
-              applyVisionCooldown(retryAfter);
-              const err = new Error(t("visionCooldownActive")(retryAfter));
+              applyVisionCooldown(retryAfter, code === "vision_budget_exhausted");
+              const err = new Error(dailyLimitReached ? t("visionDailyLimit") : t("visionCooldownActive")(retryAfter));
               err.code = "rate_limited";
               throw err;
             }

@@ -8,10 +8,15 @@ import { issueOAuthAccessToken } from '../cloudflare-worker/src/vision-auth.mjs'
 import worker from '../cloudflare-worker/src/index.mjs';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 
+const allowedGuard = {
+  idFromName: name => name,
+  get: () => ({fetch: async () => Response.json({ok:true,id:crypto.randomUUID()})}),
+};
+const durableObjects = {VISION_GUARD:{className:'VisionGuard',useSQLite:true}};
 let sequence = 0;
 async function client(run, settings = {}) {
   const calls = [];
-  const env = { APP_SECURITY_TOKEN_SECRET: 'fixture-signing-secret-at-least-32-bytes', VISION_PROVIDER: 'workers_ai', AI: { async run(...args) { calls.push(args); return run(...args); } }, ...settings };
+  const env = { VISION_GUARD: allowedGuard, APP_SECURITY_TOKEN_SECRET: 'fixture-signing-secret-at-least-32-bytes', VISION_PROVIDER: 'workers_ai', AI: { async run(...args) { calls.push(args); return run(...args); } }, ...settings };
   const headers = { origin: 'https://plate.test', 'user-agent': 'vision-regression', 'cf-connecting-ip': `192.0.2.${++sequence}` };
   const session = await handleApiRequest(new Request('https://plate.test/api/vision_session', { headers }), env, {});
   const { token } = await session.json();
@@ -140,7 +145,7 @@ test('unusable model confidence is zero rather than null', async () => {
 
 test('explicit OpenAI deployments retain Responses API compatibility', async () => {
   const original = globalThis.fetch;
-  const env = { APP_SECURITY_TOKEN_SECRET: 'fixture-signing-secret-at-least-32-bytes', OPENAI_API_KEY: 'test-only-provider-key' };
+  const env = { VISION_GUARD: allowedGuard, APP_SECURITY_TOKEN_SECRET: 'fixture-signing-secret-at-least-32-bytes', OPENAI_API_KEY: 'test-only-provider-key' };
   const headers = { origin: 'https://plate.test', 'user-agent': 'vision-regression', 'cf-connecting-ip': `192.0.2.${++sequence}` };
   const session = await handleApiRequest(new Request('https://plate.test/api/vision_session', { headers }), env, {});
   const { token } = await session.json(); headers.cookie = session.headers.get('set-cookie').split(';')[0]; headers['content-type'] = 'application/json'; headers['x-vision-token'] = token;
@@ -345,7 +350,7 @@ test('invalid OCR bearer is rejected before the request stream is consumed', asy
   const { request, observed } = streamedRequest('/api/vision_plate', repeatedChunks(1024, 4), {
     'content-type': 'application/json', authorization: 'Bearer invalid', 'cf-connecting-ip': '192.0.2.190',
   });
-  const response = await handleApiRequest(request, { VISION_PROVIDER: 'workers_ai', AI: { run() { assert.fail('must not infer'); } } }, {});
+  const response = await handleApiRequest(request, { VISION_GUARD: allowedGuard, VISION_PROVIDER: 'workers_ai', AI: { run() { assert.fail('must not infer'); } } }, {});
   assert.equal(response.status, 403);
   assert.equal(observed.bytes, 0);
 });
@@ -354,7 +359,7 @@ test('invalid bearer attempts cannot bypass the pre-authentication OCR IP limit'
   for (let attempt = 0; attempt < 180; attempt++) {
     const response = await handleApiRequest(new Request('https://plate.test/api/vision_plate', {
       method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer invalid', 'cf-connecting-ip': '192.0.2.191' }, body: '{}',
-    }), {}, {});
+    }), {VISION_GUARD:allowedGuard}, {});
     assert.equal(response.status, 403);
   }
   const { request, observed } = streamedRequest('/api/vision_plate', repeatedChunks(1024, 4), {
@@ -371,7 +376,7 @@ async function oauth() {
     const privateJwk = { ...await crypto.subtle.exportKey('jwk', pair.privateKey), kid: 'fixture' };
     const publicJwk = { ...await crypto.subtle.exportKey('jwk', pair.publicKey), kid: 'fixture' };
     const client = { client_id: 'fixture-client', client_secret: 'fixture-secret', scopes: ['vision:ocr'], token_ttl_seconds: 300 };
-    const env = { OAUTH_ISSUER: 'https://plate.test', OAUTH_JWT_PRIVATE_JWK: JSON.stringify(privateJwk), OAUTH_JWKS_JSON: JSON.stringify({ keys: [publicJwk] }), OAUTH_CLIENTS_JSON: JSON.stringify({ [client.client_id]: client }) };
+    const env = { VISION_GUARD:allowedGuard, OAUTH_ISSUER: 'https://plate.test', OAUTH_JWT_PRIVATE_JWK: JSON.stringify(privateJwk), OAUTH_JWKS_JSON: JSON.stringify({ keys: [publicJwk] }), OAUTH_CLIENTS_JSON: JSON.stringify({ [client.client_id]: client }) };
     const issued = await issueOAuthAccessToken(new Request('https://plate.test/api/oauth/token'), env, client);
     oauthFixture = { env, token: issued.access_token };
   }
@@ -411,7 +416,7 @@ test('OAuth form ingestion is byte-bounded while legitimate token issuance works
 
 test('Workers runtime preserves body rejection and legitimate MCP behavior', async () => {
   const mf = new Miniflare(convertV4MiniflareOptions({
-    modules: plateWorkerModules,
+    modules: plateWorkerModules, durableObjects,
     compatibilityDate: '2026-03-24', compatibilityFlags: ['nodejs_compat'],
   }));
   try {
@@ -437,7 +442,7 @@ test('native Workerd sends OpenAI OCR only to the configured endpoint and reject
   const calls = [];
   let redirect = false;
   const mf = new Miniflare(convertV4MiniflareOptions({
-    modules: plateWorkerModules,
+    modules: plateWorkerModules, durableObjects,
     compatibilityDate: config.compatibility_date,
     compatibilityFlags: config.compatibility_flags,
     bindings: {
@@ -478,4 +483,56 @@ test('native Workerd sends OpenAI OCR only to the configured endpoint and reject
     assert.deepEqual(await rejected.json(), {error: 'vision_upstream_error'});
     assert.deepEqual(calls, Array(2).fill('https://api.openai.com/v1/responses'));
   } finally { await mf.dispose(); }
+});
+
+test('unavailable or exhausted admission blocks paid calls before inference', async () => {
+  const blocked = await client(() => result({plate:'AB88'}), {VISION_GUARD:{
+    idFromName:key=>key,
+    get:key=>({fetch:async()=>key==='vision:daily'
+      ? Response.json({error:'vision_budget_exhausted'}, {status:429,headers:{'retry-after':'600'}})
+      : Response.json({ok:true})}),
+  }});
+  const response = await blocked.post();
+  assert.equal(response.status,429);
+  assert.equal(response.headers.get('retry-after'),'600');
+  assert.equal(blocked.calls.length,0);
+  const missing = await handleApiRequest(new Request('https://plate.test/api/vision_session',{headers:{origin:'https://plate.test'}}), {
+    APP_SECURITY_TOKEN_SECRET:'fixture-signing-secret-at-least-32-bytes',
+  });
+  assert.equal(missing.status,503);
+});
+
+test('every transient OCR retry must reserve separately', async () => {
+  let attempts=0;
+  const c=await client(()=>{throw Object.assign(new Error('temporary'),{code:3007});}, {
+    VISION_GUARD:{idFromName:key=>key,get:key=>({fetch:async req=>{
+      if(key!=='vision:daily')return Response.json({ok:true});
+      assert.equal((await req.json()).action,'reserve');
+      return ++attempts===1 ? Response.json({id:crypto.randomUUID()}) : Response.json({}, {status:429});
+    }})},
+  });
+  assert.equal((await c.post()).status,429);
+  assert.equal(attempts,2);
+  assert.equal(c.calls.length,1);
+});
+
+test('OAuth IP and client quotas are enforced before token issuance',async()=>{
+  const {env}=await oauth();
+  const seen=[];
+  const guards={idFromName:key=>key,get:key=>({fetch:async req=>{
+    const data=await req.json();
+    assert.equal(JSON.stringify(data).includes('fixture-'),false);
+    assert.equal(key.includes('fixture-'),false);
+    seen.push(data.bucket);
+    return data.bucket==='tokenClient' ? Response.json({},{status:429}) : Response.json({ok:true});
+  }})};
+  for (const basic of [true,false]) {
+    const headers={'content-type':'application/x-www-form-urlencoded','cf-connecting-ip':'192.0.2.144'};
+    const body=new URLSearchParams({grant_type:'client_credentials'});
+    if(basic) headers.authorization='Basic '+btoa('fixture-client:fixture-secret');
+    else {body.set('client_id','fixture-client');body.set('client_secret','fixture-secret');}
+    const r=await handleApiRequest(new Request('https://plate.test/api/oauth/token',{method:'POST',headers,body}),{...env,VISION_GUARD:guards});
+    assert.equal(r.status,429);
+  }
+  assert.deepEqual(seen,['tokenIp','tokenClient','tokenIp','tokenClient']);
 });

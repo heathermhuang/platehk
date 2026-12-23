@@ -1,3 +1,4 @@
+export { VisionGuard } from './vision-guard.mjs';
 import { getStaticJson, getStaticText } from "./static-assets.mjs";
 import { handleContactUnlock, handleContactWebhook } from "./contact-unlock.mjs";
 import { handleApiRequest } from "./api.mjs";

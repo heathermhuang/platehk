@@ -184,3 +184,21 @@ test('oversized decoded photos never retain a preview or reach OCR', async () =>
   assert.equal(app.run('photoImage'), null);
   assert.equal(app.requests.length, 0);
 });
+
+test('daily budget exhaustion stops uploads while manual search stays available', async () => {
+  const app = cameraApp({fetch: async url => {
+    if (url.includes('vision_session')) return Response.json({token:'fixture',expires_at:4_000_000_000});
+    if (url.includes('vision_plate')) return Response.json({error:'vision_budget_exhausted'}, {
+      status:429, headers:{'retry-after':'3600'},
+    });
+    return Response.json({rows:[],total:0});
+  }});
+  await app.run("loadPhoto({type:'image/png',size:5000})");
+  await app.run('runVisionScan()');
+  assert.match(app.element('ocrMeta').textContent,/8 am.*manually/);
+  await app.run('runVisionScan()');
+  assert.equal(app.requests.filter(r=>r.url.includes('vision_plate')).length,1);
+  assert.match(app.element('ocrMeta').textContent,/8 am/);
+  await app.run("searchPlate('AA88')");
+  assert.match(app.requests.at(-1).url,/q=AA88/);
+});

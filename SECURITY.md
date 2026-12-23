@@ -123,7 +123,17 @@ This document captures the current application threat model, attack surface, and
   - OAuth bearer-token path for approved machine clients
   - bearer authentication before reading or decoding an image; browser session authentication before image decoding
   - pre-authentication IP ceiling of 180 attempts/minute and 2,400/hour, in addition to browser and OAuth-client limits
-  - minute/hour IP rate limits
+  - durable rolling IP and client limits in addition to local burst checks
+  - admission before every provider attempt, including retries. One durable ledger
+    limits OCR to US$5 per UTC day across browser and OAuth clients. It accounts
+    for model tokens only, excluding unrelated account charges and infrastructure.
+  - At the published [Qwen 3.8 27B](https://developers.cloudflare.com/workers-ai/models/qwen3.8-27b/)
+    and [GPT-4.1 mini](https://developers.openai.com/api/docs/models/gpt-4.1-mini)
+    rates, each reservation covers the entire context plus the output cap.
+    Valid usage releases unused funds, rounding charges up to a microdollar.
+    Missing or invalid usage and lost responses retain the full reservation.
+    Unknown models and unavailable storage fail closed. Review pricing and
+    context limits before changing the model or increasing output caps.
   - HTTPS-only upstream to OpenAI
 - Other public body limits:
   - MCP JSON: 64 KiB before parsing
@@ -172,7 +182,7 @@ This document captures the current application threat model, attack surface, and
 
 ## Residual Risks
 
-1. Worker isolate-local rate limiting is best-effort and can reset across isolates.
+1. Public search limits remain isolate-local. OCR and OAuth also use durable buckets.
 2. Public search APIs remain intentionally anonymous; rate limiting reduces abuse but does not replace Cloudflare edge-level controls.
 3. Vision OCR still incurs external API cost and should be monitored for unusual spikes.
 4. Local developer secrets in ignored files remain a manual operational risk until rotated or moved fully into managed secret stores.

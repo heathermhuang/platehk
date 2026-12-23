@@ -41,6 +41,12 @@ The OCR token audience is `https://plate.hk/api/vision_plate`. Credentials must
 be configured by the operator before tokens can be issued. A public discovery
 document alone does not establish that a client has been provisioned.
 
+Token requests are limited to 30 per minute and 300 per hour per IP.
+Configured client IDs also have a limit of 60 per minute and 600 per hour
+across IPs, including unsuccessful authentication. On a 429 response, wait
+for the indicated Retry-After interval. OCR clients share a daily inference
+allowance that resets at midnight UTC.
+
 Browser camera use follows a separate same-origin, cookie-bound session flow.
 Agent discovery grants no access to paid seller contacts, private snapshots, or
 administrative actions. Purchase and contact disclosure require their existing

@@ -110,6 +110,10 @@ paths:
           description: Invalid client authentication
         "413":
           description: Form body exceeds 8 KiB
+        "429":
+          description: IP or client issuance limit reached. Respect Retry-After.
+        "503":
+          description: OAuth credentials or durable admission service unavailable.
   /api/v1/index.json:
     get:
       summary: API entrypoint
@@ -666,11 +670,11 @@ paths:
         "413":
           description: JSON body exceeds 7 MiB
         "429":
-          description: Request or authenticated-client rate limit exceeded
+          description: Request, authenticated-client or UTC daily inference budget limit exceeded. Respect Retry-After.
         "502":
           description: Inference failed or the provider returned unusable output.
         "503":
-          description: OCR runtime configuration is missing or invalid.
+          description: OCR runtime configuration or durable admission service unavailable.
 components:
   securitySchemes:
     VisionSessionToken:

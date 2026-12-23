@@ -29,9 +29,15 @@
     { "binding": "PRIVATE_CONTACTS", "service": "platehk-refresh", "entrypoint": "ContactLookup" }
   ],
   "durable_objects": {
-    "bindings": [{ "name": "AGENT_REGISTRATIONS", "class_name": "AgentRegistrationStore" }]
+    "bindings": [
+      { "name": "AGENT_REGISTRATIONS", "class_name": "AgentRegistrationStore" },
+      { "name": "VISION_GUARD", "class_name": "VisionGuard" }
+    ]
   },
-  "migrations": [{ "tag": "agent-registration-v1", "new_sqlite_classes": ["AgentRegistrationStore"] }],
+  "migrations": [
+    { "tag": "agent-registration-v1", "new_sqlite_classes": ["AgentRegistrationStore"] },
+    { "tag": "vision-guard-v1", "new_sqlite_classes": ["VisionGuard"] }
+  ],
   "vars": {
     "VISION_PROVIDER": "workers_ai",
     "APP_ENV": "production",
