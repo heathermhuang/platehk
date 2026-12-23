@@ -241,6 +241,7 @@ jobs:
           TELEGRAM_MESSAGE_THREAD_ID: ${{ secrets.TELEGRAM_MESSAGE_THREAD_ID }}
           TELEGRAM_TEXT: |-
             PlateHK auto-heal needs attention.
+            Reason: ${{ steps.plan.outputs.reason }}
             Classification: ${{ steps.plan.outputs.classification }}
             Action: ${{ steps.plan.outputs.action }}
             Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

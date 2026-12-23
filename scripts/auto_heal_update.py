@@ -143,13 +143,26 @@ def classify(log_text: str, freshness: object, rules_config: dict[str, Any], *,
                 confidence="high", deploy_required=False,
                 reason="A newer, fresh source observation from the verified current observer is unchanged with zero errors; production is current. Retain the old failure evidence without repeating its alert.",
                 matched_rules=matched_rules)
+        reason = str(rule.get("summary", "Matched an auto-heal rule."))
+        if rule.get("id") == "source_observation_unavailable":
+            marker = re.search(r"SOURCE_OBSERVATION_UNAVAILABLE:\s*(eauction_[a-z0-9_]{1,64})\b", log_text)
+            if marker:
+                code = marker.group(1)
+                if code == "eauction_maintenance":
+                    reason = "The Transport Department E-Auction website redirected to its maintenance page. PlateHK is retaining the last verified publication until the official service returns."
+                elif code == "eauction_history_unverified":
+                    reason = "The Transport Department E-Auction history page could not be verified. PlateHK is retaining the last verified publication pending a complete source check."
+                else:
+                    reason = f"The Transport Department E-Auction source check reported {code}. PlateHK is retaining the last verified publication pending a complete source check."
+            elif "observer release verification failed before source collection" in log_text:
+                reason = "The deployed source observer could not be verified before source collection. PlateHK is retaining the last verified publication."
         return make_plan(
             classification=str(rule.get("id")),
             status=str(rule.get("status")),
             action=action,
             confidence=str(rule.get("confidence", "medium")),
             deploy_required=bool(rule.get("deploy_required", False)),
-            reason=str(rule.get("summary", "Matched an auto-heal rule.")),
+            reason=reason,
             matched_rules=matched_rules,
         )
 
@@ -214,6 +227,7 @@ def write_github_outputs(path: Path, plan: dict[str, Any]) -> None:
     with path.open("a", encoding="utf-8") as fh:
         for key in simple_keys:
             fh.write(f"{key}={plan.get(key, '')}\n")
+        fh.write("reason=" + " ".join(str(plan.get("reason", "")).split()) + "\n")
         fh.write(f"deploy_required={'true' if plan.get('deploy_required') else 'false'}\n")
         fh.write(f"llm_escalation_required={'true' if plan.get('llm_escalation_required') else 'false'}\n")
 
