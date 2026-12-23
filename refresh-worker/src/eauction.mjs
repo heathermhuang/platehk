@@ -82,8 +82,10 @@ export function createEauctionClient(fetcher=fetch) {
       if (response.status>=300 && response.status<400) {
         const next=response.headers.get('location');await discardBody(response);
         if (!next) throw Error('eauction_invalid_redirect');
+        const destination=new URL(next,url);
+        if (destination.origin===new URL(HISTORY_URL).origin && destination.pathname==='/maintenance.html') throw Error('eauction_maintenance');
         if (method!=='GET') throw Error('eauction_download_redirect');
-        url=new URL(next,url);continue;
+        url=destination;continue;
       }
       if (!response.ok) {await discardBody(response);throw Error(`eauction_http_${response.status}`);}
       return response;

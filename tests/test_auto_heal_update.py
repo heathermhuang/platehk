@@ -149,6 +149,22 @@ class AutoHealUpdateTests(unittest.TestCase):
             self.assertEqual(plan['commands'], [])
             self.assertFalse(plan['llm_escalation_required'])
 
+    def test_eauction_maintenance_alert_reports_the_reason_and_retains_publication(self):
+        plan = self.classify("::error::SOURCE_OBSERVATION_UNAVAILABLE: eauction_maintenance", CURRENT_FRESHNESS)
+        self.assertEqual(plan["classification"], "source_observation_unavailable")
+        self.assertEqual(plan["action"], "alert_human")
+        self.assertFalse(plan["deploy_required"])
+        self.assertIn("Transport Department E-Auction website redirected to its maintenance page", plan["reason"])
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "github.out"
+            self.module.write_github_outputs(output, plan)
+            self.assertIn(f"reason={plan['reason']}\n", output.read_text())
+        workflow = (ROOT / ".github" / "workflows" / "auto-heal.yml").read_text()
+        self.assertIn("Reason: ${{ steps.plan.outputs.reason }}", workflow)
+        unknown = self.classify("SOURCE_OBSERVATION_UNAVAILABLE: eauction_history_unverified", CURRENT_FRESHNESS)
+        self.assertIn("history page could not be verified", unknown["reason"])
+        self.assertNotIn("maintenance", unknown["reason"])
+
     def test_shell_syntax_failure_escalates_to_llm_repair_lane(self) -> None:
         plan = self.classify("scripts/cron_update.sh: line 21: syntax error near unexpected token `('")
 

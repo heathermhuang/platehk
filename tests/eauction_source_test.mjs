@@ -34,6 +34,15 @@ test('normal queue, host-scoped cookies and the discovered download action work 
  assert.equal((await client.list()).length,3);assert.equal((await client.download(reference)).date,'2026-11-05');assert.equal(calls.length,5);
  await assert.rejects(client.download(reference.replace('78','99')),/not_listed/);
 });
+test('the official maintenance redirect is reported without treating it as auction history',async()=>{
+ const calls=[];
+ const client=createEauctionClient(async(url)=>{
+  calls.push(url);
+  return new Response(null,{status:302,headers:{location:'/maintenance.html'}});
+ });
+ await assert.rejects(client.list(),/^Error: eauction_maintenance$/);
+ assert.deepEqual(calls,[HISTORY_URL]);
+});
 test('a redirect or changed download contract is an explicit source failure',async()=>{
  const hostile=createEauctionClient(async()=>new Response(null,{status:302,headers:{location:'https://evil.test/tickets'}}));
  await assert.rejects(hostile.list(),/untrusted_redirect/);
