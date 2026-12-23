@@ -1,6 +1,25 @@
 // Dates follow the Hong Kong calendar for the linked change or deployment.
 export const releaseNotes = [
   {
+    id: "private-contacts-and-ocr-limits",
+    date: "2026-12-23",
+    prs: [117, 118, 119],
+    en: {
+      title: "Private seller contacts and daily camera limits",
+      points: [
+        "Seller numbers stay in private storage. Eligible contacts still cost HK$99 to unlock, and you can reopen existing purchases in the same browser.",
+        "Camera recognition and OCR clients share a daily allowance. When it runs out, you can still type a plate to search. The allowance resets at 8 am Hong Kong time."
+      ]
+    },
+    zh: {
+      title: "賣方聯絡資料改用私人儲存，車牌辨識設每日限額",
+      points: [
+        "賣方手機號碼只會存放在私人儲存空間。解鎖合資格的聯絡資料仍為港幣 99 元，已購買的資料可在同一瀏覽器重新開啟。",
+        "相機辨識及 OCR 用戶共用每日限額，用完後仍可手動輸入車牌搜尋。限額於每日香港時間上午 8 時重設。"
+      ]
+    }
+  },
+  {
     id: "browse-current-listings",
     date: "2026-12-20",
     prs: [109],
