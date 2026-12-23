@@ -1,3 +1,4 @@
+import { enforceVisionRate } from './vision-guard.mjs';
 import {
   ApiError,
   apiJsonResponse,
@@ -54,6 +55,7 @@ function timingSafeEqual(a, b) {
 export async function handleOauthToken(request, env) {
   const methodErr = requireMethod(request, "POST");
   if (methodErr) return methodErr;
+  await enforceVisionRate(env,request,'tokenIp');
   if (!getOAuthJwksDocument(env).keys.length || !String(env.OAUTH_JWT_PRIVATE_JWK || "").trim()) {
     return oauthErrorResponse("server_error", 503, "oauth_not_configured");
   }
@@ -77,6 +79,9 @@ export async function handleOauthToken(request, env) {
   }
 
   const client = getOAuthClientMap(env).get(clientId);
+  // Unknown IDs consume the IP limit only, so arbitrary names cannot
+  // allocate durable state. All configured clients share limits across IPs.
+  if (client) await enforceVisionRate(env,request,'tokenClient',clientId);
   if (!client || !timingSafeEqual(client.client_secret, clientSecret)) {
     return oauthErrorResponse(
       "invalid_client",

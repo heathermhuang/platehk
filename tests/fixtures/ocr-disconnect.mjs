@@ -22,6 +22,7 @@ export function installOcrDisconnectProbe(worker) {
     if (url.pathname === "/fixture/ocr-disconnect") return Response.json(calls);
     return originalFetch(request, {
       ...env,
+      VISION_GUARD: {idFromName:n=>n, get:()=>({fetch:async()=>Response.json({ok:true,id:crypto.randomUUID()})})},
       VISION_PROVIDER: url.searchParams.get("fixture-provider") || "openai",
       AI: { run(_model, _input, { signal }) { return waitForDisconnect("workers_ai", signal); } },
     });

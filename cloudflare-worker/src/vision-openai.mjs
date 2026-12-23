@@ -47,7 +47,7 @@ function extractResponseText(body, status) {
   return chunks.join("\n").trim();
 }
 
-async function postOpenAiVision(apiKey, payload, timeoutMs, requestSignal) {
+async function postOpenAiVision(apiKey, payload, timeoutMs, requestSignal, settle) {
   const deadline = new AbortController();
   const signal = AbortSignal.any([requestSignal, deadline.signal]);
   const timeout = setTimeout(() => deadline.abort("timeout"), timeoutMs);
@@ -77,7 +77,9 @@ async function postOpenAiVision(apiKey, payload, timeoutMs, requestSignal) {
     clearTimeout(timeout);
   }
   if (!response.ok) upstreamFailure("http_status", response.status);
-  return extractResponseText(body, response.status);
+  const text = extractResponseText(body, response.status);
+  if (settle) await settle(JSON.parse(body).usage);
+  return text;
 }
 
 export function configureOpenAiVision(env) {
@@ -86,10 +88,10 @@ export function configureOpenAiVision(env) {
   if (!apiKey.trim() || !/^https:\/\//i.test(baseUrl)) return null;
   return {
     model: String(env.OPENAI_VISION_MODEL || "gpt-4.1-mini"),
-    async infer(payload, timeoutMs, requestSignal) {
+    async infer(payload, timeoutMs, requestSignal, settle) {
       // Check the legacy override when inference starts to preserve request validation order.
       if (!connectsToResponses(baseUrl)) throw new ApiError("vision_not_configured", 503);
-      return postOpenAiVision(apiKey, payload, timeoutMs, requestSignal);
+      return postOpenAiVision(apiKey, payload, timeoutMs, requestSignal, settle);
     },
   };
 }

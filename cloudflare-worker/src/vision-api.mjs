@@ -1,3 +1,4 @@
+import { enforceVisionRate, reserveInference } from './vision-guard.mjs';
 import {
   ApiError,
   badRequest,
@@ -37,6 +38,7 @@ export async function handleVisionSession(request, env) {
   if (originErr) return originErr;
   enforceRateLimit(`vision_session:minute:${request.headers.get("cf-connecting-ip") || "unknown"}`, 90, 60);
   enforceRateLimit(`vision_session:hour:${request.headers.get("cf-connecting-ip") || "unknown"}`, 1200, 3600);
+  await enforceVisionRate(env,request,'session');
   const issued = await issueVisionSessionToken(request, env);
   return jsonResponse({
     token: issued.token,
@@ -111,11 +113,14 @@ async function runNativeVision(requestSignal, env, model, input, timeoutMs) {
   const attemptBudget = Math.min(20_000, timeoutMs);
   const deadline = started + Math.min(30_000, attemptBudget * 2);
   for (let attempt = 1; attempt <= 2; attempt++) {
+    if (requestSignal.aborted || deadline - Date.now() < 1000) throw new ApiError('vision_upstream_error',502);
+    const settle = await reserveInference(env,'workers_ai',model);
     const remaining = deadline - Date.now();
     if (requestSignal.aborted || remaining < 1000) throw new ApiError("vision_upstream_error", 502);
     const signal = AbortSignal.any([requestSignal, AbortSignal.timeout(Math.min(attemptBudget, remaining))]);
     try {
       const output = await env.AI.run(model, input, { signal });
+      await settle(output?.usage);
       if (signal.aborted) throw signal.reason;
       const parsed = parseVisionOutput(output?.choices?.[0]?.message?.content || output?.response);
       if (attempt > 1) console.info("[vision_plate]", JSON.stringify({ event: "inference_recovered", provider: "workers_ai", attempt, elapsed_ms: Date.now() - started }));
@@ -155,8 +160,10 @@ export async function handleVisionPlate(request, env) {
   // A Bearer prefix is untrusted until verification succeeds. Bound attempts
   // before authentication and never read/decode an image for invalid clients.
   enforcePublicReadRateLimit(request, "vision-plate-auth", 180, 2400);
+  await enforceVisionRate(env,request,'auth');
   if (hasBearerToken) {
     const token = await requireOAuthAccessToken(request, env);
+    await enforceVisionRate(env,request,'visionClient',String(token.client_id || token.sub || 'unknown'));
     enforceRateLimit(`vision_plate_oauth_client:minute:${String(token.client_id || token.sub || "unknown")}`, 90, 60);
     enforceRateLimit(`vision_plate_oauth_client:hour:${String(token.client_id || token.sub || "unknown")}`, 1200, 3600);
   }
@@ -169,6 +176,7 @@ export async function handleVisionPlate(request, env) {
   const visionModel = workersAi ? String(env.CLOUDFLARE_VISION_MODEL || "@cf/qwen/qwen3.8-27b") : openAi.model;
 
   if (!hasBearerToken) {
+    await enforceVisionRate(env,request,'browser');
     await requireVisionSessionToken(request, env, request.headers.get("x-vision-token") || "");
   }
   const req = await readJsonBody(request);
@@ -197,6 +205,7 @@ export async function handleVisionPlate(request, env) {
         store: false,
       }, timeoutMs);
   } else {
+    const settle = await reserveInference(env,'openai',visionModel);
     const text = await openAi.infer({
       model: visionModel,
       input: [{
@@ -207,7 +216,7 @@ export async function handleVisionPlate(request, env) {
         ],
       }],
       max_output_tokens: 190,
-    }, timeoutMs, request.signal);
+    }, timeoutMs, request.signal, settle);
     parsed = parseVisionOutput(text);
   }
   const rawPlateText = String(parsed.plate || "");
