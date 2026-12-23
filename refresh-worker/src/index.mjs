@@ -9,10 +9,41 @@ import {
   recordDispatch, recordFailure, releaseLease,
 } from './control-store.mjs';
 
-async function authorized(request,env) {
+function matches(request, value) {
+  if (!value) return false;
   const received = new TextEncoder().encode(request.headers.get('Authorization') || '');
-  const expected = new TextEncoder().encode(`Bearer ${env.CONTROL_TOKEN || ''}`);
-  return Boolean(env.CONTROL_TOKEN) && received.byteLength === expected.byteLength && timingSafeEqual(received,expected);
+  const expected = new TextEncoder().encode(`Bearer ${value}`);
+  return received.byteLength === expected.byteLength && timingSafeEqual(received, expected);
+}
+
+function hasRole(request, env, role) {
+  const keys = ['CONTROL_TOKEN', 'PUBLISH_TOKEN', 'MARKET_WRITE_TOKEN'];
+  const value = env[role];
+  return matches(request, value) && keys.every(key => key === role || !matches(request, env[key]));
+}
+
+function authorized(request, env, path) {
+  const route = request.method + ' ' + path;
+  switch (route) {
+    case 'PUT /v1/market':
+    case 'PUT /v1/market-contacts':
+    case 'POST /v1/market-check':
+      return hasRole(request, env, 'MARKET_WRITE_TOKEN');
+    case 'POST /v1/claim':
+    case 'GET /v1/probe':
+    case 'POST /v1/ack':
+    case 'POST /v1/release':
+      return hasRole(request, env, 'PUBLISH_TOKEN');
+    case 'GET /v1/status':
+      // A publisher needs receipt readback after an ambiguous acknowledgement.
+      return hasRole(request, env, 'PUBLISH_TOKEN') || hasRole(request, env, 'CONTROL_TOKEN');
+    case 'GET /v1/market':
+    case 'GET /v1/market-eligibility':
+    case 'PUT /v1/eauction':
+      return hasRole(request, env, 'CONTROL_TOKEN');
+    default:
+      return false;
+  }
 }
 
 class DispatchRejectedError extends Error {}
@@ -50,8 +81,12 @@ async function dispatch(env,decision) {
 export default {
   async fetch(request,env) {
     const url = new URL(request.url);
-    if (url.pathname === '/health' && request.method === 'GET') return json({ok:true,service:'platehk-refresh',observer_enabled:env.OBSERVER_ENABLED === 'true',eauction_enabled:env.EAUCTION_ENABLED === 'true',dispatch_enabled:env.DISPATCH_ENABLED === 'true',source_revision:SOURCE_REVISION});
-    if (!await authorized(request,env)) return json({error:'not_found'},404);
+    if (url.pathname === '/health' && request.method === 'GET') {
+      if (!hasRole(request, env, 'CONTROL_TOKEN')) return json({ok:true});
+      return json({ok:true,service:'platehk-refresh',observer_enabled:env.OBSERVER_ENABLED === 'true',eauction_enabled:env.EAUCTION_ENABLED === 'true',dispatch_enabled:env.DISPATCH_ENABLED === 'true',source_revision:SOURCE_REVISION});
+    }
+    if (!authorized(request,env,url.pathname)) return json({error:'not_found'},404);
+    if (url.pathname === '/v1/market-check') return new Response(null, {status:204,headers:{'cache-control':'no-store'}});
     try {
       if (url.pathname === '/v1/status' && request.method === 'GET') {
         const control=await readControlStatus(env),observed=await readObservation(env),eauction=await readEauctionObservation(env),published=await readPublished(env,control);

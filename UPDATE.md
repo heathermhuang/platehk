@@ -56,7 +56,7 @@ The isolated `platehk-refresh` Worker checks official result indexes and auction
 
 If TD returns HTTP 404 or 410 for a previously published PDF that is no longer linked from any current result index, the observer preserves its saved data and records the URL, published hash, HTTP status, and observation time in `observed.json` under `retired_sources`. Cron/check results expose `source_retired_count`. Retirement requires a published content hash and matching dataset consumer; missing current links, unpublished inputs, network/server errors, and invalid PDF responses still block publication. Retired URLs remain in the historical catalog and rotation so a restored or corrected PDF can be detected.
 
-Deploy the observer with `npm run cf:refresh:deploy`. This rejects modified or stale observer inputs relative to the repository’s current `main`, embeds a fingerprint of the runtime sources/configuration/dependency manifests, and verifies that fingerprint through `/health` after deployment. `Auto Update Data` checks the fingerprint before observing sources and restores current-main code if a direct or stale deployment overwrote it. Healthy checks skip dependency installation and deployment. Deployment timeouts are accepted only when the live health response proves the expected source revision is active. Use the guarded command rather than deploying the refresh Worker directly with Wrangler.
+Deploy the observer with `npm run cf:refresh:deploy`. This rejects modified or stale observer inputs relative to the repository’s current `main`, embeds a fingerprint of the runtime sources/configuration/dependency manifests, and verifies that fingerprint through authenticated `/health` after deployment. Set `REFRESH_CONTROL_TOKEN` in the invoking environment. Public health reports only readiness. `Auto Update Data` checks the fingerprint before observing sources and restores current-main code if a direct or stale deployment overwrote it. Healthy checks skip dependency installation and deployment. Deployment timeouts are accepted only when the live health response proves the expected source revision is active. Use the guarded command rather than deploying the refresh Worker directly with Wrangler.
 
 After activation, fingerprint verification makes at most six checks separated by five seconds to allow edge deployment settling. It still requires an exact live fingerprint match; persistent mismatches hold publication and report bounded health diagnostics without response bodies or credentials.
 
@@ -72,16 +72,19 @@ Three independent scopes share the publication lock:
 
 ### Storage and credentials
 
-`refresh-worker/wrangler.jsonc` declares the isolated D1 database and private R2 bucket. R2 holds the published source catalog, pending probes, and the last complete private market snapshot; it has no public bucket access. Every control/snapshot route requires `CONTROL_TOKEN`.
+`refresh-worker/wrangler.jsonc` declares the isolated D1 database and private R2 bucket. R2 holds the published source catalog, pending probes, and the last complete private market snapshot; it has no public bucket access. Every control/snapshot route requires a capability-specific credential. Never reuse credentials between roles.
 
 Worker secrets:
 
-- `CONTROL_TOKEN`: shared with the repository's `REFRESH_CONTROL_TOKEN` secret.
+- `CONTROL_TOKEN` / `REFRESH_CONTROL_TOKEN` permits detailed health, status, observation ingestion, market signals and eligibility reads. It cannot publish or upload seller data.
+- `PUBLISH_TOKEN` / `REFRESH_PUBLISH_TOKEN` permits claim, probe, release, acknowledgement and status readback.
+- `MARKET_WRITE_TOKEN` / `REFRESH_MARKET_WRITE_TOKEN` permits only snapshot uploads and an empty writer readiness check. No bearer credential reads seller numbers.
+- Provision the two new Worker secrets and their matching Actions secrets before the first controller deploy. Use independent 32-byte random values via stdin. Verify each pair with a release workflow. Roll back clients and controller together if necessary. Never overwrite an existing role when adding another.
 - Optional `GITHUB_DISPATCH_TOKEN`: only for an explicitly configured immediate-dispatch mode, using a fine-grained GitHub token restricted to `heathermhuang/platehk`, Actions write permission. Scheduled collection does not need it. Keep `DISPATCH_ENABLED=false` for the default credential-free collection mode.
 
 Repository variable: `REFRESH_CONTROL_URL`. Existing `CLOUDFLARE_API_TOKEN` still owns production deployment. No LLM is used by normal checking, refreshing, or deterministic repair.
 
-Configure credentials through stdin without displaying values:
+For a new observer only, bootstrap the observation credential through stdin. The following command does not provision publisher or writer access:
 
 ```bash
 python scripts/configure_refresh_control.py

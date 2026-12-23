@@ -11,8 +11,10 @@ import {writePrivateFile} from './private_file.mjs';
 
 const command = process.argv[2];
 const base = process.env.REFRESH_CONTROL_URL || CONTROL_URL;
-const token = process.env.REFRESH_CONTROL_TOKEN || '';
-if (![CONTROL_URL, `${CONTROL_URL}/`].includes(base) || !token) throw new Error('Configure the canonical REFRESH_CONTROL_URL and REFRESH_CONTROL_TOKEN');
+const secretName = ['plan','ack','release'].includes(command) ? 'REFRESH_PUBLISH_TOKEN'
+  : ['store-market','check-market-writer'].includes(command) ? 'REFRESH_MARKET_WRITE_TOKEN' : 'REFRESH_CONTROL_TOKEN';
+const token = process.env[secretName] || '';
+if (![CONTROL_URL, `${CONTROL_URL}/`].includes(base) || !token) throw new Error(`Configure the canonical REFRESH_CONTROL_URL and ${secretName}`);
 async function request(path,method='GET',payload) {
   const response = await fetch(new URL(path,base),{method,redirect:'error',signal:AbortSignal.timeout(240000),headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:payload === undefined ? undefined : JSON.stringify(payload)});
   if (!response.ok) {
@@ -24,6 +26,7 @@ async function request(path,method='GET',payload) {
     } catch {} // Preserve the HTTP failure even when its body is malformed or oversized.
     const error = new Error(`Refresh control ${path.split('?')[0]} returned HTTP ${response.status}${detail}`); error.status = response.status; throw error;
   }
+  if (response.status === 204 && path === '/v1/market-check') return true;
   return readJsonBody(response,32*1024*1024);
 }
 const PROBE_PATH = '.tmp/source-probe.json';
@@ -34,6 +37,10 @@ const marketContactsPath = join(marketPath.dir, marketPath.name + marketFiles.co
 
 async function restoreEligibility(snapshot) {
   const eligibility = await request('/v1/market-eligibility?at=' + encodeURIComponent(snapshot.scraped_at));
+  await writeEligibility(snapshot, eligibility);
+}
+
+async function writeEligibility(snapshot, eligibility) {
   if (eligibility.scraped_at !== snapshot.scraped_at || !eligibility.eligible || eligibility.contacts) {
     throw new Error('Invalid market eligibility projection');
   }
@@ -159,6 +166,9 @@ if (command === 'plan') {
   await writePrivateFile(marketFiles.signals, JSON.stringify(snapshot));
   await restoreEligibility(snapshot);
   console.log(`Restored complete private market snapshot, observed ${snapshot.scraped_at}`);
+} else if (command === 'check-market-writer') {
+  if (await request('/v1/market-check','POST') !== true) throw new Error('Market credential not accepted');
+  console.log('Market write access verified without changing the snapshot.');
 } else if (command === 'store-market') {
   const snapshot = JSON.parse(await fs.readFile(marketFiles.signals,'utf8'));
   const contacts=JSON.parse(await fs.readFile(marketContactsPath,'utf8'));
@@ -166,8 +176,12 @@ if (command === 'plan') {
   const uploaded = await request('/v1/market-contacts','PUT',contacts);
   if (uploaded.stored !== true) throw new Error('Contact persistence not confirmed');
   const stored = await request('/v1/market','PUT',snapshot);
-  await restoreEligibility(snapshot);
-  console.log(JSON.stringify({stored:stored.stored === true}));
+  if (stored.stored !== true) throw new Error('Market persistence not confirmed');
+  await writeEligibility(snapshot, {
+    schema_version:contacts.schema_version, source:contacts.source, scraped_at:contacts.scraped_at,
+    coverage:{complete:true}, eligible:Object.fromEntries(Object.entries(contacts.contacts).map(([id,item])=>[id,item.plate])),
+  });
+  console.log('Market snapshot stored.');
 } else if (command === 'ack') {
   const expectedId = process.env.REFRESH_PROBE_ID;
   const scope = process.env.REFRESH_SCOPE;

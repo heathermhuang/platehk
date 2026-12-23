@@ -79,6 +79,11 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: node scripts/deploy_refresh_worker.mjs --ensure-current
 
+      - name: Verify isolated market writer without changing storage
+        env:
+          REFRESH_MARKET_WRITE_TOKEN: ${{ secrets.REFRESH_MARKET_WRITE_TOKEN }}
+        run: node scripts/refresh_control.mjs check-market-writer
+
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
@@ -99,7 +104,7 @@ jobs:
       - name: Plan refresh before installing dependencies
         id: plan
         env:
-          REFRESH_CONTROL_TOKEN: ${{ secrets.REFRESH_CONTROL_TOKEN }}
+          REFRESH_PUBLISH_TOKEN: ${{ secrets.REFRESH_PUBLISH_TOKEN }}
           REFRESH_SCOPE: ${{ inputs.scope || 'check' }}
           REFRESH_FRESH_OBSERVATION: ${{ inputs.scope != 'market' }}
           REFRESH_FORCE: ${{ inputs.force || false }}
@@ -145,7 +150,7 @@ jobs:
       - name: Persist complete private market snapshot
         if: steps.plan.outputs.run == 'true' && steps.plan.outputs.scope == 'market'
         env:
-          REFRESH_CONTROL_TOKEN: ${{ secrets.REFRESH_CONTROL_TOKEN }}
+          REFRESH_MARKET_WRITE_TOKEN: ${{ secrets.REFRESH_MARKET_WRITE_TOKEN }}
         run: node scripts/refresh_control.mjs store-market
 
       - name: Restore previous complete private market snapshot
@@ -234,7 +239,7 @@ jobs:
       - name: Acknowledge verified publication
         if: steps.verify_publication.outcome == 'success'
         env:
-          REFRESH_CONTROL_TOKEN: ${{ secrets.REFRESH_CONTROL_TOKEN }}
+          REFRESH_PUBLISH_TOKEN: ${{ secrets.REFRESH_PUBLISH_TOKEN }}
           REFRESH_PROBE_ID: ${{ steps.plan.outputs.probe_id }}
           REFRESH_SCOPE: ${{ steps.plan.outputs.scope }}
         run: node scripts/refresh_control.mjs ack
@@ -268,7 +273,7 @@ jobs:
       - name: Release failed or dry-run lease
         if: always() && steps.plan.outputs.cleanup_probe_id != '' && (failure() || env.DEPLOY_ENABLED != 'true')
         env:
-          REFRESH_CONTROL_TOKEN: ${{ secrets.REFRESH_CONTROL_TOKEN }}
+          REFRESH_PUBLISH_TOKEN: ${{ secrets.REFRESH_PUBLISH_TOKEN }}
           REFRESH_PROBE_ID: ${{ steps.plan.outputs.cleanup_probe_id }}
         run: node scripts/refresh_control.mjs release
 
