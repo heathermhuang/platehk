@@ -188,7 +188,19 @@ with patch.object(release, "ROOT", root), patch.object(release, "datetime", Fixe
             browse = (target / 'browse.json').read_text()
             self.assertNotIn('61112222', browse)
             self.assertEqual(json.loads(browse)['rows'][0][3:], ['n100001', True])
-            self.assertIn('61112222', (target / 'contacts' / 'T.json').read_text())
+            self.assertFalse((target / 'contacts').exists())
+            self.assertEqual(json.loads((target / 'T.json').read_text())['eligible_listing_ids'], ['n100001'])
+            for path in publish.rglob('*.json'):
+                self.assertNotIn('61112222', path.read_text())
+                self.assertNotIn('whatsapp_number', path.read_text())
+            companion.rename(root / 'raw.json')
+            projection = {key: value for key, value in contacts.items() if key != 'contacts'}
+            projection['eligible'] = {'n100001': 'TEST8'}
+            source.with_name('28car.active.eligibility.json').write_text(json.dumps(projection))
+            module.copy_private_market_signals(root / 'restored')
+            restored = root / 'restored' / '_market' / '28car'
+            self.assertEqual((restored / 'T.json').read_bytes(), (target / 'T.json').read_bytes())
+            self.assertEqual((restored / 'browse.json').read_bytes(), (target / 'browse.json').read_bytes())
             contacts['contacts']['n100001']['plate'] = 'OTHER8'
             companion.write_text(json.dumps(contacts))
             with self.assertRaisesRegex(RuntimeError, 'Invalid private WhatsApp contact'):

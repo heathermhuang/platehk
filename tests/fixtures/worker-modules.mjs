@@ -12,7 +12,7 @@ async function collectModulePaths(entry) {
     if (modules.has(filename)) return;
     modules.add(filename);
     for (const specifier of staticImports(filename)) {
-      if (isBuiltin(specifier)) continue;
+      if (isBuiltin(specifier) || specifier === "cloudflare:workers") continue;
       if (!specifier.startsWith("./") && !specifier.startsWith("../")) {
         throw new Error(`Cannot load non-relative Worker module ${specifier} from ${filename}`);
       }

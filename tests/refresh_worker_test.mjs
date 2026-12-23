@@ -348,9 +348,11 @@ test('D1 leases coalesce jobs, reject stale receipts, and release after acknowle
     assert.deepEqual(await (await call('/v1/market')).json(), offers);
     const contacts={schema_version:1,source:'28car',scraped_at:observed,coverage:{complete:true},contacts:{n100001:{plate:'TEST8',whatsapp_number:'85261112222',observed_at:observed}}};
     assert.equal((await call('/v1/market-contacts','PUT',contacts)).status,200);
-    const restored=await call('/v1/market-contacts');
+    assert.equal((await call('/v1/market-contacts')).status,404);
+    const restored=await call('/v1/market-eligibility');
     assert.equal(restored.headers.get('cache-control'),'no-store');
-    assert.deepEqual(await restored.json(),contacts);
+    const eligibility = {schema_version:1,source:'28car',scraped_at:observed,coverage:{complete:true},eligible:{n100001:'TEST8'}};
+    assert.deepEqual(await restored.json(),eligibility);
     const malformed = await mf.dispatchFetch('https://refresh.test/v1/market-contacts', {
       method: 'PUT',
       headers: { Authorization: 'Bearer fixture-control-token', 'Content-Type': 'application/json' },
@@ -361,7 +363,7 @@ test('D1 leases coalesce jobs, reject stale receipts, and release after acknowle
     assert.deepEqual(await db.prepare('SELECT last_error FROM refresh_control WHERE id=1').first(), {
       last_error: 'invalid_json',
     });
-    assert.deepEqual(await (await call('/v1/market-contacts')).json(), contacts);
+    assert.deepEqual(await (await call('/v1/market-eligibility')).json(), eligibility);
     contacts.contacts.n100001.whatsapp_number='not-a-number';
     assert.equal((await call('/v1/market-contacts','PUT',contacts)).status,400);
     contacts.contacts={}; contacts.coverage.complete=false;

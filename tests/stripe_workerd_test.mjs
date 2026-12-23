@@ -16,13 +16,10 @@ test("native Workerd keeps checkout, reveal and webhook REST calls at the Stripe
   const listing = {plate: "TEST8", listing_id: "n100001"};
   const session = {session_id: "cs_test_fixture"};
   const assets = new Map([
-    ["/_market/28car/T.json", {...snapshot, signals: {TEST8: [{
+    ["/_market/28car/T.json", {...snapshot, eligible_listing_ids:[listing.listing_id], signals: {TEST8: [{
       listing_id: listing.listing_id, source_url: "https://m.28car.com/num_dsp.php?h_vid=50000001",
       asking_price_hkd: 88000, price_type: "fixed", first_seen_at: now, last_seen_at: now,
     }]}}],
-    ["/_market/28car/contacts/T.json", {...snapshot, contacts: {n100001: {
-      plate: listing.plate, whatsapp_number: "85261112222", observed_at: now,
-    }}}],
   ]);
   const calls = [];
   let status = 307;
@@ -34,7 +31,12 @@ test("native Workerd keeps checkout, reveal and webhook REST calls at the Stripe
       STRIPE_WEBHOOK_SECRET: webhookSecret, CONTACT_UNLOCK_PRICE_ID: "price_fixture",
       CONTACT_UNLOCK_ENCRYPTION_KEY: "ab".repeat(32),
     },
-    serviceBindings: {ASSETS(request) {
+    serviceBindings: {PRIVATE_CONTACTS: async request => {
+      assert.deepEqual(await request.json(), {...listing, scraped_at:now});
+      return Response.json({...snapshot, contacts: {n100001: {
+        plate: listing.plate, whatsapp_number: "85261112222", observed_at: now,
+      }}});
+    }, ASSETS(request) {
       const asset = assets.get(new URL(request.url).pathname);
       return asset ? Response.json(asset) : new Response(null, {status: 404});
     }},

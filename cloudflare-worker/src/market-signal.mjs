@@ -1,5 +1,5 @@
-import { advertisedContact, contactUnlockEnabled, CONTACT_UNLOCK_PRICE_HKD } from "./contact-unlock.mjs";
-import { readMarketContacts, readMarketOffers } from "./market-snapshot.mjs";
+import { contactUnlockEnabled, CONTACT_UNLOCK_PRICE_HKD } from "./contact-unlock.mjs";
+import { readMarketOffers } from "./market-snapshot.mjs";
 import { MARKET_SOURCE, isMarketSnapshot, marketFreshnessMs } from "../../config/market-snapshot.mjs";
 import { MAX_MARKET_BATCH_SIZE } from "../../assets/market-request.mjs";
 import {
@@ -54,7 +54,7 @@ function introductionWhatsAppNumber(env) {
   return /^\d{8,15}$/.test(value) ? value : "";
 }
 
-async function publicMarketSignal(plate, payload, offers, env, request, contactShard) {
+async function publicMarketSignal(plate, payload, offers, env) {
   const introductionNumber = introductionWhatsAppNumber(env);
   const introductionEnabled = Boolean(introductionServiceBaseUrl(env) && introductionNumber);
   if (!payload || !offers.length) {
@@ -72,14 +72,14 @@ async function publicMarketSignal(plate, payload, offers, env, request, contactS
     .sort((a, b) => a - b);
   let primary = offers.find((offer) => Number(offer.asking_price_hkd) === prices[0]) || offers[0];
   let contactAvailable = false;
-  if (contactUnlockEnabled(env)) {
+  if (contactUnlockEnabled(env) && env.PRIVATE_CONTACTS && payload.coverage?.complete === true) {
     const price = (offer) => {
       const amount = Number(offer.asking_price_hkd);
       return Number.isSafeInteger(amount) && amount > 0 ? amount : Infinity;
     };
     const candidates = [primary, ...offers.filter((offer) => offer !== primary).sort((a, b) => price(a) - price(b))];
     for (const offer of candidates) {
-      if (await advertisedContact(request, env, plate, String(offer.listing_id), { market: payload, contacts: contactShard })) {
+      if (payload.eligible_listing_ids?.includes(offer.listing_id) && offer.last_seen_at === payload.scraped_at) {
         primary = offer;
         contactAvailable = true;
         break;
@@ -143,13 +143,10 @@ export async function handleMarketSignal(request, env) {
       await loadMarketSignalShard(request, env, shard),
     ]));
     const payloads = new Map(shardEntries);
-    const contactShards = contactUnlockEnabled(env)
-      ? new Map(await Promise.all(shards.map(async (shard) => [shard, await readMarketContacts(env, request.url, shard)])))
-      : new Map();
     const signalResults = await Promise.all(plates
       .map((plate) => {
         const payload = payloads.get(plate[0]) || null;
-        return publicMarketSignal(plate, payload, activeMarketOffers(payload, plate), env, request, contactShards.get(plate[0]));
+        return publicMarketSignal(plate, payload, activeMarketOffers(payload, plate), env);
       }));
     const signals = signalResults.filter((signal) => signal.availability_detected);
     // An absent prefix on a complete snapshot is distinct from a broken or expired shard.
@@ -168,8 +165,7 @@ export async function handleMarketSignal(request, env) {
   enforcePublicReadRateLimit(request, "market-signal", 90, 600);
   const payload = await loadMarketSignalShard(request, env, plate[0]);
   const offers = activeMarketOffers(payload, plate);
-  const contactShard = contactUnlockEnabled(env) ? await readMarketContacts(env, request.url, plate[0]) : null;
-  return jsonResponse(await publicMarketSignal(plate, payload, offers, env, request, contactShard));
+  return jsonResponse(await publicMarketSignal(plate, payload, offers, env));
 }
 
 // Exact, public listing observations only. The feed never reads contact shards.

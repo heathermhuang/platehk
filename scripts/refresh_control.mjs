@@ -32,6 +32,15 @@ const marketFiles = JSON.parse(await fs.readFile(new URL('./market_snapshot_file
 const marketPath = parse(marketFiles.signals);
 const marketContactsPath = join(marketPath.dir, marketPath.name + marketFiles.contacts_suffix);
 
+async function restoreEligibility(snapshot) {
+  const eligibility = await request('/v1/market-eligibility?at=' + encodeURIComponent(snapshot.scraped_at));
+  if (eligibility.scraped_at !== snapshot.scraped_at || !eligibility.eligible || eligibility.contacts) {
+    throw new Error('Invalid market eligibility projection');
+  }
+  await fs.rm(marketContactsPath, {force:true});
+  await writePrivateFile(join(marketPath.dir, marketPath.name + '.eligibility.json'), JSON.stringify(eligibility));
+}
+
 async function readClaimedProbe(id, scope) {
   if (!PROBE_ID.test(id || '')) throw new Error('Invalid probe ID');
   const probe = await request(`/v1/probe?id=${id}`);
@@ -148,26 +157,17 @@ if (command === 'plan') {
   const snapshot = await request('/v1/market');
   if (!isMarketSnapshot(snapshot) || snapshot.coverage?.complete !== true) throw new Error('Invalid stored market snapshot');
   await writePrivateFile(marketFiles.signals, JSON.stringify(snapshot));
-  // Contacts remain a separate private file; a missing/mismatched companion disables unlocks.
-  try {
-    const contacts=await request('/v1/market-contacts');
-    if (contacts.scraped_at !== snapshot.scraped_at) throw new Error('Contact snapshot timestamp mismatch');
-    await writePrivateFile(marketContactsPath, JSON.stringify(contacts));
-  } catch (error) {
-    await fs.rm(marketContactsPath,{force:true});
-    console.warn('Private contact snapshot unavailable; seller unlocks will be disabled for this build.');
-  }
+  await restoreEligibility(snapshot);
   console.log(`Restored complete private market snapshot, observed ${snapshot.scraped_at}`);
 } else if (command === 'store-market') {
   const snapshot = JSON.parse(await fs.readFile(marketFiles.signals,'utf8'));
   const contacts=JSON.parse(await fs.readFile(marketContactsPath,'utf8'));
   if (contacts.scraped_at !== snapshot.scraped_at) throw new Error('Contact snapshot timestamp mismatch');
-  try { await request('/v1/market-contacts','PUT',contacts); }
-  catch (error) {
-    if (error.status !== 404) throw error;
-    console.warn('Refresh controller does not support contact persistence yet; current build retains contacts, future restores disable unlocks.');
-  }
-  console.log(JSON.stringify(await request('/v1/market','PUT',snapshot)));
+  const uploaded = await request('/v1/market-contacts','PUT',contacts);
+  if (uploaded.stored !== true) throw new Error('Contact persistence not confirmed');
+  const stored = await request('/v1/market','PUT',snapshot);
+  await restoreEligibility(snapshot);
+  console.log(JSON.stringify({stored:stored.stored === true}));
 } else if (command === 'ack') {
   const expectedId = process.env.REFRESH_PROBE_ID;
   const scope = process.env.REFRESH_SCOPE;

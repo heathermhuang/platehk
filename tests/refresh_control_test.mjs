@@ -80,9 +80,10 @@ test('market restore and store share the private snapshot filenames', async () =
     const calls = join(dir, 'calls.jsonl');
     const snapshot = {source: '28car', schema_version: 1, coverage: {complete: true}, scraped_at: '2026-11-05T00:00:00Z'};
     const contacts = {scraped_at: snapshot.scraped_at, contacts: {}};
+    const eligibility = {scraped_at: snapshot.scraped_at, eligible: {}};
     await writeFile(hook, [
       "import { appendFileSync } from 'node:fs';",
-      'const fixtures = ' + JSON.stringify({'/v1/market': snapshot, '/v1/market-contacts': contacts}) + ';',
+      'const fixtures = ' + JSON.stringify({'/v1/market': snapshot, '/v1/market-eligibility': eligibility, '/v1/market-contacts': {stored:true}}) + ';',
       'globalThis.fetch = async (url, options) => {',
       '  const path = new URL(url).pathname;',
       '  appendFileSync(' + JSON.stringify(calls) + ', JSON.stringify({path, method: options.method, body: options.body && JSON.parse(options.body)}) + "\\n");',
@@ -98,15 +99,18 @@ test('market restore and store share the private snapshot filenames', async () =
     const restored = runMarket('restore-market');
     assert.equal(restored.status, 0, restored.stderr);
     assert.deepEqual(JSON.parse(await readFile(join(dir, 'data/market/28car.active.json'))), snapshot);
-    assert.deepEqual(JSON.parse(await readFile(join(dir, 'data/market/28car.active.contacts.json'))), contacts);
+    await assert.rejects(readFile(join(dir, 'data/market/28car.active.contacts.json')), {code:'ENOENT'});
+    assert.deepEqual(JSON.parse(await readFile(join(dir, 'data/market/28car.active.eligibility.json'))), eligibility);
+    await writeFile(join(dir, 'data/market/28car.active.contacts.json'), JSON.stringify(contacts));
     const stored = runMarket('store-market');
     assert.equal(stored.status, 0, stored.stderr);
     const requests = (await readFile(calls, 'utf8')).trim().split('\n').map(JSON.parse);
     assert.deepEqual(requests, [
       {path: '/v1/market', method: 'GET'},
-      {path: '/v1/market-contacts', method: 'GET'},
+      {path: '/v1/market-eligibility', method: 'GET'},
       {path: '/v1/market-contacts', method: 'PUT', body: contacts},
       {path: '/v1/market', method: 'PUT', body: snapshot},
+      {path: '/v1/market-eligibility', method: 'GET'},
     ]);
   } finally {
     await rm(dir, {recursive: true, force: true});

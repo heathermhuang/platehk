@@ -288,7 +288,11 @@ def copy_private_market_signals(target: Path, *, required: bool = False, allow_s
         if scraped_at > now + timedelta(seconds=FUTURE_TOLERANCE_SECONDS) or (not allow_stale and scraped_at < now - timedelta(hours=fresh_hours)):
             raise RuntimeError("The private 28car market snapshot is outside its freshness window")
     target = target / PRIVATE_MARKET_ASSET_ROOT / "28car"
-    metadata = {key: value for key, value in payload.items() if key != "signals"}
+    if (target / 'contacts').exists():
+        raise RuntimeError('Refusing a target containing obsolete contact assets')
+    metadata = {key: payload[key] for key in (
+        "schema_version", "source", "source_index_url", "scraped_at", "fresh_for_hours", "coverage", "signal_count", "plate_count"
+    ) if key in payload}
     shards: dict[str, dict] = {}
     for plate_norm, offers in signals.items():
         shard = str(plate_norm or "")[:1]
@@ -299,25 +303,15 @@ def copy_private_market_signals(target: Path, *, required: bool = False, allow_s
         **metadata,
         "shards": sorted(shards),
     })
-    for shard, shard_signals in sorted(shards.items()):
-        write_json(target / f"{shard}.json", {
-            "schema_version": payload.get("schema_version"),
-            "source": payload.get("source"),
-            "scraped_at": payload.get("scraped_at"),
-            "fresh_for_hours": payload.get("fresh_for_hours"),
-            "coverage": payload.get("coverage"),
-            "signals": shard_signals,
-        })
-
     validated = set()
     contact_source = market_contacts_path(source)
+    eligibility_source = source.with_name(source.stem + '.eligibility.json')
     if contact_source.exists():
         contacts = json.loads(contact_source.read_text(encoding='utf-8'))
         if (contacts.get('schema_version') != MARKET_SCHEMA_VERSION or contacts.get('source') != MARKET_SOURCE
                 or contacts.get('scraped_at') != payload.get('scraped_at')
                 or contacts.get('coverage') != payload.get('coverage')):
             raise RuntimeError('Contact snapshot does not match market snapshot')
-        contact_shards: dict[str, dict] = {}
         for plate_norm, offers in signals.items():
             for offer in offers:
                 item = contacts.get('contacts', {}).get(offer['listing_id'])
@@ -329,14 +323,35 @@ def copy_private_market_signals(target: Path, *, required: bool = False, allow_s
                         or not re.fullmatch(r'852[456789]\d{7}', str(item['whatsapp_number']))):
                     raise RuntimeError('Invalid private WhatsApp contact')
                 validated.add((plate_norm, offer["listing_id"], offer["last_seen_at"]))
-                contact_shards.setdefault(plate_norm[0], {})[offer['listing_id']] = item
-        for shard, items in contact_shards.items():
-            write_json(target / 'contacts' / f'{shard}.json', {
-                'schema_version': MARKET_SCHEMA_VERSION, 'source': MARKET_SOURCE, 'scraped_at': payload['scraped_at'],
-                'fresh_for_hours': payload['fresh_for_hours'], 'coverage': payload['coverage'],
-                'contacts': items,
-            })
+    elif eligibility_source.exists():
+        projection = json.loads(eligibility_source.read_text(encoding='utf-8'))
+        if (projection.get('schema_version') != MARKET_SCHEMA_VERSION or projection.get('source') != MARKET_SOURCE
+                or projection.get('scraped_at') != payload['scraped_at']
+                or projection.get('coverage', {}).get('complete') is not True
+                or not isinstance(projection.get('eligible'), dict)):
+            raise RuntimeError('Eligibility does not match market snapshot')
+        for mark, offers in signals.items():
+            for offer in offers:
+                if (projection['eligible'].get(offer['listing_id']) == mark
+                        and offer['last_seen_at'] == payload['scraped_at']):
+                    validated.add((mark, offer['listing_id'], offer['last_seen_at']))
+    elif required:
+        raise RuntimeError('Contact eligibility required for deployment')
 
+    # Publish only eligible listing identifiers, never the seller directory.
+    eligibility: dict[str, list[str]] = {}
+    for mark, listing_id, _ in validated:
+        eligibility.setdefault(mark[0], []).append(listing_id)
+    for shard, shard_signals in sorted(shards.items()):
+        write_json(target / f"{shard}.json", {
+            "schema_version": payload.get("schema_version"),
+            "source": payload.get("source"),
+            "scraped_at": payload.get("scraped_at"),
+            "fresh_for_hours": payload.get("fresh_for_hours"),
+            "coverage": payload.get("coverage"),
+            "signals": shard_signals,
+            "eligible_listing_ids": sorted(eligibility.get(shard, [])),
+        })
 
     # Private filter index. Never include a seller number or source URL.
     rows = []

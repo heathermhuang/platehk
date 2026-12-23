@@ -74,7 +74,11 @@ async function decryptContact(env, value, owner) {
 
 export async function advertisedContact(request, env, plate, listingId, supplied = {}) {
   if (!/^[A-Z0-9]{1,16}$/.test(plate) || !/^n\d+$/.test(listingId)) return null;
-  const payload = "contacts" in supplied ? supplied.contacts : await readMarketContacts(env, request.url, plate[0]);
+  const market = supplied.market || await readMarketOffers(env, request.url, plate[0]);
+  const offer = market?.signals?.[plate]?.find((candidate) => candidate.listing_id === listingId);
+  if (!isMarketSnapshot(market) || market.coverage?.complete !== true || !offer
+      || !market.eligible_listing_ids?.includes(listingId)) return null;
+  const payload = "contacts" in supplied ? supplied.contacts : await readMarketContacts(env, plate, listingId, market.scraped_at);
   if (!isMarketSnapshot(payload) || payload.coverage?.complete !== true) return null;
   const item = payload.contacts?.[listingId];
   const observed = Date.parse(item?.observed_at || "");
@@ -84,10 +88,7 @@ export async function advertisedContact(request, env, plate, listingId, supplied
       || !Number.isFinite(lifetime) || !Number.isFinite(observed) || observed > now + FUTURE_TOLERANCE_MS
       || observed < now - lifetime) return null;
   // Both files must agree on the exact listing and observation; never unlock a stale/reassigned contact.
-  const market = supplied.market || await readMarketOffers(env, request.url, plate[0]);
-  const offer = market?.signals?.[plate]?.find((candidate) => candidate.listing_id === listingId);
-  if (!isMarketSnapshot(market) || market.coverage?.complete !== true
-      || market.scraped_at !== payload.scraped_at || !offer || offer.last_seen_at !== item.observed_at) return null;
+  if (market.scraped_at !== payload.scraped_at || offer.last_seen_at !== item.observed_at) return null;
   if (!/^https:\/\/m\.28car\.com\/num_dsp\.php\?/.test(offer.source_url || "")) return null;
   return {
     plate, listing_id: listingId, whatsapp_number: item.whatsapp_number,

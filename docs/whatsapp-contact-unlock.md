@@ -15,7 +15,11 @@ match; only complete, fresh source records qualify. An advertised mobile is not
 proof of an active WhatsApp account or plate ownership.
 The private `whatsapp_number` field remains compatible with existing purchases.
 
-The asset builder shards private contacts under `/_market/28car/contacts/`.
+Seller numbers stay in private R2. The asset builder publishes only eligible
+listing IDs alongside offers. Availability and checkout use the named
+`ContactLookup` service binding for one plate, listing and observation.
+The preceding snapshot covers the transition between market uploads and
+site deployments. Both lookups enforce freshness and exact identity.
 The Worker denies all direct `/_market/` reads. Public market responses contain
 only eligibility and price. Service Worker caching excludes contact pages/APIs.
 
@@ -46,8 +50,9 @@ check or refund on seller non-response.
 ## Activation
 
 1. Deploy the refresh Worker first; its authenticated `/v1/market-contacts` route
-   stores/restores the separate companion in private R2. Scheduled official-data
-   releases restore both files. Missing/mismatched contacts disable unlocks.
+   accepts writes only. Scheduled releases request the number-free
+   `/v1/market-eligibility` projection. Missing or mismatched projections
+   stop the release. An unavailable private lookup cannot start a charge.
 2. Run a complete market refresh and confirm companion persistence and that raw
    private contact URLs return 404. Never upload contact files as CI artifacts
    or commit them.

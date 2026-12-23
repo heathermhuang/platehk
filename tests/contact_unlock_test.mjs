@@ -15,10 +15,16 @@ let fulfillmentWrites = 0;
 const catalogPrice = { active: true, type: "one_time", recurring: null, currency: "hkd", unit_amount: 9900, transform_quantity: null, livemode: false };
 const env = {
   CONTACT_UNLOCK_ENABLED: "true", STRIPE_WEBHOOK_SECRET: "whsec_fixture", STRIPE_SECRET_KEY: "rk_test_fixture", CONTACT_UNLOCK_PRICE_ID: "price_fixture", CONTACT_UNLOCK_ENCRYPTION_KEY: "ab".repeat(32),
+  PRIVATE_CONTACTS: { async fetch(request) {
+    const { plate, listing_id, scraped_at } = await request.json();
+    assert.equal(plate, "TEST8");
+    assert.equal(scraped_at, now);
+    return Response.json({...contacts, contacts: {[listing_id]:contacts.contacts[listing_id]}});
+  } },
   ASSETS: { async fetch(request) {
     const path = new URL(request.url).pathname;
-    if (path === "/_market/28car/T.json") return Response.json(market);
-    if (path === "/_market/28car/contacts/T.json") return Response.json(contacts);
+    if (path === "/_market/28car/T.json") return Response.json({...market,eligible_listing_ids:Object.keys(contacts.contacts)});
+    assert.ok(!path.includes("/contacts/"), "static contact read");
     if (path === "/contact.html") return new Response("<html>contact</html>", { headers: { "content-type": "text/html" } });
     return new Response("Not found", { status: 404 });
   } },
@@ -100,9 +106,12 @@ try {
   }
   assert.equal(stripeCalls, 0);
 
+  const noContacts = { ...env, PRIVATE_CONTACTS: undefined };
+  assert.equal((await call("availability?plate=TEST8&listing_id=n100001", {overrideEnv:noContacts})).status, 404);
+  assert.equal(stripeCalls, 0);
   const wrongFreshness = { ...contacts, fresh_for_hours: "invalid" };
   assert.equal(await advertisedContact(new Request("https://plate.hk/"), env, "TEST8", "n100001", {
-    market, contacts: wrongFreshness,
+    market: {...market, eligible_listing_ids:["n100001"]}, contacts: wrongFreshness,
   }), null);
   let response = await call("availability?plate=TEST8&listing_id=n100001");
   assert.equal(response.status, 200);
