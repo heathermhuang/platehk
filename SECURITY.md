@@ -94,7 +94,7 @@ This document captures the current application threat model, attack surface, and
 | Spoofing | Machine OCR clients | Medium | OAuth client credentials and scoped bearer tokens |
 | Tampering | Query params / JSON body | Medium | Strict dataset validation, normalized query handling, JSON content-type enforcement |
 | Information Disclosure | WhatsApp introduction data | High -> Lowered | Draft values remain client-side until Send; two-stage consent, buyer-specific match approval, encrypted state, and 30-day contact-record deletion |
-| Information Disclosure | 28car seller data | Medium -> Lowered | Public signals exclude contact fields; advertised WhatsApp contacts are segregated into private shards and disclosed only after browser ownership and paid-purchase verification |
+| Information Disclosure | 28car seller data | Medium -> Lowered | Public signals exclude contact fields; advertised seller numbers stay in private R2 behind a named lookup binding and disclosed only after browser ownership and paid-purchase verification |
 | Repudiation | Paid introduction delivery | Medium -> Lowered | Stripe event IDs, idempotent outbox actions, unique group IDs, and buyer confirmation in the three-party group |
 | Spoofing | Self-identified seller | High -> Medium | Seller is never presented as ownership-verified; buyer must approve that exact seller before payment and disclosure |
 | Repudiation | Abuse visibility | Medium | Rate limiting, Worker error logging, and security summarization tooling |

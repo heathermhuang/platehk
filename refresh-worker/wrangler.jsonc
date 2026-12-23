@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/wrangler/config-schema.json",
   "name": "platehk-refresh",
-  "main": "src/index.mjs",
+  "main": "src/entry/index.mjs",
   "account_id": "63a7fe52c985c63bb9e69ce47efdc569",
   "compatibility_date": "2026-10-05",
   "compatibility_flags": ["nodejs_compat"],

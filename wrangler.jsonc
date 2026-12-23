@@ -24,7 +24,10 @@
     "run_worker_first": true
   },
   "ai": { "binding": "AI" },
-  "services": [{ "binding": "MEMBER_MARKET", "service": "platehk-member" }],
+  "services": [
+    { "binding": "MEMBER_MARKET", "service": "platehk-member" },
+    { "binding": "PRIVATE_CONTACTS", "service": "platehk-refresh", "entrypoint": "ContactLookup" }
+  ],
   "durable_objects": {
     "bindings": [{ "name": "AGENT_REGISTRATIONS", "class_name": "AgentRegistrationStore" }]
   },
