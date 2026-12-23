@@ -25,6 +25,20 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class WorkflowTests(unittest.TestCase):
+    def test_refresh_capabilities_are_step_scoped(self):
+        for name in ["auto-update.yml", "auto-heal.yml"]:
+            workflow = (ROOT / ".github/workflows" / name).read_text()
+            for step in workflow.split("      - name: ")[1:]:
+                roles = [key for key in ["REFRESH_CONTROL_TOKEN", "REFRESH_PUBLISH_TOKEN", "REFRESH_MARKET_WRITE_TOKEN"]
+                         if "secrets." + key in step]
+                self.assertLessEqual(len(roles), 1, step.splitlines()[0])
+                if "node scripts/refresh_control.mjs " in step:
+                    command = step.split("node scripts/refresh_control.mjs ")[1].split()[0]
+                    expected = ("REFRESH_MARKET_WRITE_TOKEN" if command in {"store-market", "check-market-writer"}
+                                else "REFRESH_PUBLISH_TOKEN" if command in {"ack", "release", "plan"}
+                                else "REFRESH_CONTROL_TOKEN")
+                    self.assertEqual(roles, [expected])
+
     def test_security_checkout_has_read_only_access_without_persisted_credentials(self):
         workflow = (ROOT / ".github/workflows/security.yml").read_text()
         self.assertIn("\npermissions:\n  contents: read\n\njobs:", workflow)

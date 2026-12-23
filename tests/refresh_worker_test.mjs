@@ -214,9 +214,9 @@ test('authenticated source failures include a bounded cause and the failing offi
   const originalFetch=globalThis.fetch;
   try {
     const DB=await mf.getD1Database('DB'),STORE=await mf.getR2Bucket('STORE');await migrate(DB);
-    const env={DB,STORE,CONTROL_TOKEN:'fixture-control',PRODUCTION_URL:'https://production.test'};
+    const env={DB,STORE,CONTROL_TOKEN:'fixture-control',PUBLISH_TOKEN:'fixture-publish',MARKET_WRITE_TOKEN:'fixture-market',PRODUCTION_URL:'https://production.test'};
     globalThis.fetch=async(url,options)=>url===INDEXES[4] ? new Response(calendarPage('<p>No schedule</p>')) : upstream()(url,options);
-    const request=()=>new Request('https://refresh.test/v1/claim',{method:'POST',headers:{Authorization:'Bearer fixture-control'},body:JSON.stringify({scope:'check'})});
+    const request=()=>new Request('https://refresh.test/v1/claim',{method:'POST',headers:{Authorization:'Bearer fixture-publish'},body:JSON.stringify({scope:'check'})});
     const response=await worker.fetch(request(),env);
     assert.equal(response.status,503);
     assert.deepEqual(await response.json(),{error:'refresh_failed',cause:'calendar_index_empty',source_url:INDEXES[4]});
@@ -235,9 +235,35 @@ test('private control and snapshot routes require authentication',async()=>{
     assert.equal(response.status,404);
   }
   const health=await worker.fetch(new Request('https://test.invalid/health'),{DISPATCH_ENABLED:'false'});
-  assert.deepEqual(await health.json(),{ok:true,service:'platehk-refresh',observer_enabled:false,eauction_enabled:false,dispatch_enabled:false,source_revision:'unversioned'});
-  const enabled=await worker.fetch(new Request('https://test.invalid/health'),{EAUCTION_ENABLED:'true'});
+  assert.deepEqual(await health.json(),{ok:true});
+  const enabled=await worker.fetch(new Request('https://test.invalid/health',{headers:{authorization:'Bearer observer'}}),{CONTROL_TOKEN:'observer',EAUCTION_ENABLED:'true'});
   assert.equal((await enabled.json()).eauction_enabled,true);
+});
+
+test('refresh capabilities cannot substitute for one another',async()=>{
+  const env = {CONTROL_TOKEN:'reader', PUBLISH_TOKEN:'publisher', MARKET_WRITE_TOKEN:'writer'};
+  const send = (token,path,method='GET',overrides={}) => worker.fetch(new Request('https://test.invalid'+path,
+    {method,headers:{authorization:'Bearer '+token}}),{...env,...overrides});
+  for (const token of ['reader','publisher','writer','unknown']) {
+    const health = await (await send(token,'/health')).json();
+    if(token==='reader') assert.equal(health.service,'platehk-refresh');
+    else assert.deepEqual(health,{ok:true});
+    assert.equal((await send(token,'/v1/market-check','POST')).status,token==='writer'?204:404);
+    if(token!=='writer') for (const path of ['/v1/market','/v1/market-contacts']) {
+      assert.equal((await send(token,path,'PUT')).status,404);
+    }
+    if(token!=='publisher') {
+      for(const path of ['/v1/claim','/v1/ack','/v1/release']) assert.equal((await send(token,path,'POST')).status,404);
+      assert.equal((await send(token,'/v1/probe')).status,404);
+    }
+    if(token!=='reader') {
+      for(const path of ['/v1/market','/v1/market-eligibility']) assert.equal((await send(token,path)).status,404);
+      assert.equal((await send(token,'/v1/eauction','PUT')).status,404);
+    }
+  }
+  for (const value of ['', 'reader', 'publisher']) {
+    assert.equal((await send(value,'/v1/market-check','POST',{MARKET_WRITE_TOKEN:value})).status,404);
+  }
 });
 
 test('unrelated publications retain corrections; acknowledgement, supersession and reversions clear them',()=>{
@@ -259,7 +285,7 @@ test('credential-free observation stores a fresh plan that collection reuses wit
     await migrate(DB);
     const {published}=await baseline();
     await STORE.put('published.json',JSON.stringify(published));
-    const env={DB,STORE,PRODUCTION_URL:'https://production.test',CONTROL_TOKEN:'fixture-control'};
+    const env={DB,STORE,PRODUCTION_URL:'https://production.test',CONTROL_TOKEN:'fixture-control',PUBLISH_TOKEN:'fixture-publish'};
     const result=await recordObservation(env,{fetcher:upstream()});
     assert.equal(result.outcome,'unchanged');
     globalThis.fetch=async(url)=>{
@@ -269,7 +295,7 @@ test('credential-free observation stores a fresh plan that collection reuses wit
     assert.equal((await claim(env)).outcome,'unchanged');
     await recordObservation(env,{fetcher:upstream({changed:true})});
     const market=await claim(env,{scope:'market',force:true});
-    const receipt=await worker.fetch(new Request('https://refresh.test/v1/ack',{method:'POST',headers:{Authorization:'Bearer fixture-control'},body:JSON.stringify({probe_id:market.probe_id,run_id:'123',commit_sha:'a'.repeat(40)})}),env);
+    const receipt=await worker.fetch(new Request('https://refresh.test/v1/ack',{method:'POST',headers:{Authorization:'Bearer fixture-publish'},body:JSON.stringify({probe_id:market.probe_id,run_id:'123',commit_sha:'a'.repeat(40)})}),env);
     assert.equal(receipt.status,200);
     const decision=await claim(env);
     assert.equal(decision.run,true);assert.equal(decision.scope,'official');
@@ -305,11 +331,11 @@ test('retirement is recorded for operators while a fresh claim clears the incide
 });
 
 test('D1 leases coalesce jobs, reject stale receipts, and release after acknowledgement',async()=>{
-  const mf=new Miniflare(convertV4MiniflareOptions({modules:refreshModules,compatibilityDate:'2026-03-17',compatibilityFlags:['nodejs_compat'],bindings:{CONTROL_TOKEN:'fixture-control-token',DISPATCH_ENABLED:'false'},d1Databases:{DB:'refresh-test'},r2Buckets:{STORE:'refresh-test'}}));
+  const mf=new Miniflare(convertV4MiniflareOptions({modules:refreshModules,compatibilityDate:'2026-03-17',compatibilityFlags:['nodejs_compat'],bindings:{CONTROL_TOKEN:'fixture-control-token',PUBLISH_TOKEN:'fixture-publish',MARKET_WRITE_TOKEN:'fixture-market',DISPATCH_ENABLED:'false'},d1Databases:{DB:'refresh-test'},r2Buckets:{STORE:'refresh-test'}}));
   try {
     const db=await mf.getD1Database('DB');
     await migrate(db);
-    const call=async(path,method='GET',data)=>mf.dispatchFetch(`https://refresh.test${path}`,{method,headers:{Authorization:'Bearer fixture-control-token','Content-Type':'application/json'},body:data===undefined?undefined:JSON.stringify(data)});
+    const call=async(path,method='GET',data)=>mf.dispatchFetch(`https://refresh.test${path}`,{method,headers:{Authorization:method==='PUT'?'Bearer fixture-market':(method==='POST'?'Bearer fixture-publish':'Bearer fixture-control-token'),'Content-Type':'application/json'},body:data===undefined?undefined:JSON.stringify(data)});
     const first=await (await call('/v1/claim','POST',{scope:'market',force:true})).json();
     assert.equal(first.run,true);
     const duplicate=await (await call('/v1/claim','POST',{scope:'market',force:true})).json();
@@ -332,7 +358,7 @@ test('D1 leases coalesce jobs, reject stale receipts, and release after acknowle
     const upload = await mf.dispatchFetch('https://refresh.test/v1/market', {
       method: 'PUT',
       duplex: 'half',
-      headers: { Authorization: 'Bearer fixture-control-token', 'Content-Type': 'application/json' },
+      headers: { Authorization: 'Bearer fixture-market', 'Content-Type': 'application/json' },
       body: ReadableStream.from([payload.subarray(0, 1), payload.subarray(1, split), payload.subarray(split)]),
     });
     assert.equal(upload.status, 200);
@@ -355,7 +381,7 @@ test('D1 leases coalesce jobs, reject stale receipts, and release after acknowle
     assert.deepEqual(await restored.json(),eligibility);
     const malformed = await mf.dispatchFetch('https://refresh.test/v1/market-contacts', {
       method: 'PUT',
-      headers: { Authorization: 'Bearer fixture-control-token', 'Content-Type': 'application/json' },
+      headers: { Authorization: 'Bearer fixture-market', 'Content-Type': 'application/json' },
       body: 'FIXTUREPRIVATEVALUE',
     });
     assert.equal(malformed.status, 503);
@@ -377,12 +403,12 @@ test('D1 retains correction B observed while publication A holds its lease',asyn
   try {
     const DB=await mf.getD1Database('DB'),STORE=await mf.getR2Bucket('STORE');await migrate(DB);
     const {published}=await baseline();await STORE.put('published.json',JSON.stringify(published));
-    const env={DB,STORE,PRODUCTION_URL:'https://production.test',CONTROL_TOKEN:'fixture-control'};
+    const env={DB,STORE,PRODUCTION_URL:'https://production.test',CONTROL_TOKEN:'fixture-control',PUBLISH_TOKEN:'fixture-publish'};
     globalThis.fetch=async(url,options)=>url==='https://production.test/data/events.json' ? Response.json({events:[]}) : upstream({changed:true,physicalChanged:true})(url,options);
     await recordObservation(env,{fetcher:upstream({changed:true})});
     const A=await claim(env);
     await recordObservation(env,{fetcher:upstream({changed:true,physicalChanged:true})});
-    const ack=async(id,sources)=>worker.fetch(new Request('https://refresh.test/v1/ack',{method:'POST',headers:{Authorization:'Bearer fixture-control'},body:JSON.stringify({probe_id:id,run_id:'123',commit_sha:'a'.repeat(40),sources})}),env);
+    const ack=async(id,sources)=>worker.fetch(new Request('https://refresh.test/v1/ack',{method:'POST',headers:{Authorization:'Bearer fixture-publish'},body:JSON.stringify({probe_id:id,run_id:'123',commit_sha:'a'.repeat(40),sources})}),env);
     const sourcesA={...published.sources,[pvrm]:{...published.sources[pvrm],sha256:await digest('%PDF-correction'),consumers:['pvrm'],parsed:{pvrm:1}}};
     assert.equal((await ack(A.probe_id,sourcesA)).status,200);
     const remaining=(await DB.prepare('SELECT url,sha256 FROM refresh_pending_sources').all()).results;
@@ -518,7 +544,7 @@ test('cached observations from a different observer version are refreshed before
   try {
     const DB=await mf.getD1Database('DB'),STORE=await mf.getR2Bucket('STORE');await migrate(DB);
     const {published}=await baseline();await STORE.put('published.json',JSON.stringify(published));
-    const env={DB,STORE,PRODUCTION_URL:'https://production.test',CONTROL_TOKEN:'fixture-control'};
+    const env={DB,STORE,PRODUCTION_URL:'https://production.test',CONTROL_TOKEN:'fixture-control',PUBLISH_TOKEN:'fixture-publish'};
     await recordObservation(env,{fetcher:upstream()});
     const cached=await (await STORE.get('observed.json')).json();
     cached.observer_source_revision='older-observer';await STORE.put('observed.json',JSON.stringify(cached));
@@ -581,7 +607,7 @@ test('configured E-Auction coverage requires a fresh authenticated collection re
   try {
     const DB=await mf.getD1Database('DB'),STORE=await mf.getR2Bucket('STORE');await migrate(DB);
     const {published}=await baseline();await STORE.put('published.json',JSON.stringify(published));
-    const env={DB,STORE,CONTROL_TOKEN:'fixture-control',PRODUCTION_URL:'https://production.test',EAUCTION_ENABLED:'true'};
+    const env={DB,STORE,CONTROL_TOKEN:'fixture-control',PUBLISH_TOKEN:'fixture-publish',MARKET_WRITE_TOKEN:'fixture-market',PRODUCTION_URL:'https://production.test',EAUCTION_ENABLED:'true'};
     globalThis.fetch=async(url,options)=>url==='https://production.test/data/events.json' ? Response.json({events:[]}) : upstream()(url,options);
     const missing=await claim(env);assert.equal(missing.run,false);assert.equal(missing.outcome,'source_unavailable');
     const item={url:'https://e-auction.td.gov.hk/en/auctions/history?result=78&date=2026-11-05',id:78,kind:'eauction',date:'2026-11-05',end_date:'2026-11-09',sha256:'a'.repeat(64),content_sha256:'b'.repeat(64)};
@@ -594,7 +620,7 @@ test('configured E-Auction coverage requires a fresh authenticated collection re
     const probe=await (await STORE.get(`probes/${ready.probe_id}.json`)).json();
     assert(probe.updates.some(source=>source.url===item.url && source.sha256===item.sha256 && source.content_sha256===item.content_sha256));
     const sources={...published.sources,[item.url]:{...item,consumers:['eauction'],parsed:{eauction:220}}};
-    const acknowledge = sources => worker.fetch(new Request('https://refresh.test/v1/ack',{method:'POST',headers:{Authorization:'Bearer fixture-control'},body:JSON.stringify({probe_id:ready.probe_id,run_id:'123',commit_sha:'a'.repeat(40),sources})}),env);
+    const acknowledge = sources => worker.fetch(new Request('https://refresh.test/v1/ack',{method:'POST',headers:{Authorization:'Bearer fixture-publish'},body:JSON.stringify({probe_id:ready.probe_id,run_id:'123',commit_sha:'a'.repeat(40),sources})}),env);
     const mismatch = await acknowledge({...sources, [item.url]: {...sources[item.url], content_sha256: 'c'.repeat(64)}});
     assert.equal(mismatch.status, 409);
     assert.deepEqual(await mismatch.json(), {error: 'source_hash_mismatch'});
@@ -615,10 +641,10 @@ async function withRefreshFaultFixture(run) {
     const DB = await mf.getD1Database('DB');
     const STORE = await mf.getR2Bucket('STORE');
     await migrate(DB);
-    const env = {DB, STORE, CONTROL_TOKEN: 'fixture-control', PRODUCTION_URL: 'https://production.test'};
+    const env = {DB, STORE, CONTROL_TOKEN: 'fixture-control', PUBLISH_TOKEN:'fixture-publish', MARKET_WRITE_TOKEN:'fixture-market', PRODUCTION_URL: 'https://production.test'};
     const call = (path, payload, overrides) => worker.fetch(new Request(`https://refresh.test${path}`, {
       method: payload === undefined ? 'GET' : 'POST',
-      headers: {Authorization: 'Bearer fixture-control'},
+      headers: {Authorization: 'Bearer fixture-publish'},
       body: payload === undefined ? undefined : JSON.stringify(payload),
     }), {...env, ...overrides});
     const storeWith = overrides => ({
@@ -796,14 +822,14 @@ test('an unchanged scan finishing after acquisition preserves the active outcome
 test('a failed diagnostics write cannot mask the original controller failure', async () => {
   let calls = 0;
   const env = {
-    CONTROL_TOKEN: 'fixture-control', OBSERVER_ENABLED: 'true',
+    CONTROL_TOKEN: 'fixture-control', PUBLISH_TOKEN:'fixture-publish', MARKET_WRITE_TOKEN:'fixture-market', OBSERVER_ENABLED: 'true',
     DB: {prepare() {
       calls++;
       throw new Error(calls % 2 === 1 ? 'fixture primary failure' : 'fixture diagnostics failure');
     }},
   };
   const response = await worker.fetch(new Request('https://refresh.test/v1/claim', {
-    method: 'POST', headers: {Authorization: 'Bearer fixture-control'}, body: JSON.stringify({scope: 'market'}),
+    method: 'POST', headers: {Authorization: 'Bearer fixture-publish'}, body: JSON.stringify({scope: 'market'}),
   }), env);
   assert.equal(response.status, 503);
   assert.deepEqual(await response.json(), {error: 'refresh_failed'});
@@ -824,7 +850,7 @@ test('an unrelated request failure preserves claimed and dispatched phases until
     await env.DB.prepare("UPDATE refresh_control SET last_checked_at='2000-01-01T00:00:00.000Z' WHERE id=1").run();
     const before = await (await call('/v1/status')).json();
     const malformed = await worker.fetch(new Request('https://refresh.test/v1/market-contacts', {
-      method: 'PUT', headers: {Authorization: 'Bearer fixture-control'}, body: '{',
+      method: 'PUT', headers: {Authorization: 'Bearer fixture-market'}, body: '{',
     }), env);
     assert.equal(malformed.status, 503);
     assert.deepEqual(await malformed.json(), {error: 'refresh_failed'});
@@ -951,7 +977,7 @@ test('a successful dispatch advances only an active phase and still counts an ex
   async ({env, job, call, probeId, delivery}) => {
     await env.DB.prepare('UPDATE refresh_control SET lease_until=0 WHERE pending_id=?').bind(probeId).run();
     const failure = await worker.fetch(new Request('https://refresh.test/v1/market-contacts', {
-      method: 'PUT', headers: {Authorization: 'Bearer fixture-control'}, body: '{',
+      method: 'PUT', headers: {Authorization: 'Bearer fixture-market'}, body: '{',
     }), env);
     assert.equal(failure.status, 503);
     delivery.resolve(new Response(null, {status: 204}));

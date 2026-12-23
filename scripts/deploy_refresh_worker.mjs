@@ -31,7 +31,9 @@ export function sourceRevision(root,files) {
 }
 
 export async function deployObserver({root=ROOT,ensure=false,run,fetcher=fetch,controlToken=process.env.REFRESH_CONTROL_TOKEN,pause=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}) {
-  const {REFRESH_CONTROL_TOKEN: _controlToken, ...childEnv} = process.env;
+  if (!controlToken) throw new Error('REFRESH_CONTROL_TOKEN required for authenticated observer verification.');
+  const childEnv = {...process.env};
+  for (const key of ['REFRESH_CONTROL_TOKEN','REFRESH_PUBLISH_TOKEN','REFRESH_MARKET_WRITE_TOKEN']) delete childEnv[key];
   run ||= (file,args,capture=false)=>execFileSync(file,args,{cwd:root,env:childEnv,encoding:'utf8',stdio:capture ? 'pipe':'inherit',timeout:300000})?.trim() || '';
   const git=args=>run('git',args,true);
   const remote=git(['ls-remote',REPOSITORY,'refs/heads/main']).split(/\s/)[0];
@@ -47,7 +49,7 @@ export async function deployObserver({root=ROOT,ensure=false,run,fetcher=fetch,c
   let lastHealth={state:'not_checked'};
   const health=async()=>{
     try {
-      const response=await fetcher(`${CONTROL_URL}/health`,{redirect:'error',signal:AbortSignal.timeout(10000)});
+      const response=await fetcher(`${CONTROL_URL}/health`,{headers:{Authorization:`Bearer ${controlToken}`},redirect:'error',signal:AbortSignal.timeout(10000)});
       lastHealth={http_status:response.status};
       if (!response.ok) return false;
       const value=await response.json();

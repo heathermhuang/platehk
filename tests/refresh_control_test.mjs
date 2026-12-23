@@ -35,7 +35,7 @@ async function run(responses,{base=CONTROL_URL,fresh=false,probeId=''}={}) {
   try {
     const hook=join(dir,'hook.mjs'),calls=join(dir,'calls.jsonl'),output=join(dir,'output');
     await writeFile(hook,`import {appendFileSync} from 'node:fs';let responses=${JSON.stringify(responses)};globalThis.fetch=async(url,options)=>{appendFileSync(${JSON.stringify(calls)},JSON.stringify({path:new URL(url).pathname,body:options.body&&JSON.parse(options.body)})+'\\n');const next=responses.shift();if(!next)throw Error('Unexpected request');return Response.json(next.payload,{status:next.status||200});};`);
-    const result=spawnSync(process.execPath,['--import',hook,fileURLToPath(new URL('../scripts/refresh_control.mjs', import.meta.url)),'plan'],{cwd:dir,env:{...process.env,REFRESH_CONTROL_URL:base,REFRESH_CONTROL_TOKEN:'test-fixture',REFRESH_SCOPE:'check',REFRESH_FRESH_OBSERVATION:fresh ? 'true':'false',REFRESH_FORCE:'false',REFRESH_PROBE_ID:probeId,REFRESH_RETRY_DELAY_MS:'0',GITHUB_OUTPUT:output},encoding:'utf8',timeout:10000});
+    const result=spawnSync(process.execPath,['--import',hook,fileURLToPath(new URL('../scripts/refresh_control.mjs', import.meta.url)),'plan'],{cwd:dir,env:{...process.env,REFRESH_CONTROL_URL:base,REFRESH_PUBLISH_TOKEN:'test-fixture',REFRESH_SCOPE:'check',REFRESH_FRESH_OBSERVATION:fresh ? 'true':'false',REFRESH_FORCE:'false',REFRESH_PROBE_ID:probeId,REFRESH_RETRY_DELAY_MS:'0',GITHUB_OUTPUT:output},encoding:'utf8',timeout:10000});
     return {...result,calls:(await readFile(calls,'utf8').catch(()=>'' )).trim().split('\n').filter(Boolean).map(JSON.parse),output:await readFile(output,'utf8').catch(()=>'' ),probe:await readFile(join(dir,'.tmp/source-probe.json'),'utf8').then(JSON.parse).catch(()=>null)};
   } finally {await rm(dir,{recursive:true,force:true});}
 }
@@ -86,13 +86,14 @@ test('market restore and store share the private snapshot filenames', async () =
       'const fixtures = ' + JSON.stringify({'/v1/market': snapshot, '/v1/market-eligibility': eligibility, '/v1/market-contacts': {stored:true}}) + ';',
       'globalThis.fetch = async (url, options) => {',
       '  const path = new URL(url).pathname;',
+      "  if (options.headers.Authorization !== (options.method==='PUT'?'Bearer fixture-writer':'Bearer fixture-reader')) throw Error('wrong role');",
       '  appendFileSync(' + JSON.stringify(calls) + ', JSON.stringify({path, method: options.method, body: options.body && JSON.parse(options.body)}) + "\\n");',
-      '  return Response.json(fixtures[path]);',
+      "  return Response.json(options.method === 'PUT' ? {stored:true} : fixtures[path]);",
       '};',
     ].join('\n'));
     const controller = fileURLToPath(new URL('../scripts/refresh_control.mjs', import.meta.url));
     const runMarket = command => spawnSync(process.execPath, ['--import', hook, controller, command], {
-      cwd: dir, env: {...process.env, REFRESH_CONTROL_TOKEN: 'test-fixture', REFRESH_CONTROL_URL: ''},
+      cwd: dir, env: {...process.env, REFRESH_CONTROL_TOKEN: command==='restore-market'?'fixture-reader':'', REFRESH_MARKET_WRITE_TOKEN: command==='store-market'?'fixture-writer':'', REFRESH_CONTROL_URL: ''},
       encoding: 'utf8', timeout: 10000,
     });
 
@@ -110,7 +111,6 @@ test('market restore and store share the private snapshot filenames', async () =
       {path: '/v1/market-eligibility', method: 'GET'},
       {path: '/v1/market-contacts', method: 'PUT', body: contacts},
       {path: '/v1/market', method: 'PUT', body: snapshot},
-      {path: '/v1/market-eligibility', method: 'GET'},
     ]);
   } finally {
     await rm(dir, {recursive: true, force: true});
@@ -149,7 +149,7 @@ async function runAcknowledgement({probe, receipt, expectedId = fixtureProbeId, 
     const result = spawnSync(process.execPath, ['--import', hook, controller, 'ack'], {
       cwd: dir, encoding: 'utf8', timeout: 10000,
       env: {...process.env, PATH: `${dir}:${process.env.PATH}`, GITHUB_RUN_ID: runId,
-        REFRESH_CONTROL_TOKEN: 'test-fixture', REFRESH_CONTROL_URL: '', REFRESH_PROBE_ID: expectedId, REFRESH_SCOPE: scope},
+        REFRESH_PUBLISH_TOKEN: 'test-fixture', REFRESH_CONTROL_URL: '', REFRESH_PROBE_ID: expectedId, REFRESH_SCOPE: scope},
     });
     return {...result, call: await readFile(calls, 'utf8').then(JSON.parse).catch(() => null)};
   } finally { await rm(dir, {recursive: true, force: true}); }
@@ -273,8 +273,12 @@ async function deploymentFixture(check,{stale=false,dirty=false,advanced=false,d
       } else if (command===process.execPath) {current=confirm;coverageEnabled=true;if(timeout)throw Error('Cloudflare activation timed out');}
       return '';
     };
-    const fetcher=async()=>Response.json({ok:true,service:'platehk-refresh',observer_enabled:true,eauction_enabled:coverageEnabled,dispatch_enabled:false,...(current && ++healthChecks>settleChecks ? {source_revision:revision}:oldFingerprint ? {source_revision:'0'.repeat(64)}:{})});
-    await check({root,files,revision,calls,pauses,options:{root,ensure:true,run,fetcher,controlToken:'',pause:async(ms)=>pauses.push(ms)}});
+    const fetcher=async(url,init)=>{
+      if(url.endsWith('/v1/status'))return new Response(null,{status:503});
+      assert.ok(init.headers?.Authorization);
+      assert.equal(init.redirect,'error');
+      return Response.json({ok:true,service:'platehk-refresh',observer_enabled:true,eauction_enabled:coverageEnabled,dispatch_enabled:false,...(current && ++healthChecks>settleChecks ? {source_revision:revision}:oldFingerprint ? {source_revision:'0'.repeat(64)}:{})});};
+    await check({root,files,revision,calls,pauses,options:{root,ensure:true,run,fetcher,controlToken:'fixture-observer',pause:async(ms)=>pauses.push(ms)}});
   } finally {await rm(root,{recursive:true,force:true});}
 }
 
@@ -462,4 +466,11 @@ test('unsupported controller fields cannot become workflow outputs', async () =>
     assert.notEqual(result.status, 0);
     assert.equal(result.output, '');
   }
+});
+
+test('observer release refuses missing authentication before any deployment', async () => {
+  await deploymentFixture(async ({options, calls}) => {
+    await assert.rejects(deployObserver({...options,controlToken:''}),/REFRESH_CONTROL_TOKEN/);
+    assert.equal(calls.length, 0);
+  });
 });
