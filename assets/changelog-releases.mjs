@@ -1,6 +1,25 @@
 // Dates follow the Hong Kong calendar for the linked change or deployment.
 export const releaseNotes = [
   {
+    id: "compare-auction-number-patterns",
+    date: "2026-12-24",
+    prs: [121],
+    en: {
+      title: "Compare auction prices for 8899, 8800 and 8888",
+      points: [
+        "The comparison shows three years of source-linked sales in Traditional Chinese and English. Each number needs five distinct plates before a median and range are shown.",
+        "Open the comparison from Historical prices, then browse current listings or check upcoming auctions."
+      ]
+    },
+    zh: {
+      title: "比較 8899、8800 及 8888 車牌拍賣成交價",
+      points: [
+        "比較頁提供繁體中文及英文版，列出近三年有來源可核對的成交。每組至少有五個不同車牌才顯示中位數及價格區間。",
+        "可從歷史成交價頁開啟比較，並查看現時放售及即將舉行的拍賣。"
+      ]
+    }
+  },
+  {
     id: "private-contacts-and-ocr-limits",
     date: "2026-12-23",
     prs: [117, 118, 119],
