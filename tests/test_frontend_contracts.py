@@ -332,11 +332,14 @@ class FrontendContractsTests(unittest.TestCase):
                 for item in sitemap.findall("s:url", namespace)}
         manifest = json.loads((ROOT / "data" / "popular_plates_manifest.json").read_text(encoding="utf-8"))
         from scripts.build_auction_result_pages import sitemap_entries
+        from scripts.build_number_comparisons import page_path, read_comparison
         from scripts.verified_auction_rounds import load_verified_rounds
 
         archive = sitemap_entries(load_verified_rounds())
-        self.assertEqual(len(rows), len(manifest) + 21 + len(archive))
-        for item in archive:
+        _, comparison_end, _ = read_comparison(ROOT / "data" / "all")
+        comparisons = [{"href": page_path(lang), "lastmod": comparison_end} for lang in ("zh", "en")]
+        self.assertEqual(len(rows), len(manifest) + 21 + len(archive) + len(comparisons))
+        for item in archive + comparisons:
             self.assertEqual(rows[f'https://plate.hk{item["href"]}'], item['lastmod'])
         self.assertIsNone(rows["https://plate.hk/"])
         self.assertIsNone(rows["https://plate.hk/plates/directory/index.html"])
