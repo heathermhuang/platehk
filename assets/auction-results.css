@@ -24,6 +24,10 @@
 .auction-page caption { text-align: left; color: var(--muted); padding: 0 0 14px; }
 .auction-page th, .auction-page td { padding: 13px 12px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; line-height: 1.6; }
 .auction-page thead th { background: var(--surface-muted); }
+.auction-comparison th[scope="row"] {
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+}
 .auction-page td:nth-child(3) { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .auction-page tr:target { background: var(--warning-bg); scroll-margin-top: 20px; }
 .auction-page [data-status="unsold"] td:nth-child(2) { color: var(--muted); }
@@ -36,6 +40,9 @@
 @media (max-width: 640px) {
   .auction-header { display: block; }
   .auction-header nav { margin-top: 14px; gap: 6px 16px; font-size: 14px; }
+  .auction-comparison .auction-header { padding-block: 12px; }
+  .auction-comparison .auction-header nav { margin-top: 4px; gap: 0 12px; }
+  .auction-comparison main { padding-top: 22px; }
   .auction-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .auction-metrics div:last-child dd { font-size: clamp(13px, 4vw, 18px); white-space: nowrap; }
   .auction-page th, .auction-page td { padding: 11px 7px; font-size: 12px; }

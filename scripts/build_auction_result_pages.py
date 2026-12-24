@@ -12,16 +12,17 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 if __package__:
+    from .auction_page_format import SITE, choose, link, money
     from .auction_outcomes import LABELS as OUTCOME_LABELS, archived_pdf_url, load_auction_record_repairs
     from .trusted_sources import eauction_pdf_url
     from .verified_auction_rounds import HANDOUT_STATUSES, load_verified_rounds
 else:
+    from auction_page_format import SITE, choose, link, money
     from auction_outcomes import LABELS as OUTCOME_LABELS, archived_pdf_url, load_auction_record_repairs
     from trusted_sources import eauction_pdf_url
     from verified_auction_rounds import HANDOUT_STATUSES, load_verified_rounds
 
 ROOT = Path(__file__).resolve().parents[1]
-SITE = 'https://plate.hk'
 ATOM = 'http://www.w3.org/2005/Atom'
 LABELS = {
     'pvrm': ('自訂車牌', 'Personalized marks'),
@@ -43,10 +44,6 @@ def sitemap_entries(rounds: list[dict]) -> list[dict[str, str]]:
     return entries
 
 
-def choose(zh: str, en: str, lang: str) -> str:
-    return en if lang == 'en' else zh
-
-
 def date_label(r: dict, lang: str) -> str:
     start, end = date.fromisoformat(r['start_date']), date.fromisoformat(r['end_date'])
     if lang == 'en':
@@ -62,17 +59,8 @@ def title(r: dict, lang: str) -> str:
     return choose(f'{date_label(r, lang)} {label}{suffix}', f'{label} results: {date_label(r, lang)}', lang)
 
 
-def money(value: int | None) -> str:
-    return '—' if value is None else f'HK${value:,}'
-
-
 def anchor(row: dict) -> str:
     return 'mark-' + re.sub(r'\s+', '', row['mark'])
-
-
-def link(href: str, label: str, **attrs) -> str:
-    extra = ''.join(f' {key.replace("_", "-")}="{html.escape(str(value), quote=True)}"' for key, value in attrs.items())
-    return f'<a href="{html.escape(href, quote=True)}"{extra}>{html.escape(label)}</a>'
 
 
 def feed_path(lang: str = 'zh') -> str:

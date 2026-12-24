@@ -7,9 +7,11 @@ from pathlib import Path
 if __package__:
     from .auction_datasets import DATASET_KEYS
     from .auction_event_rules import is_estimated_auction_event
+    from .build_number_comparisons import page_path as comparison_path
 else:
     from auction_datasets import DATASET_KEYS
     from auction_event_rules import is_estimated_auction_event
+    from build_number_comparisons import page_path as comparison_path
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGES = {
@@ -60,6 +62,10 @@ def body_for(page):
   return (
    bilingual('先查完整車牌的歷史公開拍賣結果，再看有來源可核對的相近成交。','Look up the exact plate’s public auction history, then inspect comparable sales with verifiable sources.')
    +query_form()
+   +bilingual(
+       f'<a href="{comparison_path()}">比較 8899、8800、8888 車牌成交價</a>',
+       f'<a href="{comparison_path("en")}">Compare 8899, 8800 and 8888 plate prices</a>',
+   )
    +bilingual('如何選取相近成交？','How are comparable sales selected?','h2')
    +bilingual('兩字母加數字的傳統形式車牌，只比較完整相同數字和相同字首級別；HK／XX、自訂車牌及純數字車牌不會混入。這是結構比較，不代表官方普通或特殊類別。每個其他車牌只取最近一次有價、具確實日期的成交。近三年有至少五個獨立樣本時顯示第 25 百分位、中位數及第 75 百分位；不足時擴大歷史日期，仍不足五個便只列個別紀錄。','Two-letter, numeral-ending traditional-pattern marks are compared only with the same complete number and prefix tier. HK/XX, personalized and number-only marks stay separate. This structural group does not establish the official ordinary or special category. Each other plate contributes its latest priced sale with an exact date. We show the 25th percentile, median and 75th percentile when at least five distinct plates qualify within three years; otherwise we widen the historical window and show individual sales without a range if fewer than five qualify.')
    +bilingual('這些數字能代表現時車牌價值嗎？','Do these numbers establish current value?','h2')

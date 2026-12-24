@@ -11,12 +11,14 @@ try:
     from auction_datasets import CHILD_DATASETS, dataset_directory
     from auction_outcomes import amount_with_outcome
     from build_auction_result_pages import build as build_auction_result_pages
+    from build_number_comparisons import build as build_number_comparisons
 except ModuleNotFoundError as error:
-    if error.name not in {"auction_datasets", "auction_outcomes", "build_auction_result_pages"}:
+    if error.name not in {"auction_datasets", "auction_outcomes", "build_auction_result_pages", "build_number_comparisons"}:
         raise
     from scripts.auction_datasets import CHILD_DATASETS, dataset_directory
     from scripts.auction_outcomes import amount_with_outcome
     from scripts.build_auction_result_pages import build as build_auction_result_pages
+    from scripts.build_number_comparisons import build as build_number_comparisons
 from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -1343,7 +1345,8 @@ def write_popular_plate_pages(target: Path, archive_entries: list[dict[str, str]
     (target_data / "popular_plates_manifest.json").write_text(
         json.dumps(manifest, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
     )
-    (target / "sitemap.xml").write_text(render_sitemap(manifest, archive_entries), encoding="utf-8")
+    comparison_entries = build_number_comparisons(target)
+    (target / "sitemap.xml").write_text(render_sitemap(manifest, archive_entries + comparison_entries), encoding="utf-8")
     return manifest
 
 
