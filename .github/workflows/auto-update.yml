@@ -198,7 +198,7 @@ jobs:
         if: steps.plan.outputs.run == 'true' && steps.plan.outputs.scope != 'market'
         id: changes
         run: |
-          git add api/v1 assets data plates auction-results index.html landing.html about.html audit.html api.html camera.html changelog.html terms.html privacy.html mcp.html robots.txt sitemap.xml llms.txt agent.md skill.md sw.js
+          git add api/v1 assets data plates auction-results config/auction_result_pages.json index.html landing.html about.html audit.html api.html camera.html changelog.html terms.html privacy.html mcp.html robots.txt sitemap.xml llms.txt agent.md skill.md sw.js
           if git diff --cached --quiet; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else

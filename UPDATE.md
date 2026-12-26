@@ -64,7 +64,7 @@ Cloudflare stores each observation without a GitHub credential. `Auto Update Dat
 
 Three independent scopes share the publication lock:
 
-- `official`: apply observer-verified PDF bytes, reuse the content/parser-version cache, rebuild derived auction data and calendar outputs.
+- `official`: apply observer-verified PDF bytes, reuse the content/parser-version cache, rebuild derived auction data, extend the verified archive, and refresh calendar outputs.
 - `events`: update calendar and affected published pages without re-parsing auction history.
 - `market`: complete daily privacy-minimized 28car crawl and deployment, without rebuilding official auction datasets or creating daily generated-data commits.
 
@@ -372,15 +372,16 @@ with the checked-in feed. An unmatched language needs review. Invalid dates,
 overlapping windows and loss of the entire online schedule stop replacement.
 
 For each dataset the complete archive begins with its first reviewed handout.
-The integrity check compares each subsequent issue in the combined and individual
-indexes with the listed marks, dispositions and published proceeds. A mismatch
-holds the build. An otherwise reconciled new issue remains eligible for indexing
-while the daily job reports the missing archive round and lag in days. Mixed
-handouts require separate reconciliation. These checks never advance a receipt
-or trigger another publication.
+An official refresh independently verifies each new issue against its complete
+result handout before it generates the result pages and feeds. Dates, page numbers,
+the original source hash, amounts, unsold marks, special-fee allocations and
+official proceeds reconcile with both the combined and individual indexes. The
+verified archive register and generated outputs publish together.
 
-Review the complete PDF, including the dates, pages, fee symbols and unsold
-marks, before adding to `config/auction_result_pages.json`. Keep the original TD
-reference and byte hash. Run `python3 scripts/verify_auction_result_sources.py
---pdf-dir <directory>` with the handouts named by round ID, then rebuild derived
-outputs. Online results link to the verified archived PDF for page references.
+A missing, mixed or mismatched handout stops the official refresh and reports the
+round for review through the existing publication diagnostics. To resolve an
+exception, review the complete handout and record the original TD reference and
+byte hash. Run `python3 scripts/verify_auction_result_sources.py --pdf-dir
+<directory>` with handouts named by round ID before publication. The publication
+check reads back both archive indexes, both feeds, the sitemap and the newest
+verification batch for each dataset. The daily coverage job remains read-only.

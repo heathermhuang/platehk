@@ -64,6 +64,25 @@ def extract_records(path: Path, dataset: str) -> list[tuple]:
     return records
 
 
+def handout_metadata(path: Path, start_date: str, end_date: str) -> tuple[int, int]:
+    """Check the result header and return the page count and official proceeds."""
+    with pdfplumber.open(path) as doc:
+        page_text = [page.extract_text() or '' for page in doc.pages]
+    if not page_text:
+        raise ValueError(f"Empty handout: {path.name}")
+    header = '\n'.join(page_text[0].splitlines()[:4])
+    for day_value in (start_date, end_date):
+        day = date.fromisoformat(day_value)
+        chinese = f'{day.year}年{day.month}月{day.day}日'
+        english = rf'\b0?{day.day}\s+{day:%B}\s+{day.year}\b'
+        if chinese not in header and not re.search(english, header, re.I):
+            raise ValueError(f"Auction dates do not match the source header: {path.name}")
+    total = re.search(r'total (?:sale )?proceeds[^$]*\$([\d,]+)', '\n'.join(page_text), re.I)
+    if not total:
+        raise ValueError(f"Official proceeds missing: {path.name}")
+    return len(page_text), int(total[1].replace(',', ''))
+
+
 def verify(pdf_dir: Path) -> list[dict]:
     results = []
     for r in load_verified_rounds():
@@ -74,20 +93,11 @@ def verify(pdf_dir: Path) -> list[dict]:
         expected = [(re.sub(r'\s+', '', row['mark']), row['amount_hkd'], row['status'], row['page'], row['special_mark']) for row in r['rows']]
         if sorted(actual, key=lambda row: row[0]) != sorted(expected, key=lambda row: row[0]):
             raise ValueError(f"Mark/amount/disposition/page mismatch: {r['id']}")
-        with pdfplumber.open(path) as doc:
-            text = '\n'.join(page.extract_text() or '' for page in doc.pages)
-            header = '\n'.join((doc.pages[0].extract_text() or '').splitlines()[:4])
-            for key in ('start_date', 'end_date'):
-                day = date.fromisoformat(r[key])
-                chinese = f'{day.year}年{day.month}月{day.day}日'
-                english = rf'\b0?{day.day}\s+{day:%B}\s+{day.year}\b'
-                if chinese not in header and not re.search(english, header, re.I):
-                    raise ValueError(f"Auction dates do not match the source header: {r['id']}")
-            total = re.search(r'total (?:sale )?proceeds[^$]*\$([\d,]+)', text, re.I)
-            if not total or int(total[1].replace(',', '')) != r['official_proceeds_hkd']:
-                raise ValueError(f"Official proceeds mismatch: {r['id']}")
-            if len(doc.pages) != r['source_pages']:
-                raise ValueError(f"Incomplete handout: {r['id']}")
+        pages, proceeds = handout_metadata(path, r['start_date'], r['end_date'])
+        if proceeds != r['official_proceeds_hkd']:
+            raise ValueError(f"Official proceeds mismatch: {r['id']}")
+        if pages != r['source_pages']:
+            raise ValueError(f"Incomplete handout: {r['id']}")
         results.append({'round': r['id'], 'matched_records': len(actual), 'complete_pages': r['source_pages'], 'official_proceeds_hkd': r['official_proceeds_hkd'], 'source_sha256': r['source_sha256']})
     return results
 
