@@ -132,12 +132,6 @@ class WorkflowTests(unittest.TestCase):
                     self.assertEqual(trace.read_text().splitlines(), expected)
 
     def test_official_publication_stages_the_archive_register_and_pages_together(self) -> None:
-        build = (ROOT / "scripts/build_site_outputs.sh").read_text()
-        verify = 'if [[ "$1" == official ]]; then\n    python3 scripts/update_verified_auction_rounds.py'
-        self.assertIn(verify, build)
-        self.assertLess(build.index("scripts/build_all_dataset.py"), build.index(verify))
-        self.assertLess(build.index(verify), build.index("scripts/build_popular_plate_pages.py"))
-
         for filename in ("auto-update.yml", "auto-heal.yml"):
             workflow = (ROOT / ".github/workflows" / filename).read_text()
             stage = workflow.split("- name: Stage generated changes", 1)[1].split("- name:", 1)[0]

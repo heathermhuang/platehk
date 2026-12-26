@@ -67,6 +67,7 @@ if [[ "$1" == "${FAIL_SCRIPT:-}" ]]; then exit 37; fi
             "build_all_dataset.py",
             "build_all_search_index.py", "build_hot_search_cache.py",
         ]
+        official_aggregate = [aggregate[0], "update_verified_auction_rounds.py", *aggregate[1:]]
         publish = [
             "build_popular_plate_pages.py", "build_public_api.py",
             "build_audit_report.py", "browser_assets.py", "verify_data_integrity.py",
@@ -74,9 +75,9 @@ if [[ "$1" == "${FAIL_SCRIPT:-}" ]]; then exit 37; fi
         events = ["build_events.py"]
         cases = [
             (("scripts/build_site.sh",), {}, sources + events + ["build_decision_pages.py"] + aggregate + publish),
-            (("scripts/cron_update.sh",), {}, sources + events + aggregate + publish),
+            (("scripts/cron_update.sh",), {}, sources + events + official_aggregate + publish),
             (("scripts/cron_update.sh",), {"MODE": "full"},
-             sources + ["parse_tvrm_pdfs.py", "merge_tvrm_exact_workbook.py"] + events + aggregate + publish),
+             sources + ["parse_tvrm_pdfs.py", "merge_tvrm_exact_workbook.py"] + events + official_aggregate + publish),
             (("scripts/cron_update.sh",), {"REFRESH_BUILD_SCOPE": "events"}, events + publish),
             (("scripts/build_site_outputs.sh", "events"), {}, events + publish),
         ]
@@ -91,12 +92,12 @@ if [[ "$1" == "${FAIL_SCRIPT:-}" ]]; then exit 37; fi
         probe.write_text("{}")
         result, actual = self.run_entry_point("scripts/cron_update.sh")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(actual, qualified_sources + events + aggregate + publish)
+        self.assertEqual(actual, qualified_sources + events + official_aggregate + publish)
         result, actual = self.run_entry_point("scripts/cron_update.sh", MODE="full")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(actual, qualified_sources + [
             "run_cached_builder.py tvrm-recovery", "merge_tvrm_exact_workbook.py",
-        ] + events + aggregate + publish)
+        ] + events + official_aggregate + publish)
 
     def test_failed_step_stops_before_downstream_output(self):
         result, actual = self.run_entry_point(
@@ -104,7 +105,15 @@ if [[ "$1" == "${FAIL_SCRIPT:-}" ]]; then exit 37; fi
         )
         self.assertEqual(result.returncode, 37)
         self.assertEqual(actual, [
-            "build_events.py", "build_all_dataset.py", "build_all_search_index.py",
+            "build_events.py", "build_all_dataset.py", "update_verified_auction_rounds.py",
+            "build_all_search_index.py",
+        ])
+        result, actual = self.run_entry_point(
+            "scripts/build_site_outputs.sh", "official", FAIL_SCRIPT="scripts/update_verified_auction_rounds.py",
+        )
+        self.assertEqual(result.returncode, 37)
+        self.assertEqual(actual, [
+            "build_events.py", "build_all_dataset.py", "update_verified_auction_rounds.py",
         ])
         result, actual = self.run_entry_point(
             "scripts/cron_update.sh", MODE="full", FAIL_SCRIPT="scripts/merge_tvrm_exact_workbook.py",
