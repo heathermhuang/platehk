@@ -39,9 +39,12 @@ def verified_round(issue, rows, inventory, verified_on):
         end_date = datetime.strptime(end_label, date_format).date().isoformat()
 
     path = paths[0]
+    source_hash = hashlib.sha256(path.read_bytes()).hexdigest()
     source_pages, proceeds = handout_metadata(path, start_date, end_date)
     records = extract_records(path, dataset)
     reconcile(issue, rows, [record[:3] for record in records], proceeds)
+    if hashlib.sha256(path.read_bytes()).hexdigest() != source_hash:
+        raise ValueError("Official handout changed during verification")
 
     displays = {identity(row)[1]: row.get("single_line") for row in rows}
     return {
@@ -51,7 +54,7 @@ def verified_round(issue, rows, inventory, verified_on):
         "end_date": end_date,
         "verified_on": verified_on,
         "source_url": issue["pdf_url"],
-        "source_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+        "source_sha256": source_hash,
         "source_pages": source_pages,
         "official_proceeds_hkd": proceeds,
         "rows": [

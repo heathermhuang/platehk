@@ -59,6 +59,26 @@ class ArchiveRefreshTests(unittest.TestCase):
         self.assertEqual(self.config.read_bytes(), before)
 
 
+    def test_candidate_rejects_handout_replaced_during_verification(self):
+        source = self.root / "result.pdf"
+        source.write_bytes(b"first handout")
+        url = "https://www.td.gov.hk/results.pdf"
+        day = "2026-12-19"
+        issue = dict(dataset_key="tvrm_physical", auction_date=day, pdf_url=url,
+                     auction_key=f"tvrm_physical::{day}", count=1, total_sale_proceeds_hkd=5000)
+        rows = [dict(single_line="AA 108", amount_hkd=5000, result_status="sold")]
+        inventory = {url: dict(paths=[source], date=day, consumers={"physical"})}
+
+        def decode_replaced_handout(*args):
+            source.write_bytes(b"replacement handout")
+            return [("AA108", 5000, "sold", 1, False)]
+
+        with patch.object(refresh, "handout_metadata", return_value=(1, 5000)), \
+                patch.object(refresh, "extract_records", side_effect=decode_replaced_handout):
+            with self.assertRaisesRegex(ValueError, "handout changed during verification"):
+                refresh.verified_round(issue, rows, inventory, "2026-12-26")
+
+
 class ArchivePublicationTests(unittest.TestCase):
     def test_checks_both_languages_all_rounds_in_the_latest_batch_and_the_archived_pdf(self):
         with TemporaryDirectory() as directory:
