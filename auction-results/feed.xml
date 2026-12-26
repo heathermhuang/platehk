@@ -2,12 +2,36 @@
 <feed xmlns="http://www.w3.org/2005/Atom" xml:lang="zh-HK">
   <id>https://plate.hk/auction-results/feed.xml</id>
   <title>Plate.hk 已核對拍賣結果</title>
-  <updated>2026-12-17T00:00:00Z</updated>
+  <updated>2026-12-26T00:00:00Z</updated>
   <link href="https://plate.hk/auction-results/feed.xml" rel="self" type="application/atom+xml" />
   <link href="https://plate.hk/auction-results/index.html" rel="alternate" type="text/html" />
   <author>
     <name>Plate.hk</name>
   </author>
+  <entry>
+    <id>https://plate.hk/auction-results/tvrm_physical-2026-12-19.html</id>
+    <title>2026年12月19日 傳統車牌實體拍賣結果</title>
+    <updated>2026-12-26T00:00:00Z</updated>
+    <link href="https://plate.hk/auction-results/tvrm_physical-2026-12-19.html" rel="alternate" type="text/html" />
+    <link href="https://www.td.gov.hk/filemanager/sc/content_5420/TVRMs%20Auction%20Result%20Handout%2019%20Dec%202026_CH.pdf" rel="related" type="application/pdf" />
+    <summary type="text">220 個號碼：63 個拍賣售出、0 個特別費用分配、157 個未售出。官方公布款項 HK$1,517,000。日期為拍賣場次日期；不是現時估值或可用狀態。</summary>
+  </entry>
+  <entry>
+    <id>https://plate.hk/auction-results/pvrm-2026-12-19.html</id>
+    <title>2026年12月19日 自訂車牌拍賣結果</title>
+    <updated>2026-12-26T00:00:00Z</updated>
+    <link href="https://plate.hk/auction-results/pvrm-2026-12-19.html" rel="alternate" type="text/html" />
+    <link href="https://www.td.gov.hk/filemanager/sc/content_5436/PVRMs%20Auction%20Result%20Handout%2019%20Dec%202026_CH.pdf" rel="related" type="application/pdf" />
+    <summary type="text">100 個號碼：68 個拍賣售出、32 個特別費用分配、0 個未售出。官方公布款項 HK$1,391,000。日期為拍賣場次日期；不是現時估值或可用狀態。</summary>
+  </entry>
+  <entry>
+    <id>https://plate.hk/auction-results/tvrm_eauction-2026-12-17.html</id>
+    <title>2026年12月17日至2026年12月21日 拍牌易網上拍賣結果</title>
+    <updated>2026-12-26T00:00:00Z</updated>
+    <link href="https://plate.hk/auction-results/tvrm_eauction-2026-12-17.html" rel="alternate" type="text/html" />
+    <link href="https://plate.hk/auction-sources/eauction/83.pdf" rel="related" type="application/pdf" />
+    <summary type="text">220 個號碼：217 個拍賣售出、3 個特別費用分配、0 個未售出。官方公布款項 HK$1,632,000。日期為拍賣場次日期；不是現時估值或可用狀態。</summary>
+  </entry>
   <entry>
     <id>https://plate.hk/auction-results/tvrm_physical-2026-12-05.html</id>
     <title>2026年12月5日 傳統車牌實體拍賣結果</title>

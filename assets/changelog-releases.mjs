@@ -1,6 +1,25 @@
 // Dates follow the Hong Kong calendar for the linked change or deployment.
 export const releaseNotes = [
   {
+    id: "verified-december-auction-results",
+    date: "2026-12-26",
+    prs: [122],
+    en: {
+      title: "Three December auction rounds verified",
+      points: [
+        "Browse the 17–21 December online auction and both 19 December physical auctions in English or Traditional Chinese.",
+        "We checked all 540 outcomes against Transport Department handouts. Each result links to its source page and identifies sales, special-fee allocations or unsold marks."
+      ]
+    },
+    zh: {
+      title: "已核對十二月三場車牌拍賣結果",
+      points: [
+        "可用繁體中文或英文查閱 12 月 17 至 21 日的網上拍賣，以及 12 月 19 日的兩場實體拍賣。",
+        "已按運輸署結果文件核對全部 540 項結果。每項結果均連結至原始文件頁面，並標示成交、以特別費用分配或未售出。"
+      ]
+    }
+  },
+  {
     id: "compare-auction-number-patterns",
     date: "2026-12-24",
     prs: [121],
