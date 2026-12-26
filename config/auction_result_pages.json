@@ -31176,6 +31176,3825 @@
           "special_mark": true
         }
       ]
+    },
+    {
+      "id": "pvrm-2026-12-19",
+      "dataset": "pvrm",
+      "start_date": "2026-12-19",
+      "end_date": "2026-12-19",
+      "verified_on": "2026-12-26",
+      "source_url": "https://www.td.gov.hk/filemanager/sc/content_5436/PVRMs%20Auction%20Result%20Handout%2019%20Dec%202026_CH.pdf",
+      "source_sha256": "42f201503c6e76da6deff727e6e701d94b479ba63c0a75f11ca476219a9e3dfa",
+      "source_pages": 1,
+      "official_proceeds_hkd": 1391000,
+      "rows": [
+        {
+          "mark": "A1212A",
+          "amount_hkd": 8000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "ALANNG",
+          "amount_hkd": 5000,
+          "status": "special_fee",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "ANYH0W",
+          "amount_hkd": 6000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "B0SSCHAN",
+          "amount_hkd": 42000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "CB900F",
+          "amount_hkd": 5000,
+          "status": "special_fee",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "ECL",
+          "amount_hkd": 26000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "HALL0",
+          "amount_hkd": 100000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "J0RDAN86",
+          "amount_hkd": 19000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "K1TCHE",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "L STAR 7",
+          "amount_hkd": 13000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "M1NA 88",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "PAKHT0N",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "S1X1S1X",
+          "amount_hkd": 11000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "TAKUM1",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "W 1689 W",
+          "amount_hkd": 30000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "XFAEFAEX",
+          "amount_hkd": 5000,
+          "status": "special_fee",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "Z97G7",
+          "amount_hkd": 5000,
+          "status": "special_fee",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "222 GNAT",
+          "amount_hkd": 5000,
+          "status": "special_fee",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "916 JK",
+          "amount_hkd": 5000,
+          "status": "special_fee",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "KERRY",
+          "amount_hkd": 11000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "665 J0EY",
+          "amount_hkd": 5000,
+          "status": "special_fee",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "SHUK WA1",
+          "amount_hkd": 5000,
+          "status": "special_fee",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "JUSTN1CE",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "L0NG G0R",
+          "amount_hkd": 30000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "NATAL1EE",
+          "amount_hkd": 20000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "AFR1CA",
+          "amount_hkd": 10000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "ALPHAD0G",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "ARHAM",
+          "amount_hkd": 13000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "B1LLYYL",
+          "amount_hkd": 5000,
+          "status": "special_fee",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "CCTG",
+          "amount_hkd": 12000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "EN 0NE",
+          "amount_hkd": 9000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "HH X HH",
+          "amount_hkd": 42000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "J0SH1U09",
+          "amount_hkd": 5000,
+          "status": "special_fee",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "KCLF6188",
+          "amount_hkd": 5000,
+          "status": "special_fee",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "LFG18",
+          "amount_hkd": 10000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "M1ZUK1 7",
+          "amount_hkd": 5000,
+          "status": "special_fee",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "PAN810",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "SGT54588",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "TH1S1SME",
+          "amount_hkd": 7000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "WHYZPZN",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "XSHUA1X",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "ZAA1 FE",
+          "amount_hkd": 9000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "23318",
+          "amount_hkd": 11000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "9X6",
+          "amount_hkd": 95000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "R0SSA",
+          "amount_hkd": 12000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "7SMAP",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "SYEDNA",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "JANE 1",
+          "amount_hkd": 14000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "L0UD",
+          "amount_hkd": 34000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "NANETTE",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "AKFS",
+          "amount_hkd": 8000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "ALTY",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "ASHW0RTH",
+          "amount_hkd": 5000,
+          "status": "special_fee",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "B31JA1",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "CDRHARRY",
+          "amount_hkd": 5000,
+          "status": "special_fee",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "EPGA",
+          "amount_hkd": 5000,
+          "status": "special_fee",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "HHK",
+          "amount_hkd": 95000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "JS J0HAL",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "KKHK",
+          "amount_hkd": 40000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "L0K138",
+          "amount_hkd": 19000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "MAT10N",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "PAS",
+          "amount_hkd": 20000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "SHANCHUN",
+          "amount_hkd": 5000,
+          "status": "special_fee",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "TSZCH1NG",
+          "amount_hkd": 5000,
+          "status": "special_fee",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "WWC",
+          "amount_hkd": 34000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "XV26 EDG",
+          "amount_hkd": 5000,
+          "status": "special_fee",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "ZACH W W",
+          "amount_hkd": 5000,
+          "status": "special_fee",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "286XX",
+          "amount_hkd": 12000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "0RERE0",
+          "amount_hkd": 5000,
+          "status": "special_fee",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "V 511 V",
+          "amount_hkd": 8000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "TUNG1120",
+          "amount_hkd": 5000,
+          "status": "special_fee",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "HSY1",
+          "amount_hkd": 10000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "D0E",
+          "amount_hkd": 20000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "L1NKPLUS",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "N1CKXX",
+          "amount_hkd": 5000,
+          "status": "special_fee",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "AL1C1A L",
+          "amount_hkd": 5000,
+          "status": "special_fee",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "ANT0N1A",
+          "amount_hkd": 7000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "ATLU",
+          "amount_hkd": 5000,
+          "status": "special_fee",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "BLUEP1N",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "CWK",
+          "amount_hkd": 50000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "BS0N",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "HSAK2024",
+          "amount_hkd": 5000,
+          "status": "special_fee",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "JT VESPA",
+          "amount_hkd": 5000,
+          "status": "special_fee",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "KYYY",
+          "amount_hkd": 26000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "CXL1X",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "MAX KAN",
+          "amount_hkd": 5000,
+          "status": "special_fee",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "PETMENT0",
+          "amount_hkd": 5000,
+          "status": "special_fee",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "SHAYC0",
+          "amount_hkd": 5000,
+          "status": "special_fee",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "TAPPR0",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "GARF1E10",
+          "amount_hkd": 5000,
+          "status": "special_fee",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "MTYYY",
+          "amount_hkd": 10000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "ZACW",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "ZCH 168",
+          "amount_hkd": 11000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "1 YG",
+          "amount_hkd": 28000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "YAU 8",
+          "amount_hkd": 30000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "U520U",
+          "amount_hkd": 80000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "HERSHEY",
+          "amount_hkd": 5000,
+          "status": "special_fee",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "D0GE1",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "BLACKCAR",
+          "amount_hkd": 9000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "NESTA",
+          "amount_hkd": 5000,
+          "status": "special_fee",
+          "page": 1,
+          "special_mark": false
+        }
+      ]
+    },
+    {
+      "id": "tvrm_physical-2026-12-19",
+      "dataset": "tvrm_physical",
+      "start_date": "2026-12-19",
+      "end_date": "2026-12-19",
+      "verified_on": "2026-12-26",
+      "source_url": "https://www.td.gov.hk/filemanager/sc/content_5420/TVRMs%20Auction%20Result%20Handout%2019%20Dec%202026_CH.pdf",
+      "source_sha256": "4c5f7dffc3850bf7d90227529229eaaaff3180f388a8e22747dcec7005c87a3b",
+      "source_pages": 1,
+      "official_proceeds_hkd": 1517000,
+      "rows": [
+        {
+          "mark": "KE 727",
+          "amount_hkd": 2000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "JK 14",
+          "amount_hkd": 8000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "JH 6666",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "MT 6666",
+          "amount_hkd": 25000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "LM 3355",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "AC 131",
+          "amount_hkd": 3000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "YJ 80",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "CC 6633",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "HD 5",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "FF 37",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "BE 707",
+          "amount_hkd": 3000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "RX 8899",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "UY 28",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "VH 89",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "BT 49",
+          "amount_hkd": 8000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "LT 1001",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "KJ 14",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "YK 7",
+          "amount_hkd": 30000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "XC 68",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "MJ 49",
+          "amount_hkd": 9000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "ME 1717",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "VC 6688",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "WM 7788",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "XX 8311",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "KK 636",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "AJ 76",
+          "amount_hkd": 8000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "DC 50",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "HK 1626",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "KK 2211",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "MK 898",
+          "amount_hkd": 8000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "CE 1881",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "FU 6688",
+          "amount_hkd": 9000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "SU 33",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "XY 89",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "BK 828",
+          "amount_hkd": 13000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "BT 9889",
+          "amount_hkd": 4000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "BK 91",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "RP 3",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "SW 999",
+          "amount_hkd": 21000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "YA 78",
+          "amount_hkd": 7000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "AJ 79",
+          "amount_hkd": 8000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "NY 6688",
+          "amount_hkd": 9000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "FZ 6",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "XX 2116",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "DP 31",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "EC 1881",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "KR 26",
+          "amount_hkd": 10000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "XX 748",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "GG 9889",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "MW 70",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "ST 525",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "VJ 20",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "SP 3",
+          "amount_hkd": 41000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "MP 66",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "WH 2000",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "MV 59",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "RF 900",
+          "amount_hkd": 10000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "HK 563",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "KK 7700",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "XN 44",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "WL 181",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "LJ 6688",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "EB 88",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "SJ 555",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "MW 789",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "FT 5252",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "KP 2222",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "XX 567",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "TT 78",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "KL 848",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "CB 300",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "RX 989",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "ES 88",
+          "amount_hkd": 50000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "LY 111",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "EW 101",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "VC 9889",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "HB 82",
+          "amount_hkd": 11000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "HK 1993",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "YK 11",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "FD 500",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "FT 52",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "KP 222",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "FZ 88",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "YH 22",
+          "amount_hkd": 16000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "TY 45",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "TK 24",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "BE 3388",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "FF 9999",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "PS 111",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "PK 17",
+          "amount_hkd": 6000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "BM 838",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "KJ 3333",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "YH 9",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "BK 11",
+          "amount_hkd": 16000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "MW 39",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "ED 61",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "MM 234",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "RP 8",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "SN 86",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "SW 838",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "KW 8844",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "VJ 16",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "2486",
+          "amount_hkd": 165000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "VX 10",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "JW 2727",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "PP 515",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "SD 123",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "BE 1",
+          "amount_hkd": 420000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "KP 86",
+          "amount_hkd": 15000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "YG 25",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "FU 686",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "MF 10",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "9506",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "LV 3388",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "LW 8338",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "RY 678",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "HY 86",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "YH 1",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "YK 123",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "KF 2727",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "BR 200",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "TG 10",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "4498",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "AJ 55",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "HM 313",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "JL 2727",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "SP 333",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "YJ 8",
+          "amount_hkd": 110000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "WC 77",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "KE 24",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "SH 200",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "AH 11",
+          "amount_hkd": 16000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "EY 9",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "RY 10",
+          "amount_hkd": 15000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "RB 35",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "CE 3883",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "EJ 111",
+          "amount_hkd": 16000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "HK 4141",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "HY 55",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "JF 686",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "WT 62",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "MM 50",
+          "amount_hkd": 16000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "PP 9999",
+          "amount_hkd": 74000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "TP 3388",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "YF 24",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "KZ 17",
+          "amount_hkd": 6000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "SH 111",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "FK 88",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "VC 989",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "YG 9889",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "DG 282",
+          "amount_hkd": 6000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "HP 22",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "EE 868",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "FV 27",
+          "amount_hkd": 10000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "HY 2211",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "EL 700",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "RS 555",
+          "amount_hkd": 17000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "XP 88",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "JC 19",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "SC 181",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "YH 21",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "UU 78",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "WW 3333",
+          "amount_hkd": 54000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "RL 444",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "YK 3300",
+          "amount_hkd": 4000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "LJ 31",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "BJ 1111",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "XX 4450",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "YA 27",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "HS 1212",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "CS 616",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "HP 66",
+          "amount_hkd": 19000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "SA 3",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "RL 6688",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "SH 1991",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "JC 1188",
+          "amount_hkd": 11000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "YJ 18",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "VF 6",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "JJ 8008",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "TL 929",
+          "amount_hkd": 4000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "ED 70",
+          "amount_hkd": 7000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "DY 89",
+          "amount_hkd": 21000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "HK 6223",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "DL 37",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "JL 929",
+          "amount_hkd": 4000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "JP 616",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "HZ 999",
+          "amount_hkd": 21000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "XX 357",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "SF 6688",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "WY 76",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "VM 44",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "KP 666",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "SN 33",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "BR 2828",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "SW 5566",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "AX 56",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "WL 89",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "HK 2818",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "MW 50",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "PK 1122",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "DA 14",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "RF 23",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "VJ 99",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "PM 868",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "RK 131",
+          "amount_hkd": 3000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "EG 898",
+          "amount_hkd": 8000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "KS 68",
+          "amount_hkd": 24000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "LL 89",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "VJ 14",
+          "amount_hkd": 8000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "BW 6789",
+          "amount_hkd": 3000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "CY 49",
+          "amount_hkd": 8000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "HK 4689",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "DG 777",
+          "amount_hkd": 26000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "YG 93",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "SN 1616",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "TW 96",
+          "amount_hkd": 8000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "KA 5",
+          "amount_hkd": 25000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "XX 2838",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "TY 49",
+          "amount_hkd": 8000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": true
+        },
+        {
+          "mark": "SJ 2020",
+          "amount_hkd": null,
+          "status": "unsold",
+          "page": 1,
+          "special_mark": true
+        }
+      ]
+    },
+    {
+      "id": "tvrm_eauction-2026-12-17",
+      "dataset": "tvrm_eauction",
+      "start_date": "2026-12-17",
+      "end_date": "2026-12-21",
+      "verified_on": "2026-12-26",
+      "source_url": "https://e-auction.td.gov.hk/en/auctions/history?result=83&date=2026-12-17",
+      "source_sha256": "78e36bf1e1acebf28f04a3b0ae0ce52997c0a211ca5d61df5b64396b4523f25e",
+      "source_pages": 2,
+      "official_proceeds_hkd": 1632000,
+      "rows": [
+        {
+          "mark": "AA 835",
+          "amount_hkd": 17000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "AA 8908",
+          "amount_hkd": 18000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "AB 891",
+          "amount_hkd": 8000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "AC 291",
+          "amount_hkd": 8000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "AK 2922",
+          "amount_hkd": 6000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "AL 9511",
+          "amount_hkd": 3000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "AS 987",
+          "amount_hkd": 9000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "AX 9328",
+          "amount_hkd": 10000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "AY 896",
+          "amount_hkd": 10000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "AZ 1720",
+          "amount_hkd": 2000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "BB 437",
+          "amount_hkd": 14000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "BC 1561",
+          "amount_hkd": 2000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "BC 964",
+          "amount_hkd": 7000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "BE 1812",
+          "amount_hkd": 3000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "BK 912",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "BM 911",
+          "amount_hkd": 28000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "BR 2692",
+          "amount_hkd": 2000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "BS 144",
+          "amount_hkd": 4000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "BS 3688",
+          "amount_hkd": 10000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "BT 9998",
+          "amount_hkd": 25000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "BV 630",
+          "amount_hkd": 9000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "BY 2722",
+          "amount_hkd": 3000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "BZ 675",
+          "amount_hkd": 4000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "CA 1969",
+          "amount_hkd": 2000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "CB 926",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "CC 1182",
+          "amount_hkd": 11000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "CC 1946",
+          "amount_hkd": 4000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "CC 327",
+          "amount_hkd": 16000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "CC 8962",
+          "amount_hkd": 4000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "CF 430",
+          "amount_hkd": 6000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "CH 1988",
+          "amount_hkd": 11000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "CH 983",
+          "amount_hkd": 15000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "CK 1608",
+          "amount_hkd": 7000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "CK 299",
+          "amount_hkd": 12000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "CN 1023",
+          "amount_hkd": 16000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "CR 2412",
+          "amount_hkd": 1000,
+          "status": "special_fee",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "CT 2106",
+          "amount_hkd": 1000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "CU 1200",
+          "amount_hkd": 4000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "CZ 817",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "DC 5888",
+          "amount_hkd": 22000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "DF 710",
+          "amount_hkd": 3000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "DH 1666",
+          "amount_hkd": 15000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "DK 1216",
+          "amount_hkd": 6000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "DR 221",
+          "amount_hkd": 22000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "DR 6261",
+          "amount_hkd": 1000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "EC 2811",
+          "amount_hkd": 4000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "EC 7648",
+          "amount_hkd": 1000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "ED 3387",
+          "amount_hkd": 2000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "EE 586",
+          "amount_hkd": 4000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "EG 635",
+          "amount_hkd": 3000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "EK 3666",
+          "amount_hkd": 9000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "EN 1102",
+          "amount_hkd": 2000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "EP 310",
+          "amount_hkd": 4000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "EU 9505",
+          "amount_hkd": 3000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "EV 618",
+          "amount_hkd": 9000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "FE 3668",
+          "amount_hkd": 6000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "FF 2331",
+          "amount_hkd": 4000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "GA 6330",
+          "amount_hkd": 1000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "GG 6298",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "GM 1992",
+          "amount_hkd": 3000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "GS 3298",
+          "amount_hkd": 7000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "GT 4883",
+          "amount_hkd": 3000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "GW 928",
+          "amount_hkd": 14000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "GZ 1121",
+          "amount_hkd": 3000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "HA 852",
+          "amount_hkd": 8000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "HC 1498",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "HE 1125",
+          "amount_hkd": 2000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "HF 2823",
+          "amount_hkd": 4000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "HH 9322",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "HS 852",
+          "amount_hkd": 6000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "HT 324",
+          "amount_hkd": 2000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "HT 4619",
+          "amount_hkd": 1000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "HT 8085",
+          "amount_hkd": 3000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "JA 702",
+          "amount_hkd": 9000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "JJ 2468",
+          "amount_hkd": 10000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "JL 7177",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "JM 976",
+          "amount_hkd": 6000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "JU 115",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "JY 1003",
+          "amount_hkd": 3000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "JY 3319",
+          "amount_hkd": 4000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "KB 1112",
+          "amount_hkd": 4000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "KC 6626",
+          "amount_hkd": 6000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "KE 445",
+          "amount_hkd": 3000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "KG 1968",
+          "amount_hkd": 3000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "KJ 1139",
+          "amount_hkd": 2000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "KK 1262",
+          "amount_hkd": 4000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "KK 7023",
+          "amount_hkd": 3000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "KN 318",
+          "amount_hkd": 22000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "KP 624",
+          "amount_hkd": 3000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "KR 9918",
+          "amount_hkd": 3000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "KT 9195",
+          "amount_hkd": 1000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "KY 9111",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "KZ 936",
+          "amount_hkd": 3000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "LH 1208",
+          "amount_hkd": 4000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "LH 518",
+          "amount_hkd": 4000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "LL 5550",
+          "amount_hkd": 6000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "LM 2210",
+          "amount_hkd": 1000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "LT 180",
+          "amount_hkd": 13000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "LU 289",
+          "amount_hkd": 16000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "LW 227",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "LY 1721",
+          "amount_hkd": 1000,
+          "status": "special_fee",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "MA 9413",
+          "amount_hkd": 6000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "MC 1023",
+          "amount_hkd": 4000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "MD 227",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "MD 886",
+          "amount_hkd": 12000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "ME 155",
+          "amount_hkd": 8000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "MF 926",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "MH 1022",
+          "amount_hkd": 3000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "MH 1109",
+          "amount_hkd": 2000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "MH 1229",
+          "amount_hkd": 3000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "ML 9148",
+          "amount_hkd": 3000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "MM 1225",
+          "amount_hkd": 3000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "MM 2220",
+          "amount_hkd": 10000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "MM 247",
+          "amount_hkd": 9000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "MM 7772",
+          "amount_hkd": 8000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "MS 2025",
+          "amount_hkd": 2000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "MU 718",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "MY 1531",
+          "amount_hkd": 13000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "MY 1612",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "MY 6228",
+          "amount_hkd": 12000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "NF 1231",
+          "amount_hkd": 2000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "NG 5372",
+          "amount_hkd": 1000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "NK 325",
+          "amount_hkd": 4000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "NN 9389",
+          "amount_hkd": 11000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "NU 284",
+          "amount_hkd": 3000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "PD 890",
+          "amount_hkd": 4000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "PE 320",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "PH 1015",
+          "amount_hkd": 1000,
+          "status": "sold",
+          "page": 1,
+          "special_mark": false
+        },
+        {
+          "mark": "PL 918",
+          "amount_hkd": 11000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "PY 139",
+          "amount_hkd": 12000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "RA 2213",
+          "amount_hkd": 2000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "RC 8595",
+          "amount_hkd": 1000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "RF 917",
+          "amount_hkd": 4000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "RH 1016",
+          "amount_hkd": 2000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "RK 104",
+          "amount_hkd": 3000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "RL 357",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "RU 175",
+          "amount_hkd": 2000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "RY 2207",
+          "amount_hkd": 2000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "RZ 602",
+          "amount_hkd": 3000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "SF 611",
+          "amount_hkd": 14000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "SK 7709",
+          "amount_hkd": 1000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "SM 451",
+          "amount_hkd": 1000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "SR 675",
+          "amount_hkd": 2000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "SS 538",
+          "amount_hkd": 10000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "SS 8063",
+          "amount_hkd": 2000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "SV 750",
+          "amount_hkd": 2000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "SW 1213",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "SY 2021",
+          "amount_hkd": 2000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "SZ 2282",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "TF 1710",
+          "amount_hkd": 1000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "TF 6003",
+          "amount_hkd": 2000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "TH 3012",
+          "amount_hkd": 2000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "TM 2221",
+          "amount_hkd": 4000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "TT 9828",
+          "amount_hkd": 11000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "TW 8106",
+          "amount_hkd": 2000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "TW 991",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "TX 876",
+          "amount_hkd": 4000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "TY 1798",
+          "amount_hkd": 1000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "UC 568",
+          "amount_hkd": 2000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "VC 331",
+          "amount_hkd": 6000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "VV 7838",
+          "amount_hkd": 7000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "WA 1220",
+          "amount_hkd": 3000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "WA 1399",
+          "amount_hkd": 4000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "WA 1805",
+          "amount_hkd": 2000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "WD 1888",
+          "amount_hkd": 33000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "WD 7118",
+          "amount_hkd": 1000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "WK 9888",
+          "amount_hkd": 29000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "WM 1025",
+          "amount_hkd": 3000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "WW 5116",
+          "amount_hkd": 2000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "WW 8910",
+          "amount_hkd": 4000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "WY 338",
+          "amount_hkd": 26000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "XD 369",
+          "amount_hkd": 14000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "XG 1389",
+          "amount_hkd": 4000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "XG 248",
+          "amount_hkd": 4000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "XJ 220",
+          "amount_hkd": 6000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "XL 7838",
+          "amount_hkd": 2000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "YF 1121",
+          "amount_hkd": 2000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "YH 522",
+          "amount_hkd": 4000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "YJ 168",
+          "amount_hkd": 45000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "YM 308",
+          "amount_hkd": 11000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "YS 276",
+          "amount_hkd": 1000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "YS 326",
+          "amount_hkd": 8000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "YU 2003",
+          "amount_hkd": 3000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "ZC 295",
+          "amount_hkd": 1000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "ZC 628",
+          "amount_hkd": 9000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "ZD 8688",
+          "amount_hkd": 12000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "ZD 8882",
+          "amount_hkd": 10000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "ZD 8889",
+          "amount_hkd": 14000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "ZD 8999",
+          "amount_hkd": 14000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "ZD 9989",
+          "amount_hkd": 8000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "ZR 520",
+          "amount_hkd": 14000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "ZS 328",
+          "amount_hkd": 24000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "ZX 5002",
+          "amount_hkd": 1000,
+          "status": "special_fee",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "ZY 223",
+          "amount_hkd": 7000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "ZY 618",
+          "amount_hkd": 10000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "ZZ 1388",
+          "amount_hkd": 39000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "ZZ 6828",
+          "amount_hkd": 16000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "ZZ 6888",
+          "amount_hkd": 121000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "ZZ 813",
+          "amount_hkd": 31000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "ZZ 9269",
+          "amount_hkd": 4000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "ZZ 9638",
+          "amount_hkd": 8000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "ZZ 9639",
+          "amount_hkd": 4000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "ZZ 9667",
+          "amount_hkd": 1000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "ZZ 9678",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "ZZ 9680",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "ZZ 9683",
+          "amount_hkd": 6000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "ZZ 9686",
+          "amount_hkd": 7000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "ZZ 9699",
+          "amount_hkd": 11000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "ZZ 9768",
+          "amount_hkd": 3000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "ZZ 9777",
+          "amount_hkd": 17000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "ZZ 9778",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "ZZ 9798",
+          "amount_hkd": 3000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "ZZ 9808",
+          "amount_hkd": 6000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "ZZ 9809",
+          "amount_hkd": 6000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "ZZ 9812",
+          "amount_hkd": 5000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "ZZ 9813",
+          "amount_hkd": 8000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "ZZ 9818",
+          "amount_hkd": 11000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "ZZ 9822",
+          "amount_hkd": 8000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "ZZ 9823",
+          "amount_hkd": 4000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        },
+        {
+          "mark": "ZZ 9826",
+          "amount_hkd": 3000,
+          "status": "sold",
+          "page": 2,
+          "special_mark": false
+        }
+      ]
     }
   ]
 }
