@@ -359,6 +359,8 @@ jobs:
           git add \
             api/v1 \
             assets \
+            auction-results \
+            config/auction_result_pages.json \
             data \
             plates \
             index.html \

@@ -126,10 +126,11 @@ Use chart totals rather than summing exported queries.
 
 ## Archive, feed and source guardrails
 
-The curated archive covers nine verified rounds. Each added round must pass
-the complete-handout verifier for marks, amounts, dispositions, source pages,
-PDF hash and official proceeds. Normal builds do not discover or publish more
-rounds automatically. English and Chinese pages share the verified inputs.
+The verified archive starts with each dataset's first reviewed handout.
+Official refreshes add new rounds when their complete handouts reconcile with
+the indexed marks, amounts, dispositions and official proceeds. Both languages
+use the same verified source pages and PDF hash. Mixed or mismatched handouts
+require review before publication.
 
 The Atom feeds are `/auction-results/feed.xml` and
 `/auction-results/en/feed.xml`. Entry IDs are the canonical round URLs; update

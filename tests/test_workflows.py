@@ -93,11 +93,13 @@ class WorkflowTests(unittest.TestCase):
                     if command.endswith(" ack"):
                         self.assertIn(f"REFRESH_SCOPE: ${{{{ steps.{lease}.outputs.scope }}}}", step)
 
-    def test_publication_verifier_requires_both_probes_and_stops_at_the_retry_bound(self) -> None:
+    def test_publication_verifier_requires_all_probes_and_stops_at_the_retry_bound(self) -> None:
         freshness = "scripts/check_production_freshness.py --base-url https://plate.hk --fail-on-drift"
         market = "scripts/check_market_production.py --base-url https://plate.hk --allow-expired"
+        archive = "scripts/check_auction_archive_production.py --base-url https://plate.hk"
         cases = (
-            (3, [3, 0, 1, 0, 0], [freshness, "sleep 20", freshness, market, "sleep 20", freshness, market], 0),
+            (3, [3, 0, 0, 1, 0, 0, 0],
+             [freshness, "sleep 20", freshness, market, archive, "sleep 20", freshness, market, archive], 0),
             (2, [3, 2], [freshness, "sleep 20", freshness], 1),
         )
         with tempfile.TemporaryDirectory() as directory:
@@ -128,6 +130,19 @@ class WorkflowTests(unittest.TestCase):
                                             env=env, capture_output=True, text=True, timeout=15)
                     self.assertEqual(result.returncode, exit_code, result.stderr)
                     self.assertEqual(trace.read_text().splitlines(), expected)
+
+    def test_official_publication_stages_the_archive_register_and_pages_together(self) -> None:
+        build = (ROOT / "scripts/build_site_outputs.sh").read_text()
+        verify = 'if [[ "$1" == official ]]; then\n    python3 scripts/update_verified_auction_rounds.py'
+        self.assertIn(verify, build)
+        self.assertLess(build.index("scripts/build_all_dataset.py"), build.index(verify))
+        self.assertLess(build.index(verify), build.index("scripts/build_popular_plate_pages.py"))
+
+        for filename in ("auto-update.yml", "auto-heal.yml"):
+            workflow = (ROOT / ".github/workflows" / filename).read_text()
+            stage = workflow.split("- name: Stage generated changes", 1)[1].split("- name:", 1)[0]
+            self.assertIn("auction-results", stage)
+            self.assertIn("config/auction_result_pages.json", stage)
 
     def test_market_refresh_workflows_are_wired(self) -> None:
         auto_update = (ROOT / ".github" / "workflows" / "auto-update.yml").read_text(encoding="utf-8")

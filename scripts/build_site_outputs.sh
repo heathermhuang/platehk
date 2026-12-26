@@ -14,6 +14,9 @@ if [[ "$1" == local ]]; then
 fi
 if [[ "$1" != events ]]; then
   python3 scripts/build_all_dataset.py
+  if [[ "$1" == official ]]; then
+    python3 scripts/update_verified_auction_rounds.py
+  fi
   python3 scripts/build_all_search_index.py
   python3 scripts/build_hot_search_cache.py
 fi

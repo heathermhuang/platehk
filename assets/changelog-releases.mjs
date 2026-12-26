@@ -1,6 +1,23 @@
 // Dates follow the Hong Kong calendar for the linked change or deployment.
 export const releaseNotes = [
   {
+    id: "verify-new-auction-results",
+    date: "2026-12-26",
+    prs: [123],
+    en: {
+      title: "Verified auction results arrive with the regular refresh",
+      points: [
+        "New complete Transport Department result handouts are checked against the indexed outcomes before the English and Traditional Chinese archive pages and feeds update together."
+      ]
+    },
+    zh: {
+      title: "已核對拍賣結果與定期資料同步更新",
+      points: [
+        "系統會先比對運輸署的完整拍賣結果與已收錄資料，再同步更新繁體中文及英文的拍賣結果頁面與訂閱源。"
+      ]
+    }
+  },
+  {
     id: "verified-december-auction-results",
     date: "2026-12-26",
     prs: [122],

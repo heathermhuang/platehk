@@ -11,7 +11,7 @@ from pathlib import Path
 
 from auction_datasets import dataset_directory
 from auction_outcomes import identity, status
-from verified_auction_rounds import load_verified_rounds
+from verified_auction_rounds import CONFIG, load_verified_rounds
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -41,14 +41,30 @@ def reconcile(issue, rows, listed, proceeds):
         raise ValueError(f"{issue['auction_key']}: proceeds differ from handout")
 
 
+def missing_archive_issues(issues, rounds):
+    starts = {}
+    verified = set()
+    for round_data in rounds:
+        dataset, day = round_data["dataset"], round_data["start_date"]
+        starts[dataset] = min(starts.get(dataset, day), day)
+        verified.add((dataset, day))
+    return [
+        issue for issue in issues
+        if issue["dataset_key"] in starts
+        and issue["auction_date"] >= starts[issue["dataset_key"]]
+        and (issue["dataset_key"], issue["auction_date"]) not in verified
+    ]
+
+
 def archive_gaps(issues, rounds):
     gaps = []
+    unverified = missing_archive_issues(issues, rounds)
     for dataset in sorted({r["dataset"] for r in rounds}):
         complete = {r["start_date"] for r in rounds if r["dataset"] == dataset}
         indexed = {i["auction_date"] for i in issues if i["dataset_key"] == dataset}
         if complete - indexed:
             raise ValueError(f"{dataset}: verified rounds absent from index {sorted(complete - indexed)}")
-        missing = sorted(day for day in indexed - complete if day >= min(complete))
+        missing = sorted({i["auction_date"] for i in unverified if i["dataset_key"] == dataset})
         if missing:
             lag = (date.fromisoformat(max(indexed)) - date.fromisoformat(max(complete))).days
             gaps.append(f"{dataset}: indexed {max(indexed)}, verified {max(complete)}, "
@@ -56,14 +72,14 @@ def archive_gaps(issues, rounds):
     return gaps
 
 
-def check_outcomes(root=ROOT):
+def check_outcomes(root=ROOT, *, config_path=None):
     from refresh_sources import pdf_inventory
     from tvrm_pdf_content import extract_total_sale_proceeds
     from verify_auction_result_sources import extract_records
 
     data = root / "data"
     issues = json.loads((data / "all/issues.manifest.json").read_text())["issues"]
-    rounds = load_verified_rounds()
+    rounds = load_verified_rounds(config_path or root / CONFIG.relative_to(ROOT))
     gaps = archive_gaps(issues, rounds)
     verified = {(r["dataset"], r["start_date"]): r for r in rounds}
     inventory = pdf_inventory(root)
