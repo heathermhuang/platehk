@@ -628,9 +628,8 @@ async function renderClaim(member, id, reviewer = false, drafts = new Map()) {
   const refresh = () => renderClaim(member, id, reviewer, drafts);
   const refreshPhotos = async () => {
     await refresh();
-    const start = view.querySelector('#photo-start');
-    start?.scrollIntoView({block:'start'});
-    start?.focus({preventScroll:true});
+    view.querySelector('.claim-detail .code')?.scrollIntoView({block:'start'});
+    view.querySelector('#photo-start')?.focus({preventScroll:true});
   };
   const post = (action, data = {}, headers) => api(base + '/' + action, 'POST', { version: claim.version, ...data }, headers);
   view.replaceChildren();

@@ -133,6 +133,7 @@ button.primary:not(:disabled):hover { background: #174534; }
   display: inline-block;
   margin-block: .95rem .35rem;
   padding: .15rem .65rem;
+  scroll-margin-top: 1rem;
   border-radius: .4rem;
   background: #f2d36c;
   color: #202419;
