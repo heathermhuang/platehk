@@ -32,8 +32,8 @@ Production sign-in delivery, staff MFA and assignment administration, the final 
 
 1. As a member, submit an assigned-vehicle claim with sample registration and vehicle images.
 2. Sign in as `reviewer@example.test` to take and complete the document review.
-3. Return as the member and consent to an independent identity and registration check. Sign in as `identity@example.test` to record the fictional appointment outcome. A representative also needs a separately confirmed, expiring mandate from an existing verified holder.
-4. Request a vehicle-inclusive listing. Sign in as `seller-review@example.test` to record the registration class, seller authority and approved transaction path. Return as the seller and choose to publish.
+3. Return as the member and consent to an independent identity and registration check. The seller sees who arranges the appointment and the deadline. Sign in as `identity@example.test` to inspect the test contact action and record the fictional appointment outcome. A representative also needs a separately confirmed, expiring mandate from an existing verified holder.
+4. Request a vehicle-inclusive listing. Sign in as `seller-review@example.test` to review the saved asking price, registration class, seller authority and approved transaction path. Return as the seller and review the exact public preview before confirming publication. Changing the price of an unpublished listing sends it back to listing review.
 5. Open Marketplace as a guest, then sign in as `buyer@example.test` to submit a private enquiry. The seller can respond in My Garage. No contact details are included in the public offer.
 6. Report a dispute privately. A reviewer can freeze the mark and a second reviewer can resolve it after checking fresh evidence. A freeze stops existing offers. A new publication requires a new eligibility decision and seller approval. Document and identity declines can be appealed independently.
 
@@ -58,7 +58,7 @@ References [Cloudflare Email Service send bindings](https://developers.cloudflar
 
 ### Release the member Worker
 
-Use the reviewed main revision after the exact PR's Security workflow passes. Confirm the serving version and the member and review custom domains before changing it. Run the member tests, tracked secret scan, and a Wrangler dry run for `services/member/wrangler.production.jsonc`. Check the production database with `wrangler d1 migrations list platehk-member --remote --config services/member/wrangler.production.jsonc`. Apply approved pending migrations before deploying code that needs them. Migration 0009 creates the private lifecycle alert queue and triggers.
+Use the reviewed main revision after the exact PR's Security workflow passes. Confirm the serving version and the member and review custom domains before changing it. Run the member tests, tracked secret scan, and a Wrangler dry run for `services/member/wrangler.production.jsonc`. Check the production database with `wrangler d1 migrations list platehk-member --remote --config services/member/wrangler.production.jsonc`. Apply approved pending migrations before deploying code that needs them. Migration 0009 creates the private lifecycle alert queue and triggers. Migration 0010 adds a private alert when the seller requests an identity appointment. The alert contains no email address. Only the authorized identity reviewer can use the seller's sign-in address to arrange the appointment.
 
 From the reviewed checkout, run `npx wrangler deploy --config services/member/wrangler.production.jsonc`. Verify the new serving version, reviewer Access boundary, guest feature flags, cron, private queue receipts and public marketplace projection. Give any synthetic queue check a QA label and remove its row after confirming delivery. Record the previous Worker version for rollback. The separate apex deploy owns the public marketplace and HK$99 seller-contact endpoint.
 

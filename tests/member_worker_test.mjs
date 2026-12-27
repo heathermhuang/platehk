@@ -338,6 +338,9 @@ test('browser sign-in, shortlist opt-in and a retained-mark upload', {
   await replay.close();
   await page.getByLabel('Plate number').fill('AB 77');
   await page.getByRole('button', { name: 'Open claim draft' }).click();
+  await page.getByText(/The code lasts 24 hours/).waitFor();
+  await page.getByRole('button', { name: 'Generate code' }).click();
+  await page.getByText('TD 26 photo and privacy guide', {exact:true}).click();
   const officialSample = page.getByRole('link', { name: 'Open the Transport Department sample (TD 26)' });
   await officialSample.waitFor();
   assert.equal(await officialSample.getAttribute('href'),
@@ -346,20 +349,30 @@ test('browser sign-in, shortlist opt-in and a retained-mark upload', {
   await page.getByRole('heading', { name: 'Leave visible', exact: true }).waitFor();
   await page.getByText('Identity Document No. in the yellow owner section near the bottom left.').waitFor();
   await page.getByRole('heading', { name: 'Put the handwritten code beside the page' }).waitFor();
-  await page.getByRole('button', { name: 'Generate code' }).click();
   const documentCode = await page.locator('.code').textContent();
   assert.match(documentCode, /^[A-Z0-9]{6}$/);
   assert.equal(await page.locator('.document-code-note').textContent(), documentCode);
   const guide = page.getByRole('img', { name: /handwritten code on white paper/ });
+  await page.locator('summary').filter({ hasText: 'Vehicle photo example' }).click();
   await guide.waitFor();
   await guide.evaluate(image => image.decode());
   assert.equal(await guide.evaluate(image => image.naturalWidth > 0), true);
+  const uploads = page.locator('input[type=file]');
+  await uploads.first().setInputFiles({name:'registration.png',mimeType:'image/png',buffer:photos.get('registration')});
+  await uploads.nth(1).setInputFiles({name:'vehicle.png',mimeType:'image/png',buffer:photos.get('vehicle')});
+  const ownerChecks = page.getByLabel('I checked the preview and masked unnecessary details');
+  await ownerChecks.nth(1).check();
+  await ownerChecks.first().check();
+  await page.getByRole('button',{name:'Upload this photo'}).first().click();
+  await page.getByRole('link',{name:'View saved photo'}).waitFor();
+  assert.equal(await uploads.nth(1).evaluate(el=>el.files[0]?.name),'vehicle.png');
+  assert.equal(await ownerChecks.isChecked(),true);
   await page.getByRole('button', {name: 'Back to My Garage'}).click();
 
   await page.getByLabel('Plate number').fill('HK 88');
   await page.getByLabel('Registration status').selectOption('retained');
   await page.getByRole('button', { name: 'Open claim draft' }).click();
-  await page.getByRole('heading', { name: 'How to take the photos' }).waitFor();
+  await page.getByRole('heading', { name: 'Before you generate the code' }).waitFor();
   assert.equal(await officialSample.count(), 0);
   assert.equal(await page.getByRole('list', { name: 'Claim progress' }).locator('[aria-current="step"]').textContent(), 'Get your code');
   await page.getByRole('button', { name: 'Generate code' }).click();
@@ -369,6 +382,9 @@ test('browser sign-in, shortlist opt-in and a retained-mark upload', {
   await mobile.getByRole('button', { name: 'HK 88 · 草稿' }).click();
   assert.equal(await mobile.locator('.code').textContent(), code);
   await mobile.getByLabel('選擇相片').setInputFiles({ name: 'sample.png', mimeType: 'image/png', buffer: png });
+  await mobile.getByText('以數字設定範圍', {exact:true}).click();
+  await mobile.getByLabel('寬度 %').fill('25');
+  await mobile.getByLabel('高度 %').fill('25');
   await mobile.getByRole('button', { name: '遮蓋範圍' }).click();
   await mobile.getByLabel('我已檢查預覽並遮蓋不必要的資料').check();
   await mobile.getByRole('button', { name: '上傳此相片' }).click();
@@ -417,12 +433,20 @@ test('independent identity, seller permission, publication, enquiries and disput
   }
   const expires = Math.floor(Date.now() / 1000) + 86400;
   const matched = { decision:'verified', identityMatch:true, registrationCurrent:true, documentExpires:expires };
-  const eligible = { decision:'eligible', registrationClass:'ordinary', vehicleIncluded:true,
-    currentAuthority:true, transactionPathConfirmed:true };
   const offer = { offer:'vehicle_included', price:18000 };
+  const eligible = { decision:'eligible', registrationClass:'ordinary', vehicleIncluded:true,
+    currentAuthority:true, transactionPathConfirmed:true, expectedPrice:offer.price };
+  const consent = { consent:true, expectedPrice:offer.price };
   const holderClaim = await reviewRegistration(holder,'AB 88','vehicle');
   assert.equal((await m(holder,'request-listing',holderClaim,offer)).status,409);
   const holderCheck = await json(await m(holder,'request-identity',holderClaim,{consent:true}),201);
+  assert.deepEqual(await json(await m(holder,'request-identity',holderClaim,{consent:true})),holderCheck);
+  const appointment = await db.prepare('SELECT event,mark,price FROM member_ops WHERE entity=?').bind(holderCheck.id).all();
+  assert.deepEqual(appointment.results,[{event:'Identity appointment requested',mark:'AB88',price:null}]);
+  assert.equal((await documents.request('/api/market/staff/identity')).status,404);
+  assert.equal((await holder.request('/api/market/staff/identity')).status,404);
+  const identityQueue = await json(await identity.request('/api/market/staff/identity'));
+  assert.equal(identityQueue.cases.find(item=>item.id===holderCheck.id).appointment_email,'alice@example.test');
   assert.equal((await m(documents,'identity-decision',holderCheck.id,matched)).status,404);
   assert.equal((await m(holder,'identity-decision',holderCheck.id,matched)).status,404);
   assert.equal((await m(identity,'identity-decision',holderCheck.id,{...matched,registrationCurrent:false})).status,422);
@@ -432,7 +456,7 @@ test('independent identity, seller permission, publication, enquiries and disput
     VALUES (?,?,'ordinary',unixepoch(),'supervised_td_portal')`).bind(holderCheck.id,'fixture-supervised-proof').run();
   const supervisedListing = await json(await m(holder,'request-listing',holderClaim,offer),201);
   assert.equal((await db.prepare('SELECT state FROM listings WHERE id=?').bind(supervisedListing.id).first()).state,'pending');
-  assert.equal((await m(holder,'publish',supervisedListing.id,{consent:true})).status,409);
+  assert.equal((await m(holder,'publish',supervisedListing.id,consent)).status,409);
   const freshClaim = await reviewRegistration(holder,'AB 88','vehicle');
   const freshCheck = await json(await m(holder,'request-identity',freshClaim,{consent:true}),201);
   assert.equal((await json(await m(identity,'identity-decision',freshCheck.id,matched),409)).error,'authority_in_use');
@@ -444,9 +468,18 @@ test('independent identity, seller permission, publication, enquiries and disput
   assert.equal((await db.prepare('SELECT count(*) AS n FROM disputes').first()).n,0);
   assert.equal((await m(holder,'request-listing',freshClaim,{offer:'standalone',price:1})).status,422);
   const listing = await json(await m(holder,'request-listing',freshClaim,offer),201);
-  assert.equal((await m(holder,'publish',listing.id,{consent:true})).status,409);
+  assert.equal((await m(holder,'publish',listing.id,consent)).status,409);
   assert.equal((await m(eligibility,'listing-decision',listing.id,{...eligible,registrationClass:'special'})).status,422);
   await json(await m(eligibility,'listing-decision',listing.id,eligible));
+  const edit = { price:22000, expectedPrice:offer.price };
+  assert.equal((await m(challenger,'change-listing-price',listing.id,edit)).status,409);
+  assert.deepEqual(await json(await m(holder,'change-listing-price',listing.id,edit)),{state:'pending'});
+  assert.equal((await m(holder,'change-listing-price',listing.id,edit)).status,409);
+  assert.equal((await m(eligibility,'listing-decision',listing.id,eligible)).status,409);
+  assert.equal((await m(holder,'publish',listing.id,consent)).status,409);
+  await json(await m(eligibility,'listing-decision',listing.id,{...eligible,expectedPrice:edit.price}));
+  assert.equal((await m(holder,'publish',listing.id,consent)).status,409);
+  const reviewedConsent = {...consent,expectedPrice:edit.price};
   assert.deepEqual(await publicOffers(),[]);
   const beforeConsent = await apexListings();
   assert.equal(beforeConsent.memberAvailable,true);
@@ -469,8 +502,13 @@ test('independent identity, seller permission, publication, enquiries and disput
       };
       await sellerPage.goto(runtimeURL + '?lang=en');
       await signIn(sellerPage, 'alice@example.test');
-      sellerPage.once('dialog', dialog => dialog.accept());
       await sellerPage.getByRole('button',{name:'Publish and accept enquiries'}).click();
+      const preview = sellerPage.getByRole('dialog',{name:'Review public listing'});
+      await preview.getByText('HK$22,000',{exact:true}).waitFor();
+      await preview.getByRole('button',{name:'Cancel'}).click();
+      assert.deepEqual(await publicOffers(),[]);
+      await sellerPage.getByRole('button',{name:'Publish and accept enquiries'}).click();
+      await preview.getByRole('button',{name:'Confirm and publish'}).click();
       await sellerPage.getByText('AB 88 · Published',{exact:true}).waitFor();
 
       await buyerPage.goto(runtimeURL + '?lang=en&offer=' + listing.id);
@@ -486,16 +524,16 @@ test('independent identity, seller permission, publication, enquiries and disput
       await sellerPage.getByText('AB88 · Received · Available',{exact:true}).waitFor();
     } finally { await chrome.close(); }
   } else {
-    await json(await m(holder,'publish',listing.id,{consent:true}));
+    await json(await m(holder,'publish',listing.id,reviewedConsent));
   }
   assert.deepEqual((await db.prepare('SELECT event FROM member_ops WHERE entity IN (?,?) ORDER BY seq')
     .bind(freshClaim,listing.id).all()).results.map(r=>r.event),
-    ['Claim started','Claim submitted','Claim verified','Listing created · pending','Listing eligible','Listing published']);
+    ['Claim started','Claim submitted','Claim verified','Listing created · pending','Listing eligible','Listing pending','Listing published']);
   const [published] = await publicOffers();
   assert.deepEqual(Object.keys(published).sort(),['expires','id','mark','mark_display','offer','price_hkd','reviewed','seller_role']);
   assert.equal(published.mark_display,'AB 88');
   assert.deepEqual((await apexListings()).items,[{
-    mark:'AB88', price:offer.price, seen:published.reviewed*1000, expires:published.expires*1000,
+    mark:'AB88', price:edit.price, seen:published.reviewed*1000, expires:published.expires*1000,
     member:listing.id, eligible:false,
   }]);
   assert.equal((await m(holder,'enquire',listing.id,{topic:'availability'})).status,409);
@@ -514,12 +552,15 @@ test('independent identity, seller permission, publication, enquiries and disput
   assert.equal((await json(await m(identity,'identity-decision',delegateCheck.id,{
     ...matched,holderConfirmed:true,mandateExpires:expires - 100,
   }))).state,'verified');
-  const delegateListing = await json(await m(delegate,'request-listing',delegateClaim,offer),201);
-  await json(await m(eligibility,'listing-decision',delegateListing.id,eligible));
-  assert.equal((await m(delegate,'publish',delegateListing.id,{consent:true})).status,409);
+  const delegateListing = await json(await m(delegate,'request-listing',delegateClaim,{...offer,price:null}),201);
+  await json(await m(eligibility,'listing-decision',delegateListing.id,{...eligible,expectedPrice:null}));
+  const delegateConsent = {...consent,expectedPrice:null};
+  assert.equal((await m(delegate,'publish',delegateListing.id,delegateConsent)).status,409);
   await json(await m(holder,'stop',listing.id));
-  await json(await m(delegate,'publish',delegateListing.id,{consent:true}));
-  assert.equal((await publicOffers())[0].seller_role,'representative');
+  await json(await m(delegate,'publish',delegateListing.id,delegateConsent));
+  const [representativeOffer] = await publicOffers();
+  assert.equal(representativeOffer.seller_role,'representative');
+  assert.equal(representativeOffer.price_hkd,null);
   await json(await m(holder,'revoke-mandate',delegateCheck.id));
   assert.deepEqual(await publicOffers(),[]);
 
@@ -541,7 +582,7 @@ test('independent identity, seller permission, publication, enquiries and disput
   const relisting = await json(await m(holder,'request-listing',freshClaim,offer),201);
   const staged = await m(eligibility,'listing-decision',relisting.id,eligible);
   await json(staged);
-  await json(await m(holder,'publish',relisting.id,{consent:true}));
+  await json(await m(holder,'publish',relisting.id,consent));
   const complaint = await json(await m(buyer,'disputes',null,{mark:'AB88',reason:'authority'}),201);
   assert.equal((await publicOffers()).length,1);
   await json(await m(documents,'dispute-decision',complaint.id,{decision:'freeze'}));
@@ -551,7 +592,7 @@ test('independent identity, seller permission, publication, enquiries and disput
   assert.equal((await m(documents,'dispute-decision',complaint.id,{decision:'retain',freshEvidence:true})).status,409);
   await json(await m(eligibility,'dispute-decision',complaint.id,{decision:'retain',freshEvidence:true}));
   assert.deepEqual(await publicOffers(),[]);
-  assert.equal((await m(holder,'publish',relisting.id,{consent:true})).status,409);
+  assert.equal((await m(holder,'publish',relisting.id,consent)).status,409);
 
   const competing = await reviewRegistration(challenger,'AB88','vehicle');
   const competitor = await json(await m(challenger,'request-identity',competing,{consent:true}),201);
@@ -563,7 +604,7 @@ test('independent identity, seller permission, publication, enquiries and disput
   await json(await m(documents,'dispute-decision',conflict.id,{decision:'retain',freshEvidence:true}));
   const third = await json(await m(holder,'request-listing',freshClaim,offer),201);
   await json(await m(eligibility,'listing-decision',third.id,eligible));
-  await json(await m(holder,'publish',third.id,{consent:true}));
+  await json(await m(holder,'publish',third.id,consent));
   await db.prepare('UPDATE listings SET expires=unixepoch() WHERE id=?').bind(third.id).run();
   assert.deepEqual(await publicOffers(),[]);
   assert.equal((await m(buyer,'enquire',third.id,{topic:'viewing'})).status,409);
@@ -875,7 +916,7 @@ test('only trusted automated authority unlocks a consented listing and buyer enq
   assert.equal(before.authority[0].automated,1);
   assert.deepEqual((await json(await invoke(buyer,'/api/market/public'))).offers,[]);
   assert.equal((await invoke(owner,'/api/market/publish/'+listing.id,{})).status,422);
-  await json(await invoke(owner,'/api/market/publish/'+listing.id,{consent:true}));
+  await json(await invoke(owner,'/api/market/publish/'+listing.id,{consent:true,expectedPrice:18000}));
   await json(await invoke(buyer,'/api/market/enquire/'+listing.id,{topic:'availability'}),201);
   const draft = await json(await begin(owner, 'AB 821', 'vehicle'), 201);
   assert.equal(draft.state, 'draft');
