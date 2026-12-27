@@ -68,6 +68,7 @@ const errors = {
   authority_not_verified: ['The verification result could not confirm current authority for this claim.', '驗證結果未能確認本次認領的現有授權。'],
   authority_verifier_unavailable: ['The verification service could not complete the check. Try again later.', '驗證服務未能完成核實，請稍後再試。'],
   invalid_image: ['Use a supported photo and try again.', '請選用支援的相片後重試。'],
+  photo_selection_required: ['Select an area of the photo first.', '請先選取相片上的範圍。'],
 };
 function showError(error) {
   notice(t(...(errors[error.message] ?? ['Could not complete this action. Try again.', '未能完成操作，請重試。'])));
@@ -347,15 +348,15 @@ function registrationPhotoGuide(guide, claim) {
   element('span', claim.code || t('Your code', '你的驗證碼'), note).className = 'document-code-note';
 }
 
-function claimPhotoGuide(box, claim) {
-  const guide = element('div', '', box);
+function claimPhotoGuide(box, claim, slot) {
+  if (!['registration','vehicle'].includes(slot)) return;
+  const guide = element('details', '', box);
   guide.className = 'photo-guide';
-  element('h3', t('How to take the photos', '如何拍攝相片'), guide);
-  element('p', t(
-    'Write your code on paper. Put it beside each item and take one separate photo per item. For a vehicle photo, park safely and keep the plate and code in the same shot.',
-    '把你的驗證碼寫在紙上，放在每個項目旁邊，逐一分開拍攝。拍攝車輛時請安全停泊，並把車牌及驗證碼攝入同一張相片。'), guide);
-  if (claim.slots.includes('registration')) registrationPhotoGuide(guide, claim);
-  if (claim.slots.includes('vehicle')) {
+  element('summary', slot === 'registration' ? t('TD 26 photo and privacy guide', '牌簿拍攝及私隱指引')
+    : t('Vehicle photo example', '車輛相片示範'), guide);
+  if (slot === 'registration') {
+    registrationPhotoGuide(guide, claim);
+  } else {
     const example = element('figure', '', guide);
     const photo = element('img', '', example);
     photo.src = '/claim-vehicle-example.jpg';
@@ -367,7 +368,6 @@ function claimPhotoGuide(box, claim) {
     element('figcaption', t('Vehicle photo example. Use the code shown in your own claim.',
       '車輛相片示範。請使用本次申請顯示的驗證碼。'), example);
   }
-  collectionNotice(guide);
 }
 
 function claimSteps(box, claim) {
@@ -443,10 +443,87 @@ async function renderClaims(member, parent) {
   }
 }
 
-function photoEditor(panel, path, claim, refresh) {
-  const file = input(panel, t('Choose a photo', '選擇相片'), 'file');
+function photoSelection(editor, canvas) {
+  const outline = element('div', '', canvas.parentElement);
+  outline.className = 'photo-selection';
+  outline.setAttribute('aria-hidden', 'true');
+  element('p', t('Drag on the photo to select an area. Then mask or crop it.', '在相片上拖曳以選取範圍，再遮蓋或裁剪。'), editor);
+  const alternatives = element('details', '', editor);
+  element('summary', t('Set the selection with numbers', '以數字設定範圍'), alternatives);
+  const fields = element('div', '', alternatives);
+  fields.className = 'selection-fields';
+  const controls = [t('Left %', '左側 %'), t('Top %', '頂部 %'), t('Width %', '寬度 %'), t('Height %', '高度 %')]
+    .map(label => {
+      const control = input(fields, label, 'number');
+      Object.assign(control, { min:'0', max:'100', step:'any' });
+      control.value = '0';
+      return control;
+    });
+  const bounds = () => {
+    const [x, y, w, h] = controls.map(control => control.valueAsNumber);
+    return x >= 0 && y >= 0 && w > 0 && h > 0 && x+w <= 100.00001 && y+h <= 100.00001
+      ? [x, y, w, h] : null;
+  };
+  const draw = () => {
+    const rect = bounds();
+    outline.hidden = !rect;
+    if (rect) [outline.style.left, outline.style.top, outline.style.width, outline.style.height] =
+      rect.map(value => value + '%');
+  };
+  for (const control of controls) control.addEventListener('input', draw);
+  const setBounds = values => {
+    controls.forEach((control, index) => { control.value = values[index]; });
+    draw();
+  };
+  const point = event => {
+    const { left, top, width, height } = canvas.getBoundingClientRect();
+    const percent = value => Math.round(Math.max(0, Math.min(100,value)) * 100) / 100;
+    return [percent((event.clientX-left)/width*100), percent((event.clientY-top)/height*100)];
+  };
+  let drag;
+  function resize(event) {
+    if (drag?.pointer !== event.pointerId) return;
+    const [x,y] = point(event);
+    setBounds([Math.min(x,drag.x), Math.min(y,drag.y), Math.abs(x-drag.x), Math.abs(y-drag.y)]);
+  }
+  canvas.addEventListener('pointerdown', event => {
+    if (!event.isPrimary || event.button !== 0) return;
+    const [x,y] = point(event);
+    drag = { pointer:event.pointerId, x, y };
+    setBounds([x,y,0,0]);
+    canvas.setPointerCapture(event.pointerId);
+  });
+  canvas.addEventListener('pointermove', resize);
+  canvas.addEventListener('pointerup', resize);
+  canvas.addEventListener('lostpointercapture', () => { drag = null; });
+  draw();
+  return {
+    clear: () => setBounds([0,0,0,0]),
+    rectangle() {
+      const rect = bounds();
+      if (!rect) throw new Error('photo_selection_required');
+      const [x,y,w,h] = rect.map(value => value/100);
+      const left = Math.floor(x * canvas.width);
+      const top = Math.floor(y * canvas.height);
+      return [left,top,Math.min(canvas.width,Math.ceil((x+w)*canvas.width))-left,
+        Math.min(canvas.height,Math.ceil((y+h)*canvas.height))-top];
+    },
+  };
+}
+
+function photoEditor(panel, path, claim, refresh, drafts) {
+  const previous = drafts.get(path);
+  if (previous?.generation === claim.generation) {
+    previous.version = claim.version;
+    panel.append(previous.root);
+    return;
+  }
+  const root = element('div', '', panel);
+  const draft = { root, generation:claim.generation, version:claim.version };
+  drafts.set(path, draft);
+  const file = input(root, t('Choose a photo', '選擇相片'), 'file');
   file.accept = 'image/*';
-  const editor = element('div', '', panel);
+  const editor = element('div', '', root);
   let revision = 0;
   file.addEventListener('change', async () => {
     editor.replaceChildren();
@@ -456,7 +533,9 @@ function photoEditor(panel, path, claim, refresh) {
       if (file.files[0].size > 20 * 1024 * 1024) throw new Error('invalid_image');
       const bitmap = await createImageBitmap(file.files[0]);
       if (current !== revision) { bitmap.close(); return; }
-      const canvas = element('canvas', '', editor);
+      const stage = element('div', '', editor);
+      stage.className = 'photo-stage';
+      const canvas = element('canvas', '', stage);
       canvas.className = 'preview';
       canvas.setAttribute('aria-label', t('Photo preview', '相片預覽'));
       const scale = Math.min(1, 1280 / Math.max(bitmap.width, bitmap.height));
@@ -465,32 +544,22 @@ function photoEditor(panel, path, claim, refresh) {
       const ctx = canvas.getContext('2d', { alpha: false });
       ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
       bitmap.close();
-      element('p', t('Set a rectangle in percentages to mask or crop. Repeat to cover every private field.',
-        '以百分比設定遮蓋或裁剪範圍。可重複操作，直至遮蓋所有私隱資料。'), editor);
-      const fields = element('div', '', editor);
-      fields.className = 'row';
-      const rectangles = [[t('Left %', '左側 %'), '0'], [t('Top %', '頂部 %'), '0'],
-        [t('Width %', '寬度 %'), '25'], [t('Height %', '高度 %'), '25']]
-        .map(([label, value]) => input(fields, label, 'number', value));
-      const rectangle = () => {
-        const [x, y, width, height] = rectangles.map(control => Number(control.value) / 100);
-        if (!(x >= 0 && y >= 0 && width > 0 && height > 0 && x + width <= 1 && y + height <= 1)) {
-          throw new Error('invalid_input');
-        }
-        const left = Math.floor(x * canvas.width);
-        const top = Math.floor(y * canvas.height);
-        return [left, top, Math.ceil((x + width) * canvas.width) - left,
-          Math.ceil((y + height) * canvas.height) - top];
-      };
-      button(editor, t('Mask rectangle', '遮蓋範圍'), () => {
+      const selection = photoSelection(editor, canvas);
+      const actions = element('div', '', editor);
+      actions.className = 'row photo-actions';
+      button(actions, t('Mask rectangle', '遮蓋範圍'), () => {
         ctx.fillStyle = '#000';
-        ctx.fillRect(...rectangle());
+        ctx.fillRect(...selection.rectangle());
+        selection.clear();
+        checked.checked = false;
       });
-      button(editor, t('Crop to rectangle', '裁剪至範圍'), () => {
-        const pixels = ctx.getImageData(...rectangle());
+      button(actions, t('Crop to rectangle', '裁剪至範圍'), () => {
+        const pixels = ctx.getImageData(...selection.rectangle());
         canvas.width = pixels.width;
         canvas.height = pixels.height;
         ctx.putImageData(pixels, 0, 0);
+        selection.clear();
+        checked.checked = false;
       });
       const checked = input(editor, t('I checked the preview and masked unnecessary details', '我已檢查預覽並遮蓋不必要的資料'), 'checkbox');
       button(editor, t('Upload this photo', '上傳此相片'), async () => {
@@ -498,7 +567,8 @@ function photoEditor(panel, path, claim, refresh) {
         const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
         if (!blob) throw new Error('invalid_image');
         notice(t('Uploading photo…', '正在上傳相片…'));
-        await api(path, 'PUT', blob, { 'X-Claim-Version': String(claim.version) });
+        await api(path, 'PUT', blob, { 'X-Claim-Version': String(draft.version) });
+        drafts.delete(path);
         await refresh();
         notice(t('Photo saved.', '相片已儲存。'));
       }, true);
@@ -551,10 +621,16 @@ function renderAiDocumentCheck(box, claim, post, refresh) {
   }, true);
 }
 
-async function renderClaim(member, id, reviewer = false) {
+async function renderClaim(member, id, reviewer = false, drafts = new Map()) {
   const base = '/api/' + (reviewer ? 'review/' : 'claims/') + id;
   const claim = await api(base);
-  const refresh = () => renderClaim(member, id, reviewer);
+  if (claim.state !== 'draft' || !claim.code) drafts.clear();
+  const refresh = () => renderClaim(member, id, reviewer, drafts);
+  const refreshPhotos = async () => {
+    await refresh();
+    view.querySelector('.claim-detail .code')?.scrollIntoView({block:'start'});
+    view.querySelector('#photo-start')?.focus({preventScroll:true});
+  };
   const post = (action, data = {}, headers) => api(base + '/' + action, 'POST', { version: claim.version, ...data }, headers);
   view.replaceChildren();
   button(view, t('Back to My Garage', '返回我的車房'), () => garage(member));
@@ -579,8 +655,8 @@ async function renderClaim(member, id, reviewer = false) {
   if (claim.state === 'reviewed' && !['issuer_authority_confirmed','td_portal_confirmed'].includes(claim.reason)) {
     element('p', t('Identity and seller eligibility require separate checks.', '身分及賣家資格須分別核實。'), box);
     if (features.market) button(box, t('Request identity and registration checks', '申請身分及登記核實'), async () => {
-      if (!confirm(t('Consent to an independent appointment to verify identity and current registration? Do not upload identity documents.',
-        '是否同意透過獨立預約核實身分及現時登記？請勿上傳身分證明文件。'))) return;
+      if (!confirm(t('Request an independent appointment to verify identity and current registration? The review team will use your sign-in email to arrange it. Do not upload identity documents.',
+        '是否申請獨立預約，以核實身分及現時登記？審核人員會透過你的登入電郵安排。請勿上傳身分證明文件。'))) return;
       await api('/api/market/request-identity/' + claim.id, 'POST', { consent: true });
       await garage(member);
       notice(t('Identity check requested.', '已申請身分核實。'));
@@ -638,36 +714,41 @@ async function renderClaim(member, id, reviewer = false) {
     evidenceBox.className = 'evidence';
     element('summary', t('Use photos for private review', '使用相片進行私人審核'), evidenceBox);
   }
+  const issueCode = async () => {
+    if (claim.generation && !confirm(t('Discard previous photos? Each photo must show the new handwritten code.',
+      '放棄先前的相片？每張相片都必須顯示新的手寫驗證碼。'))) return;
+    await post('challenges', { replace: claim.generation > 0 });
+    drafts.clear();
+    await refreshPhotos();
+  };
   if (claim.state === 'draft') {
     if (!reviewer) claimSteps(evidenceBox, claim);
-    element('p', t('Draft closes ', '草稿到期 ') + time(claim.deadline), evidenceBox).className = 'claim-deadline';
-    if (features.claims && claim.canIssueFullCode) {
-      button(evidenceBox, claim.generation ? t('Replace code', '更換驗證碼') : t('Generate code', '產生驗證碼'), async () => {
-        if (claim.generation && !confirm(t('Discard previous photos? Each photo must show the new handwritten code.',
-          '放棄先前的相片？每張相片都必須顯示新的手寫驗證碼。'))) return;
-        await post('challenges', { replace: claim.generation > 0 });
-        await refresh();
-      }, !claim.generation);
+    if (features.claims && !claim.code) {
+      element('h3', t('Before you generate the code', '產生驗證碼前'), evidenceBox);
+      element('p', t('The code lasts 24 hours. Have these items ready. Each needs a separate photo with the handwritten code visible.',
+        '驗證碼有效期為 24 小時。請先準備以下項目，每個項目須分開拍攝，並顯示手寫驗證碼。'), evidenceBox);
+      const checklist = element('ul', '', evidenceBox);
+      for (const slot of claim.slots) element('li', t(...slotLabels[slot]), checklist);
+      collectionNotice(evidenceBox);
+      element('p', t('Draft closes ', '草稿到期 ') + time(claim.deadline), evidenceBox).className = 'claim-deadline';
+      if (claim.canIssueFullCode) button(evidenceBox,
+        claim.generation ? t('Replace code', '更換驗證碼') : t('Generate code', '產生驗證碼'), issueCode, true);
     }
   }
   if (claim.code) {
     element('strong', claim.code, evidenceBox).className = 'code';
     if (!reviewer) {
       element('p', t('Code expires ', '驗證碼到期 ') + time(claim.expires), evidenceBox);
-      if (claim.remindersAvailable && (claim.reminder || claim.expires * 1000 > Date.now() + 7200000)) {
-        button(evidenceBox, claim.reminder ? t('Cancel reminder', '取消提醒') : t('Remind me two hours before expiry', '到期前兩小時提醒我'), async () => {
-          await post('reminder', { enabled: !claim.reminder });
-          await refresh();
-        });
-      }
     }
   }
-  if (!reviewer && claim.state === 'draft') {
-    claimPhotoGuide(evidenceBox, claim);
-    element('h3', t('Photos to upload', '要上傳的相片'), evidenceBox).className = 'photo-list-title';
-    if (!claim.code) element('p', t('Generate your code to unlock the photo uploads.', '產生驗證碼後即可上傳相片。'), evidenceBox);
+  if (!reviewer && claim.state === 'draft' && claim.code) {
+    const heading = element('h3', t('Photos to upload', '要上傳的相片'), evidenceBox);
+    heading.id = 'photo-start';
+    heading.tabIndex = -1;
+    element('p', t('Show the handwritten code beside each item. Mask private details before you upload.',
+      '請將手寫驗證碼放在每個項目旁，並在上傳前遮蓋私隱資料。'), evidenceBox);
   }
-  if (['draft', 'submitted'].includes(claim.state)) {
+  if ((claim.state === 'draft' && claim.code) || claim.state === 'submitted') {
     for (const slot of claim.slots) {
       const panel = element('div', '', evidenceBox);
       panel.className = 'evidence';
@@ -684,7 +765,10 @@ async function renderClaim(member, id, reviewer = false) {
           await refresh();
         });
       }
-      if (features.claims && claim.state === 'draft' && claim.code) photoEditor(panel, path, claim, refresh);
+      if (features.claims && claim.state === 'draft' && claim.code) {
+        claimPhotoGuide(panel, claim, slot);
+        photoEditor(panel, path, claim, refreshPhotos, drafts);
+      }
     }
   }
   if (claim.state === 'draft' && claim.code && claim.ready.length === claim.slots.length) {
@@ -701,17 +785,39 @@ async function renderClaim(member, id, reviewer = false) {
       await refresh();
     }, true);
   }
+  if (features.claims && claim.state === 'draft' && claim.code) {
+    const options = element('details', '', evidenceBox);
+    options.className = 'claim-options';
+    element('summary', t('Code reminder and replacement', '驗證碼提醒及更換'), options);
+    if (claim.remindersAvailable && (claim.reminder || claim.expires * 1000 > Date.now() + 7200000)) {
+      button(options, claim.reminder ? t('Cancel reminder', '取消提醒') : t('Remind me two hours before expiry', '到期前兩小時提醒我'), async () => {
+        await post('reminder', { enabled: !claim.reminder });
+        await refresh();
+      });
+    }
+    if (claim.canIssueFullCode) button(options, t('Replace code', '更換驗證碼'), issueCode);
+  }
   if (reviewer) {
     const label = element('label', t('Review finding ', '審核結果 '), box);
     const select = element('select', '', label);
-    for (const [reason, labelText] of Object.entries(reasonLabels)) element('option', t(...labelText), select).value = reason;
-    button(box, t('Record document review', '記錄文件審核'), async () => {
+    const findings = {
+      matching_evidence: ['reviewed', 'Approve · Evidence matches', '通過 · 證明相符'],
+      mismatched_mark: ['rejected', 'Decline · Mark does not match', '不通過 · 車牌不符'],
+      invalid_document: ['rejected', 'Decline · Document is invalid', '不通過 · 文件無效'],
+      illegible: ['clarification', 'Request new evidence · Photos are unclear', '要求補交 · 相片不清晰'],
+      missing_detail: ['clarification', 'Request new evidence · Required details are missing', '要求補交 · 缺少必需資料'],
+    };
+    element('option', t('Select a finding', '選擇審核結果'), select).value = '';
+    for (const [reason, [, en, traditional]] of Object.entries(findings)) {
+      element('option', t(en, traditional), select).value = reason;
+    }
+    const record = button(box, t('Record document review', '記錄文件審核'), async () => {
       const reason = select.value;
-      const decision = reason === 'matching_evidence' ? 'reviewed'
-        : ['mismatched_mark', 'invalid_document'].includes(reason) ? 'rejected' : 'clarification';
-      await post('decision', { decision, reason });
+      await post('decision', { decision: findings[reason][0], reason });
       await garage(member);
     });
+    record.disabled = true;
+    select.addEventListener('change', () => { record.disabled = !select.value; });
   } else {
     if (features.claims && (['expired', 'clarification', 'rejected'].includes(claim.state) || (claim.state === 'draft' && !claim.canIssueFullCode))) {
       button(box, t('Start a fresh seven-day draft', '開啟新七天草稿'), async () => {
@@ -747,6 +853,13 @@ const topics = {
   more_details: ['Ask for more details', '查詢詳情'],
 };
 
+const askingPrice = price => price === null
+  ? t('Price on request', '價格面議')
+  : 'HK$' + price.toLocaleString('en-HK');
+const sellerRole = role => role === 'holder'
+  ? t('Registered holder', '登記持有人')
+  : t('Authorised representative', '獲授權代表');
+
 function marketSelect(parent, label, values) {
   const field = element('select', '', element('label', label + ' ', parent));
   for (const [value, text] of Object.entries(values)) element('option', t(...text), field).value = value;
@@ -774,7 +887,7 @@ async function marketplace(member) {
     element('p', offer.seller_role === 'holder'
       ? t('Holder · vehicle included', '持有人 · 包括車輛')
       : t('Authorised representative · vehicle included', '獲授權代表 · 包括車輛'), panel);
-    if (offer.price_hkd) element('p', 'HK$' + offer.price_hkd.toLocaleString('en-HK'), panel);
+    element('p', askingPrice(offer.price_hkd), panel);
     element('p', t('Available for enquiries until ', '可查詢至 ') + time(offer.expires), panel);
     if (!member) {
       button(panel, t('Sign in to enquire', '登入後查詢'), () => {
@@ -801,6 +914,69 @@ function appealControl(parent, member, claim, reason) {
   });
 }
 
+function reviewPublication(listing, refresh) {
+  const dialog = element('dialog', '', document.body);
+  const title = element('h2', t('Review public listing', '確認公開放盤內容'), dialog);
+  title.id = 'publication-title';
+  dialog.setAttribute('aria-labelledby', title.id);
+  element('p', listing.display + ' · ' + t('Vehicle included', '包括車輛'), dialog);
+  element('p', sellerRole(listing.seller_role), dialog);
+  element('p', askingPrice(listing.price_hkd), dialog).className = 'listing-price';
+  if (listing.expires) element('p', t('Available for enquiries until ', '可查詢至 ') + time(listing.expires), dialog);
+  element('p', t('This information will appear publicly. Confirm that you have authority to list this vehicle with its plate.',
+    '以上資料將公開顯示。請確認你有權將車輛連同車牌放盤。'), dialog);
+  const status = element('p', '', dialog);
+  status.setAttribute('role', 'alert');
+  const actions = element('div', '', dialog);
+  actions.className = 'row';
+  const cancel = button(actions, t('Cancel', '取消'), () => dialog.close());
+  cancel.autofocus = true;
+  const confirm = button(actions, t('Confirm and publish', '確認並發布'), async () => {
+    status.textContent = '';
+    try {
+      await marketPost('publish', listing.id, { consent: true, expectedPrice: listing.price_hkd });
+    } catch (error) {
+      status.textContent = t(...(errors[error.message] ?? errors.unavailable));
+      if (error.message === 'unavailable') {
+        button(actions, t('Refresh listing', '重新載入放盤'), async () => {
+          dialog.close();
+          await refresh();
+        });
+        confirm.hidden = true;
+      }
+      return;
+    }
+    dialog.close();
+    await refresh();
+  }, true);
+  dialog.addEventListener('close', () => dialog.remove(), { once:true });
+  dialog.showModal();
+}
+
+function listingPriceEditor(row, listing, refresh) {
+  const details = element('details', '', row);
+  element('summary', t('Change asking price', '更改叫價'), details);
+  const price = input(details, t('New asking price in HKD, optional', '新港元叫價（選填）'), 'number',
+    listing.price_hkd ?? '');
+  price.min = '1';
+  price.max = '100000000';
+  price.step = '1';
+  element('p', t('The updated price will return the listing to review. Leave it blank for price on request.',
+    '更改叫價後，放盤須重新審核。留空表示價格面議。'), details);
+  const save = button(details, t('Save price for review', '儲存叫價並送審'), async () => {
+    if (!price.reportValidity()) return;
+    await marketPost('change-listing-price', listing.id, {
+      price: price.value === '' ? null : price.valueAsNumber, expectedPrice: listing.price_hkd,
+    });
+    await refresh();
+    notice(t('Asking price saved. The listing is pending review.', '已儲存叫價，放盤正等待審核。'));
+  });
+  save.disabled = true;
+  price.addEventListener('input', () => {
+    save.disabled = (price.value === '' ? null : price.valueAsNumber) === listing.price_hkd;
+  });
+}
+
 async function renderSeller(member) {
   const market = await api('/api/market');
   const refresh = () => garage(member);
@@ -808,10 +984,23 @@ async function renderSeller(member) {
     .some(items => items.length);
   const seller = hasSellingActivity ? section(t('Selling and enquiries', '放盤及查詢')) : null;
   for (const check of market.checks) {
-    element('p', check.display + ' · ' + t(...marketStates[check.state]), seller);
+    if (check.state === 'pending') {
+      const row = element('div', '', seller);
+      row.className = 'evidence';
+      element('h3', check.display + ' · ' + t('Identity appointment', '身分核實預約'), row);
+      if (check.review_by * 1000 <= Date.now()) {
+        element('p', t('The review deadline has passed. Open My Claims and start a fresh draft for this plate.',
+          '審核限期已過。請在我的認領申請中為此車牌開啟新草稿。'), row);
+      } else {
+        element('p', t('The Plate.hk review team will use your sign-in email to arrange a private identity and registration appointment. Reply to that email to confirm the appointment.',
+          'Plate.hk 審核人員會透過你的登入電郵安排私人身分及登記核實預約。請回覆該電郵確認預約。'), row);
+        element('p', t('Review deadline ', '審核限期 ') + time(check.review_by), row);
+      }
+    } else element('p', check.display + ' · ' + t(...marketStates[check.state]), seller);
     if (check.state === 'declined') appealControl(seller, member, check.claim_id, 'identity');
   }
   for (const chance of market.authority) {
+    if (!features.claims || chance.route !== 'vehicle' || chance.has_listing) continue;
     const form = element('div', '', seller);
     element('h3', chance.mark, form);
     const price = input(form, t('Asking price in HKD, optional', '港元叫價（選填）'), 'number');
@@ -825,13 +1014,13 @@ async function renderSeller(member) {
   for (const listing of market.listings) {
     const row = element('div', '', seller);
     row.className = 'evidence';
-    element('p', listing.display + ' · ' + t(...marketStates[listing.state]), row);
-    if (features.marketplace && listing.state === 'eligible') button(row, t('Publish and accept enquiries', '發布並接受查詢'), async () => {
-      if (!confirm(t('Confirm you have authority to list this vehicle with its plate. Publish the mark, seller role and any asking price for enquiries?',
-        '請確認你有權將車輛連同車牌放盤。是否公開車牌、賣家身分及已填寫的叫價，以供查詢？'))) return;
-      await marketPost('publish', listing.id, { consent: true });
-      await refresh();
-    }, true);
+    element('h3', listing.display + ' · ' + t(...marketStates[listing.state]), row);
+    element('p', t('Vehicle included', '包括車輛') + ' · ' + sellerRole(listing.seller_role), row);
+    element('p', askingPrice(listing.price_hkd), row).className = 'listing-price';
+    if (features.claims && features.marketplace && listing.state === 'eligible') {
+      button(row, t('Publish and accept enquiries', '發布並接受查詢'), () => reviewPublication(listing, refresh), true);
+    }
+    if (features.claims && ['pending','eligible'].includes(listing.state)) listingPriceEditor(row, listing, refresh);
     if (listing.state !== 'stopped' && listing.state !== 'declined') button(row, t('Stop listing', '停止放盤'), async () => {
       await marketPost('stop', listing.id);
       await refresh();
@@ -915,6 +1104,12 @@ async function renderMarketQueue(member, role) {
       await garage(member);
     };
     if (role === 'identity') {
+      element('p', t('Email the seller to arrange the private appointment. Keep identity documents out of email and record the result here after the appointment.',
+        '請電郵聯絡賣家安排私人預約。請勿透過電郵收集身分證明文件，並於預約完成後在此記錄核實結果。'), row);
+      element('p', t('Review deadline ', '審核限期 ') + time(item.review_by), row);
+      link(row, t('Email seller to arrange appointment', '電郵聯絡賣家安排預約'),
+        'mailto:' + encodeURIComponent(item.appointment_email) + '?subject=' +
+        encodeURIComponent(t('Plate.hk My Garage appointment', 'Plate.hk 我的車房核實預約')));
       const match = input(row, t('Verified identity match during independent appointment', '已於獨立預約核實身分相符'), 'checkbox');
       const current = input(row, t('Current registration confirmed', '已核實現時登記'), 'checkbox');
       const deadline = input(row, t('Document validity ends on', '文件有效期至'), 'date');
@@ -932,6 +1127,7 @@ async function renderMarketQueue(member, role) {
       });
       button(row, t('Decline identity check', '拒絕身分核實'), () => decide({ decision: 'declined', reason: reason.value }));
     } else if (role === 'listing') {
+      element('p', askingPrice(item.price_hkd), row);
       const category = marketSelect(row, t('Verified registration class', '已核實的登記類別'), {
         '': ['Select category','選擇類別'], ordinary: ['Ordinary registration','普通登記號碼'],
         personalised: ['Personalised registration','自訂登記號碼'],
@@ -943,9 +1139,9 @@ async function renderMarketQueue(member, role) {
       ];
       button(row, t('Mark eligible', '標記為符合資格'), () => decide({
         decision: 'eligible', registrationClass: category.value, vehicleIncluded: checklist[0].checked,
-        currentAuthority: checklist[1].checked, transactionPathConfirmed: checklist[2].checked,
+        currentAuthority: checklist[1].checked, transactionPathConfirmed: checklist[2].checked, expectedPrice: item.price_hkd,
       }));
-      button(row, t('Decline listing', '拒絕放盤'), () => decide({ decision: 'declined' }));
+      button(row, t('Decline listing', '拒絕放盤'), () => decide({ decision: 'declined', expectedPrice: item.price_hkd }));
     } else if (role === 'appeal') {
       button(row, t('Request fresh evidence', '要求新證明'), () => decide({ outcome: 'fresh_evidence' }));
       button(row, t('Uphold the decision', '維持原有決定'), () => decide({ outcome: 'decision_stands' }));

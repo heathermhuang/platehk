@@ -50,7 +50,7 @@
     "CLAIMS_INTAKE": "true",
     "AUTOMATED_AUTHORITY": "false",
     "AI_DOCUMENT_CHECK": "true",
-    "CLAIMS_NOTICE_VERSION": "2026-12-15",
+    "CLAIMS_NOTICE_VERSION": "2026-12-27",
     "CLAIMS_PRIVACY_URL": "/privacy.html",
     "MARKET_WORKFLOW": "true",
     "MARKET_PUBLIC": "true"

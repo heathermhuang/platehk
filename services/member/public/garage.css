@@ -133,6 +133,7 @@ button.primary:not(:disabled):hover { background: #174534; }
   display: inline-block;
   margin-block: .95rem .35rem;
   padding: .15rem .65rem;
+  scroll-margin-top: 1rem;
   border-radius: .4rem;
   background: #f2d36c;
   color: #202419;
@@ -169,22 +170,16 @@ button.primary:not(:disabled):hover { background: #174534; }
 .claim-steps li { margin: .1rem 0; padding-right: .8rem; }
 .claim-steps [aria-current="step"] { color: var(--green); font-weight: 750; }
 .claim-deadline, .photo-status { color: var(--muted); font-size: .88rem; }
-.photo-guide {
-  margin: 1.4rem 0;
-  padding: clamp(.9rem, 3vw, 1.45rem);
-  border: 1px solid var(--rule);
-  border-radius: .8rem;
-  background: #f1f5ed;
-}
+.photo-guide { margin: .35rem 0 .65rem; }
+.photo-guide summary, .claim-options summary, .evidence details summary { cursor: pointer; color: var(--green); font-weight: 650; }
+.claim-options { margin-block: .9rem; }
+.claim-options button { margin: .45rem .45rem 0 0; }
 .photo-guide figure { margin: .9rem 0; }
 .photo-guide img { display: block; width: 100%; height: auto; border-radius: .45rem; }
 .photo-guide figcaption { margin-top: .55rem; font-size: .88rem; color: var(--muted); }
 .photo-guide a { font-size: .88rem; }
-.photo-list-title { margin-top: 1.5rem; }
+#photo-start { margin-top: 1rem; scroll-margin-top: 1rem; }
 .evidence .photo-status { margin-bottom: .55rem; }
-@media (max-width: 43rem) {
-  .claim-steps { flex-direction: column; }
-}
 
 .official-specimen {
   margin: .9rem 0;
@@ -227,3 +222,16 @@ button.primary:not(:disabled):hover { background: #174534; }
 @media (max-width: 38rem) {
   .document-photo-fields { grid-template-columns: 1fr; }
 }
+
+.photo-stage { position: relative; width: fit-content; max-width: 100%; margin-block: .6rem; }
+.photo-stage .preview { margin: 0; }
+.photo-selection { position: absolute; border: 2px dashed #fff; outline: 1px solid #182922; pointer-events: none; }
+.selection-fields { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 0 .6rem; }
+.selection-fields input { display: block; width: 100%; }
+.photo-actions { margin-block: .65rem; }
+.listing-price { font-weight: 750; }
+.evidence details + button { margin-top: .65rem; }
+dialog { width: min(30rem, calc(100% - 2rem)); max-height: calc(100% - 2rem); padding: 1.25rem; background: var(--panel);
+  color: var(--ink); border: 1px solid var(--rule); border-radius: 1.2rem; }
+dialog::backdrop { background: #18292299; }
+dialog [role="alert"]:empty { display: none; }

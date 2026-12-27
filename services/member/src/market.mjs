@@ -25,6 +25,7 @@ const participants = `SELECT d.id,h.member_id FROM disputes d JOIN holdings h ON
 // These writes target one primary key. D1 also counts the AFTER trigger's outbox row.
 const changed = result => requireInput(result.meta.changes > 0, 409, 'unavailable');
 const recent = member => requireInput(member.authenticated > nowSeconds() - 900, 403, 'reauthenticate');
+const validPrice = value => value === null || (Number.isSafeInteger(value) && value >= 1 && value <= 100000000);
 
 export async function publicMarket(env, url) {
   const input = url.searchParams.get('mark');
@@ -41,12 +42,17 @@ async function memberMarket(env, member) {
   const [checks, authority, listings, enquiries, disputes, mandates, appeals] = await DB.batch([
     DB.prepare(`SELECT i.id,i.claim_id,c.display,c.representative,i.state,i.review_by,i.expires,CASE WHEN i.reason IN ('issuer_attestation','td_portal_observation') THEN NULL ELSE i.reason END AS reason
       FROM identity_checks i JOIN claims c ON c.id=i.claim_id WHERE c.member_id=? ORDER BY i.requested DESC LIMIT 50`).bind(member.id),
-    DB.prepare(`SELECT a.claim_id,a.mark,a.expires,a.mandate_id,p.holding_id IS NOT NULL AS automated
-      FROM current_authority a LEFT JOIN automated_authority p ON p.holding_id=a.holding_id
+    DB.prepare(`SELECT a.claim_id,a.mark,a.expires,a.mandate_id,p.holding_id IS NOT NULL AS automated,
+      c.route, EXISTS(SELECT 1 FROM listings l WHERE l.holding_id=a.holding_id AND l.seller=a.seller
+        AND l.state IN ('pending','eligible','published')) AS has_listing
+      FROM current_authority a JOIN claims c ON c.id=a.claim_id
+      LEFT JOIN automated_authority p ON p.holding_id=a.holding_id
         AND a.mandate_id IS NULL AND p.source='issuer_reference'
       WHERE a.seller=? LIMIT 50`).bind(member.id),
-    DB.prepare(`SELECT l.id,c.display,l.offer,l.price_hkd,l.state,l.expires FROM listings l
-      JOIN holdings h ON h.id=l.holding_id JOIN claims c ON c.id=h.claim_id
+    DB.prepare(`SELECT l.id,c.display,l.offer,l.price_hkd,l.state,l.expires,
+      CASE WHEN l.mandate_id IS NULL THEN 'holder' ELSE 'representative' END AS seller_role FROM listings l
+      JOIN holdings h ON h.id=l.holding_id LEFT JOIN mandates d ON d.id=l.mandate_id
+      JOIN claims c ON c.id=coalesce(d.claim_id,h.claim_id)
       WHERE l.seller=? ORDER BY l.created DESC LIMIT 50`).bind(member.id),
     DB.prepare(`SELECT e.id,h.mark,e.topic,e.state,e.created,l.seller=? AS received,
       EXISTS(SELECT 1 FROM public_offers p WHERE p.id=l.id) AS available FROM enquiries e
@@ -67,7 +73,7 @@ async function memberMarket(env, member) {
 async function staffQueue(env, member, role) {
   requireRole(env, member, role);
   const queries = {
-    identity: `SELECT i.id,c.display,c.route,c.representative,i.review_by FROM identity_checks i
+    identity: `SELECT i.id,c.display,c.route,c.representative,i.review_by,m.email AS appointment_email FROM identity_checks i
       JOIN claims c ON c.id=i.claim_id JOIN reviewer_assignments a ON a.claim_id=c.id
       JOIN members m ON m.id=c.member_id
       WHERE i.state='pending' AND i.review_by>unixepoch() AND c.state='reviewed'
@@ -101,7 +107,7 @@ async function requestIdentity(env, member, claim, body, now) {
     WHERE c.id=? AND c.member_id=? AND c.state='reviewed' AND c.decided+?>? AND m.closed IS NULL
       AND EXISTS(SELECT 1 FROM evidence e WHERE e.claim_id=c.id AND e.generation=c.generation AND e.status='ready')
       ON CONFLICT(claim_id) DO NOTHING`).bind(id, now, 7 * DAY, claim, member.id, 7 * DAY, now).run();
-  if (result.meta.changes === 1) return reply({ id }, 201);
+  if (result.meta.changes > 0) return reply({ id }, 201);
   const existing = await DB.prepare(`SELECT i.id FROM identity_checks i JOIN claims c ON c.id=i.claim_id
     WHERE c.id=? AND c.member_id=?`).bind(claim, member.id).first();
   requireInput(existing, 409, 'fresh_evidence_required');
@@ -184,8 +190,7 @@ async function identityDecision(env, member, id, body, now) {
 
 async function requestListing(env, member, claim, body, now) {
   recent(member);
-  requireInput(body.offer === 'vehicle_included'
-    && (body.price === null || (Number.isSafeInteger(body.price) && body.price >= 1 && body.price <= 100000000)));
+  requireInput(body.offer === 'vehicle_included' && validPrice(body.price));
   const id = crypto.randomUUID();
   const result = await env.DB.prepare(`INSERT INTO listings
     (id,holding_id,mandate_id,seller,offer,price_hkd,created,state,reviewed,registration_class,expires)
@@ -202,10 +207,23 @@ async function requestListing(env, member, claim, body, now) {
   return reply({ id }, 201);
 }
 
+async function changeListingPrice(env, member, id, body, now) {
+  recent(member);
+  requireInput(validPrice(body.price) && validPrice(body.expectedPrice) && body.price !== body.expectedPrice);
+  changed(await env.DB.prepare(`UPDATE listings SET price_hkd=?1,state='pending',reviewed=NULL,reviewer=NULL,
+    registration_class=NULL,expires=NULL
+    WHERE id=?2 AND seller=?3 AND price_hkd IS ?4 AND state IN ('pending','eligible')
+    AND (expires IS NULL OR expires>?5)
+    AND EXISTS(SELECT 1 FROM current_authority a WHERE a.holding_id=listings.holding_id
+      AND a.mandate_id IS listings.mandate_id AND a.seller=listings.seller)`)
+    .bind(body.price,id,member.id,body.expectedPrice,now).run());
+  return reply({ state: 'pending' });
+}
+
 async function listingDecision(env, member, id, body, now) {
   requireRole(env, member, 'listing');
   recent(member);
-  requireInput(['eligible','declined'].includes(body.decision));
+  requireInput(['eligible','declined'].includes(body.decision) && validPrice(body.expectedPrice));
   requireInput(body.decision === 'declined' || (
     ['ordinary','personalised'].includes(body.registrationClass)
     && body.vehicleIncluded === true && body.currentAuthority === true
@@ -213,28 +231,29 @@ async function listingDecision(env, member, id, body, now) {
   changed(await env.DB.prepare(`UPDATE listings SET state=?1,reviewer=?2,reviewed=?3,registration_class=?6,
     expires=(SELECT min(expires,?5) FROM current_authority a WHERE a.holding_id=listings.holding_id
       AND a.mandate_id IS listings.mandate_id AND a.seller=listings.seller)
-    WHERE id=?4 AND state='pending' AND seller<>?2
+    WHERE id=?4 AND state='pending' AND seller<>?2 AND price_hkd IS ?7
     AND NOT EXISTS(SELECT 1 FROM holdings h WHERE h.id=listings.holding_id AND h.member_id=?2)
     AND EXISTS(SELECT 1 FROM current_authority a JOIN claims c ON c.id=a.claim_id
       WHERE a.holding_id=listings.holding_id AND a.mandate_id IS listings.mandate_id AND a.seller=listings.seller
-      AND c.route='vehicle')`).bind(body.decision, member.id, now, id, now + 30 * DAY, body.decision === 'eligible' ? body.registrationClass : null).run());
+      AND c.route='vehicle')`).bind(body.decision, member.id, now, id, now + 30 * DAY,
+    body.decision === 'eligible' ? body.registrationClass : null, body.expectedPrice).run());
   return reply({ state: body.decision });
 }
 
 async function publish(env, member, id, body, now) {
   recent(member);
-  requireInput(body.consent === true);
+  requireInput(body.consent === true && validPrice(body.expectedPrice));
   const { DB } = env;
   const result = await DB.batch([
     DB.prepare(`UPDATE listings SET state='stopped' WHERE state='published' AND holding_id IN
-      (SELECT holding_id FROM listings WHERE id=? AND seller=? AND state='eligible')
-      AND NOT EXISTS(SELECT 1 FROM public_offers p WHERE p.id=listings.id)`).bind(id,member.id),
+      (SELECT holding_id FROM listings WHERE id=? AND seller=? AND state='eligible' AND price_hkd IS ?)
+      AND NOT EXISTS(SELECT 1 FROM public_offers p WHERE p.id=listings.id)`).bind(id,member.id,body.expectedPrice),
     DB.prepare(`UPDATE listings SET state='published',publication_consent=?1
-      WHERE id=?2 AND seller=?3 AND state='eligible' AND expires>?1
+      WHERE id=?2 AND seller=?3 AND state='eligible' AND expires>?1 AND price_hkd IS ?4
       AND EXISTS(SELECT 1 FROM current_authority a WHERE a.holding_id=listings.holding_id
         AND a.mandate_id IS listings.mandate_id AND a.seller=listings.seller)
       AND NOT EXISTS(SELECT 1 FROM listings other WHERE other.holding_id=listings.holding_id AND other.state='published')`)
-      .bind(now,id,member.id),
+      .bind(now,id,member.id,body.expectedPrice),
   ]);
   changed(result[1]);
   return reply({ state: 'published' });
@@ -342,6 +361,7 @@ export async function marketApi(request, env, member, path) {
   if (action === 'request-identity') return requestIdentity(env,member,id,body,now);
   if (action === 'identity-decision') return identityDecision(env,member,id,body,now);
   if (action === 'request-listing') return requestListing(env,member,id,body,now);
+  if (action === 'change-listing-price') return changeListingPrice(env,member,id,body,now);
   if (action === 'listing-decision') return listingDecision(env,member,id,body,now);
   if (action === 'publish') return publish(env,member,id,body,now);
   if (action === 'enquire') return enquiry(env,member,id,body,now);
