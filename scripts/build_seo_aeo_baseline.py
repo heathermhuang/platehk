@@ -15,6 +15,12 @@ from typing import Any
 from urllib.parse import urlparse
 
 
+try:
+    import google_search_performance as google_search
+except ModuleNotFoundError:
+    from scripts import google_search_performance as google_search
+
+
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_PROMPTS = ROOT / "config" / "seo-aeo-prompts.json"
 DEFAULT_INPUT_DIR = ROOT / ".private" / "seo-aeo"
@@ -1019,6 +1025,8 @@ def render_markdown(baseline: dict[str, Any]) -> str:
             "",
         ]
     )
+    if baseline.get("google_search_performance"):
+        lines.append(google_search.markdown(baseline["google_search_performance"]))
     return "\n".join(lines)
 
 
@@ -1068,6 +1076,20 @@ def main(argv: list[str] | None = None) -> int:
         bing_export = load_query_export(args.input_dir / "bing-queries.csv", source="Bing Webmaster Tools")
         site_metrics = load_site_metrics(args.input_dir / "site-metrics.json")
         baseline = build_baseline(config, ai_audit, gsc_export, bing_export, site_metrics)
+        optional = args.input_dir / "google-search.json"
+        if optional.is_file():
+            report = json.loads(optional.read_text(encoding="utf-8"))
+            if not isinstance(report, dict) or report.get("property") not in google_search.PROPERTIES:
+                raise BaselineError("Invalid Google Search property")
+            try:
+                google_search.markdown(report)
+            except (KeyError, TypeError, ValueError, AttributeError) as exc:
+                raise BaselineError("Invalid Google Search performance evidence") from exc
+            window = (site_metrics or {}).get("search_window") or {}
+            for key in ("start", "end"):
+                if window.get(key + "_date") and window[key + "_date"] != report["current"][key]:
+                    raise BaselineError("Google Search performance and site metrics windows differ")
+            baseline["google_search_performance"] = report
         if baseline["status"] != "complete" and not args.allow_incomplete:
             print("Baseline is incomplete:", file=sys.stderr)
             for gap in baseline["evidence_gaps"]:

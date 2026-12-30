@@ -55,6 +55,8 @@ class NumberComparisonTests(unittest.TestCase):
                 self.assertIn(f'href="{page_path(alternate)}"', page)
                 self.assertIn(f'href="/listings.html?lang={lang}"', page)
                 self.assertIn(f'href="/auctions.html?lang={lang}"', page)
+                numeric = "/plates/8888.html?lang=en" if lang == "en" else "/plates/8888.html"
+                self.assertIn(f'href="{numeric}"', page)
                 self.assertIn(sparse, page)
                 self.assertIn(f'href="{SOURCE}#page=2"', page)
 

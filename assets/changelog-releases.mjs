@@ -1,6 +1,25 @@
 // Dates follow the Hong Kong calendar for the linked change or deployment.
 export const releaseNotes = [
   {
+    id: "verified-home-search",
+    date: "2026-12-30",
+    prs: [127],
+    en: {
+      title: "Check recent auction results directly on the homepage",
+      points: [
+        "See the latest verified round for each auction type, with top sales and links to Transport Department handouts. Search in English or Traditional Chinese even with JavaScript turned off.",
+        "Compare two-letter plates ending in 8888 separately from the number-only 8888 record."
+      ]
+    },
+    zh: {
+      title: "在首頁查閱最新核對的車牌拍賣結果",
+      points: [
+        "首頁列出各類拍賣最近已核對的場次、最高成交及運輸署手冊連結。即使停用 JavaScript，仍可用繁體中文或英文搜尋。",
+        "可分別查閱純數字車牌 8888 的紀錄，及比較雙字母字首配 8888 的車牌成交價。"
+      ]
+    }
+  },
+  {
     id: "verify-new-auction-results",
     date: "2026-12-26",
     prs: [123],

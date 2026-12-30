@@ -72,6 +72,44 @@ Use the same complete date range for Google and Bing. A 28-day window ending at 
 
 The importer recognizes common headers such as `Top queries`, `Clicks`, `Impressions`, `CTR`, and `Position`.
 
+### Google Search generative AI performance
+
+Use the [Search Analytics API](https://developers.google.com/webmaster-tools/v1/searchanalytics/query)
+with a Google identity that can read the Plate.hk property. The collector uses
+a short-lived `GSC_ACCESS_TOKEN` supplied by the environment or the existing
+`gcloud auth application-default` login. Use the `webmasters.readonly` scope.
+Keep credentials in a private environment. Never pass tokens on the command line.
+
+Run the collector for an exclusive, private snapshot. Without `--end`, the
+window ends three days before today in Search Console's Pacific time zone.
+For a URL-prefix property add `--property https://plate.hk/`.
+
+```bash
+python3 scripts/google_search_performance.py --end 2026-12-26
+python3 scripts/build_seo_aeo_baseline.py --input-dir .private/seo-aeo/2026-12-26 --allow-incomplete
+```
+
+The collector compares two adjacent 28-day windows, requesting final web data
+for the whole property, Hong Kong, mobile and individual pages. Google AI
+Overviews and AI Mode are a subset of overall web performance. Never add them
+to the web total or sum page impressions to estimate property impressions.
+The report ranks the current top ten pages by impressions for each scope.
+The JSON keeps up to 25,000 API rows per scope and window and flags the limit.
+Google may return fewer rows. Missing data stays unavailable. Query-level
+breakdowns and average position are unavailable for the AI scope.
+
+Before collection, optionally transcribe [Insights query groups](https://developers.google.com/search/blog/2026/12/search-generative-ai-insights)
+into `google-ai-groups.csv` in the dated folder. Use columns
+`start,end,group,impressions,band` for the current inclusive reporting dates.
+Use the displayed 20-point range such as `20-40%` only for groups above 100
+impressions. Leave unavailable bands empty. Never infer share from clicks.
+These groups are separate from the Search Analytics API and from chatbot tests.
+
+The collector writes `google-search.json` and `google-search.md` once under
+`.private/seo-aeo/<end-date>/`. The baseline includes these measurements when
+the JSON is present and checks that supplied site metric dates match.
+An incomplete baseline still identifies missing independent evidence.
+
 ### Bing Webmaster Tools
 
 1. Confirm the Plate.hk site is verified.

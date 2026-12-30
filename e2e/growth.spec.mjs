@@ -131,3 +131,32 @@ test('community badge placement preserves its dependency-free published document
   expect(await badge.locator('img').evaluate(img=>img.complete&&img.naturalWidth===214)).toBe(true);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
+
+test.describe('public answers without JavaScript', () => {
+  test.use({javaScriptEnabled:false});
+  for (const lang of ['zh', 'en']) {
+    test(`homepage, auction source and HTML search in ${lang}`, async ({page}) => {
+      const en = lang === 'en';
+      await page.goto(en ? '/?lang=en' : '/');
+      await expect(page.locator('#titleMain')).toHaveText(en ? 'Hong Kong plate records' : '香港車牌拍賣資料庫');
+      for (const name of ['meta[property="og:title"]','meta[name="twitter:title"]']) {
+        await expect(page.locator(name)).toHaveAttribute('content',await page.title());
+      }
+      const summary = page.locator('.verified-results');
+      await expect(summary.locator('li')).toHaveCount(3);
+      await expect(summary.locator('time')).toHaveText(/^\d{4}-\d{2}-\d{2}$/);
+      await expect(summary.getByText(en ? 'TD handout' : '運輸署 PDF',{exact:true}).first()).toBeVisible();
+      await expect(page.locator('#status')).toBeHidden();
+      expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+      const sale = summary.locator(`[data-growth-lang="${lang}"] a[href*="#mark-"]`).first();
+      const url = new URL(await sale.getAttribute('href'),page.url());
+      await sale.click();
+      await expect(page.locator(url.hash)).toHaveAttribute('data-status','sold');
+      await page.goBack();
+      await page.locator('#lookup').fill('8888');
+      await page.locator('form[action="/search"] button').click();
+      await expect(page.locator('html')).toHaveAttribute('lang',en ? 'en' : 'zh-HK');
+      await expect(page.locator('body')).toContainText('154,000');
+    });
+  }
+});
