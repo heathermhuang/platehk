@@ -11,14 +11,14 @@ try:
     from auction_datasets import CHILD_DATASETS, dataset_directory
     from auction_outcomes import amount_with_outcome
     from build_auction_result_pages import build as build_auction_result_pages
-    from build_number_comparisons import build as build_number_comparisons
+    from build_number_comparisons import build as build_number_comparisons, page_path as comparison_path
 except ModuleNotFoundError as error:
     if error.name not in {"auction_datasets", "auction_outcomes", "build_auction_result_pages", "build_number_comparisons"}:
         raise
     from scripts.auction_datasets import CHILD_DATASETS, dataset_directory
     from scripts.auction_outcomes import amount_with_outcome
     from scripts.build_auction_result_pages import build as build_auction_result_pages
-    from scripts.build_number_comparisons import build as build_number_comparisons
+    from scripts.build_number_comparisons import build as build_number_comparisons, page_path as comparison_path
 from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -476,6 +476,11 @@ def render_page(entries_by_norm: dict[str, dict], entry: dict, related: list[dic
         f'<a class="pill" data-preserve-lang href="./{item["plate_norm"]}.html">{html.escape(item["plate_display"])}</a>'
         for item in related
     )
+    if plate_norm == "8888":
+        related_html += (
+            f'<a class="pill" data-lang-only="zh" href="{comparison_path()}">比較雙字母字首配 8888 的成交價</a>'
+            f'<a class="pill" data-lang-only="en" hidden href="{comparison_path("en")}">Compare two-letter plates ending in 8888</a>'
+        )
     answer_summary = answer_summary_html(entry)
     decision_panel = f'<section class="decision-main decision-comparables" data-plate-detail="{html.escape(plate_norm, quote=True)}" aria-label="Comparable historical sales"></section>'
     dataset_breakdown = dataset_breakdown_html(entry)

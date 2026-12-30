@@ -383,7 +383,6 @@ def build_assets(target: Path, *, require_market_snapshot: bool = False, allow_s
         oversized_asset, write_bounded_results,
     )
 
-    archive_entries = build_auction_result_pages(target)
     build_decision_pages(target)
 
     for rel in ROOT_FILES:
@@ -392,6 +391,7 @@ def build_assets(target: Path, *, require_market_snapshot: bool = False, allow_s
     for rel in ROOT_DIRS:
         copy_path(ROOT / rel, target / rel)
 
+    archive_entries = build_auction_result_pages(target, homepage=target / "index.html")
     write_popular_plate_pages(target, archive_entries)
 
     copy_public_data_files(target)

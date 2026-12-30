@@ -221,3 +221,24 @@ class AuctionResultPageTests(unittest.TestCase):
                     self.assertIn(pages.money(r['official_proceeds_hkd']), card.get_text(' ', strip=True))
                     source = self.published_sources[r['id']]
                     self.assertIsNotNone(card.select_one(f'a[href="{source}"]'))
+
+    def test_homepage_and_archive_exclude_fee_allocations_from_highest_sales(self):
+        sample = copy.deepcopy(self.sorted_rounds[0])
+        sample['rows'] = [
+            {'mark': 'AB 12', 'status': 'sold', 'amount_hkd': 2000},
+            {'mark': 'XY 8', 'status': 'special_fee', 'amount_hkd': 5000},
+            {'mark': 'XX 9', 'status': 'unsold', 'amount_hkd': None},
+        ]
+        older = dict(sample, end_date='2001-01-01', id='old')
+        doc = BeautifulSoup(pages.homepage_results([older, sample]), 'html.parser')
+        self.assertEqual(len(doc.select('li')), 1)
+        self.assertNotIn('old.html', str(doc))
+        self.assertIn('1 sold, 1 allocated at a special fee, 1 unsold', doc.text)
+        for lang in ('zh', 'en'):
+            target = pages.public_path(sample, lang) + '#mark-AB12'
+            self.assertIsNotNone(doc.select_one(f'a[href="{target}"]'))
+            self.assertIn(target, pages.archive_sales(lang, [sample]))
+        self.assertNotIn('5,000', doc.text)
+        sample['rows'].pop(0)
+        self.assertNotIn('Highest sale', pages.homepage_results([sample]))
+        self.assertEqual(pages.archive_sales('en', [sample]), '')

@@ -165,6 +165,9 @@ def render(lang, start, end, groups):
     headers = "".join(f'<th scope="col">{choose(zh, en, lang)}</th>' for zh, en in labels)
     lookup = choose("成交價一覽", "Auction prices at a glance", lang)
     coverage = choose("一般雙字母字首車牌近三年的拍賣成交。", "Three years of auction sales for standard two-letter prefixes.", lang)
+    numeric = link("/plates/8888.html?lang=en" if lang == "en" else "/plates/8888.html", choose("純數字車牌 8888", "number-only plate 8888", lang))
+    distinction = choose(f'{numeric} 的獨立拍賣紀錄不計入以下雙字母字首統計。',
+                         f'The {numeric} has its own auction history and is excluded from these two-letter comparisons.', lang)
     methodology = choose("如何選取成交？", "How were sales selected?", lang)
     explanation = choose(
         "三組均採用同一個三年期間，以最新傳統車牌拍賣日期為基準。只納入完整數字相同、具兩個不同字母字首的傳統車牌成交，並排除 HK、XX、純數字和自訂車牌。每個車牌只取最近一筆有確實日期及官方來源的成交。未售出、特別費用分配及未核實結果均不納入。",
@@ -191,7 +194,7 @@ def render(lang, start, end, groups):
 <header class="auction-header"><a class="auction-brand" href="/?lang={lang}">Plate.hk</a><nav aria-label="{choose("車牌查詢", "Plate tools", lang)}">{links}</nav></header>
 <main id="main-content">
 <h1>{heading}</h1>
-<p>{coverage}</p>
+<p>{coverage} {distinction}</p>
 <p class="auction-kicker"><time datetime="{start}">{start}</time> — <time datetime="{end}">{end}</time></p>
 <div class="auction-table-wrap"><table>
 <caption>{lookup}</caption>
@@ -200,7 +203,7 @@ def render(lang, start, end, groups):
 {"".join(sample_table(number, rows, lang) for number, rows in groups.items())}
 <section aria-labelledby="method"><h2 id="method">{methodology}</h2><p>{explanation}</p><p>{interpretation}</p></section>
 </main>
-<footer class="auction-footer">{link(f"/about.html?lang={lang}", choose("Plate.hk 資料來源", "Plate.hk data sources", lang))}</footer>
+<footer class="auction-footer">{link("/auction-results/en/index.html" if lang == "en" else "/auction-results/index.html", choose("已核對拍賣結果", "Verified auction results", lang))} · {link(f"/about.html?lang={lang}", choose("Plate.hk 資料來源", "Plate.hk data sources", lang))}</footer>
 </body></html>
 '''
 

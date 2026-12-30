@@ -224,6 +224,13 @@
         font-size: 14px;
         line-height: 1.55;
       }
+      .data-browser .verified-results ul {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+        gap: 1rem;
+      }
+      .data-browser .verified-results strong { display: inline-block; text-wrap: balance; }
+      .data-browser .verified-results li a { padding-block: 0; }
       .home-shelf {
         margin-top: 12px;
         display: grid;
@@ -2164,6 +2171,9 @@
   <link rel="stylesheet" href="/assets/growth.css?v=20260929-01"><script defer src="/assets/growth.js?v=20260929-01"></script>
 <link rel="stylesheet" href="/assets/index.browser.css?v=20261122-01">
 <script defer src="/assets/index.browser.js?v=20261128-05"></script>
+<noscript><style>
+  #record-search, .record-pane, #homeShelf, #intro, .lang-toggle, .data-skip { display:none !important }
+</style></noscript>
 </head>
   <body class="data-browser">
     <a class="data-skip" href="#record-search"><span data-growth-lang="zh">跳至車牌搜尋</span><span data-growth-lang="en">Skip to plate search</span></a>
@@ -2197,6 +2207,15 @@
         <a href="/auction-results/index.html" data-growth-lang="zh">查已核對拍賣結果</a><a href="/auction-results/en/index.html" data-growth-lang="en">Verified auction results</a>
         <a href="/availability.html" data-growth-lang="zh">官方可用號碼及申請</a><a href="/availability.html?lang=en" data-growth-lang="en">Official availability and applications</a>
       </nav>
+      <noscript>
+        <form action="/search" method="get" class="panel">
+          <label for="lookup"><span data-growth-lang="zh">車牌號碼</span><span data-growth-lang="en">Plate number</span></label>
+          <input id="lookup" type="search" name="q" required>
+          <input type="hidden" name="lang" value="zh-HK">
+          <button type="submit"><span data-growth-lang="zh">搜尋</span><span data-growth-lang="en">Search</span></button>
+          <a data-growth-lang="zh" href="/?lang=en">English</a><a data-growth-lang="en" href="/">繁體中文</a>
+        </form>
+      </noscript>
       <section class="panel" id="record-search" aria-labelledby="queryLabel" tabindex="-1">
         <div class="panel-head">
           <div class="panel-title" id="searchPanelTitle">搜尋</div>
@@ -2278,6 +2297,7 @@
       </div>
 
       </section>
+      <!-- verified-home-results -->
       <div class="home-shelf" id="homeShelf">
         <section class="home-card" id="datasetGuide"></section>
         <section class="home-card" id="issueGuide"></section>

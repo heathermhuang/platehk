@@ -207,6 +207,21 @@ def render_round(r: dict, lang: str, rounds: list[dict]) -> str:
     return shell(r, lang, title(r, lang), description, body, [], r['verified_on'])
 
 
+def archive_sales(lang: str, rounds: list[dict]) -> str:
+    """Rank only confirmed sales, scoped to the handouts listed on this page."""
+    sales = [(r, row) for r in rounds for row in r['rows'] if row['status'] == 'sold']
+    if not sales:
+        return ''
+    sales.sort(key=lambda item: (-item[1]['amount_hkd'], item[1]['mark']))
+    heading = choose(f'本目錄 {len(rounds)} 場拍賣中成交價最高的五筆紀錄',
+                     f'Highest sales across these {len(rounds)} verified rounds', lang)
+    items = []
+    for r, row in sales[:5]:
+        mark = link(public_path(r, lang) + '#' + anchor(row), row['mark'])
+        items.append(f'<li>{mark} · <strong>{money(row["amount_hkd"])}</strong> · {date_label(r, lang)}</li>')
+    return f'<section><h2>{heading}</h2><ol>{"".join(items)}</ol></section>'
+
+
 def render_index(lang: str, rounds: list[dict]) -> str:
     heading = choose('香港車牌拍賣結果目錄', 'Hong Kong plate auction results archive', lang)
     description = choose('已核對官方手冊的香港車牌拍賣結果：完整號碼、成交金額、特別費用分配及未售出標示。', 'Source-verified Hong Kong plate auction results with complete mark tables, sale amounts, special-fee allocations and unsold labels.', lang)
@@ -220,13 +235,49 @@ def render_index(lang: str, rounds: list[dict]) -> str:
     scope = choose(f'本目錄收錄 {len(rounds)} 個已核對完整手冊的場次，並非所有歷年拍賣。其他歷史已收錄金額可回到搜尋工具查詢。', f'This archive contains {len(rounds)} rounds verified against their complete handouts; it is not the entire historical auction archive. Use the search tool for other indexed historical amounts.', lang)
     limits = choose('拍賣售出、無人競投後的特別費用分配、以及 U/S 未售出，是不同結果。款項不能當作現時估價或可用狀態；運輸署是最終來源。', 'Auction sales, allocations at special fees after no bidder, and U/S unsold marks are distinct outcomes. Amounts do not establish current value or availability; the Transport Department is the final source authority.', lang)
     newest = link('/?sort=date_desc&lang=' + lang, choose('查看最新已收錄成交', 'View newest indexed records', lang))
-    body = f'<p class="auction-summary">{description}</p><p>{scope}</p><p>{newest} · {link("#updates", choose("訂閱新結果", "Follow new results", lang))}</p><div class="auction-rounds">{"".join(cards)}</div>{feed_controls(lang)}<section><h2>{choose("結果與價錢的限制", "Result and price limitations", lang)}</h2><p>{limits}</p>{link("/prices.html" + ("?lang=en" if lang == "en" else ""), choose("查詢車牌歷史價格", "Look up a plate’s price history", lang))}</section>'
+    body = f'<p class="auction-summary">{description}</p><p>{scope}</p><p>{newest} · {link("#updates", choose("訂閱新結果", "Follow new results", lang))}</p>{archive_sales(lang, rounds)}<div class="auction-rounds">{"".join(cards)}</div>{feed_controls(lang)}<section><h2>{choose("結果與價錢的限制", "Result and price limitations", lang)}</h2><p>{limits}</p>{link("/prices.html" + ("?lang=en" if lang == "en" else ""), choose("查詢車牌歷史價格", "Look up a plate’s price history", lang))}</section>'
     schema = [{'@type': 'ItemList', 'numberOfItems': len(rounds), 'itemListElement': [
         {'@type': 'ListItem', 'position': i, 'name': title(r, lang), 'url': SITE + public_path(r, lang)} for i, r in enumerate(rounds, 1)]}]
     return shell(None, lang, heading, description, body, schema, max(r['verified_on'] for r in rounds))
 
 
-def build(target: Path = ROOT) -> list[dict[str, str]]:
+def homepage_results(rounds: list[dict]) -> str:
+    """Show the latest verified handout in each series by closing date."""
+    latest = {}
+    for r in sorted(rounds, key=lambda r: r['end_date'], reverse=True):
+        latest.setdefault(r['dataset'], r)
+
+    def both(zh, en):
+        return f'<span data-growth-lang="zh" lang="zh-HK">{zh}</span><span data-growth-lang="en" lang="en">{en}</span>'
+
+    def summary(r, lang):
+        count = Counter(row['status'] for row in r['rows'])
+        sold, fees, unsold = count['sold'], count['special_fee'], count['unsold']
+        outcome = choose(f'{sold} 個售出，{fees} 個以特別費用分配，{unsold} 個未售出',
+                         f'{sold} sold, {fees} allocated at a special fee, {unsold} unsold', lang)
+        winner = max((row for row in r['rows'] if row['status'] == 'sold'),
+                     key=lambda row: row['amount_hkd'], default=None)
+        path = public_path(r, lang)
+        top = ''
+        if winner:
+            mark = link(path + '#' + anchor(winner), winner['mark'])
+            top = choose('最高成交 ', 'Highest sale ', lang) + mark + ' · ' + money(winner['amount_hkd']) + ' · '
+        source = link(r['source_url'], choose('運輸署 PDF', 'TD handout', lang))
+        return f'<strong>{link(path, title(r, lang))}</strong><br>{outcome}<br>{top}{source}'
+
+    heading = both('最新已核對車牌拍賣結果', 'Latest verified plate auction results')
+    count = len(rounds)
+    coverage = both(link(public_path(), f'查看全部 {count} 場已核對結果'),
+                    link(public_path(lang='en'), f'Browse all {count} verified rounds'))
+    cards = ''.join('<li>' + both(summary(r, 'zh'), summary(r, 'en')) + '</li>' for r in latest.values())
+    checked = max(r['verified_on'] for r in rounds)
+    note = both('最近核對日期', 'Last verified')
+    return (f'<section class="verified-results" aria-labelledby="verified-heading">'
+            f'<div class="verified-results-heading"><h2 id="verified-heading">{heading}</h2>{coverage}</div>'
+            f'<ul>{cards}</ul><p>{note} <time datetime="{checked}">{checked}</time></p></section>')
+
+
+def build(target: Path = ROOT, *, homepage: Path | None = None) -> list[dict[str, str]]:
     rounds = load_verified_rounds()
     archives = load_auction_record_repairs()["archived_pdfs"]
     for auction in rounds:
@@ -236,6 +287,12 @@ def build(target: Path = ROOT) -> list[dict[str, str]]:
             if archive["sha256"] != auction["source_sha256"]:
                 raise ValueError(f"Archive does not match verified auction: {auction['id']}")
             auction["source_url"] = archived_pdf_url(archive)
+    if homepage is not None:
+        template = homepage.read_text(encoding='utf-8')
+        marker = '<!-- verified-home-results -->'
+        if template.count(marker) != 1:
+            raise ValueError('Expected one homepage auction summary slot')
+        homepage.write_text(template.replace(marker, homepage_results(rounds)), encoding='utf-8')
     for lang in ('zh', 'en'):
         pages = [(None, render_index(lang, rounds)), *((r, render_round(r, lang, rounds)) for r in rounds)]
         for r, page in pages:

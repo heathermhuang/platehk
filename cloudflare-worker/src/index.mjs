@@ -43,6 +43,30 @@ const ENGLISH_SEO_PAGES = new Map([
 ]);
 const MAX_LOCALIZED_HTML_BYTES = 512 * 1024;
 
+// Initial text for crawlers and readers before the interactive search initializes.
+// Keep the element IDs and both language variants for in-page switching.
+const ENGLISH_HOME = new Map(Object.entries({
+  titleMain: "Hong Kong plate records", titleDataset: "All Plates",
+  searchPanelTitle: "Search", searchPanelNote: "Pick a dataset, enter a plate, or browse issues directly.",
+  queryLabel: "Plate query", datasetLabel: "Dataset", issueLabel: "Issue", sortLabel: "Sort",
+  reset: "Reset", bottomPrev: "Prev page", bottomNext: "Next page", status: "Loading data...",
+  thSingle: "Plate", thDouble: "Double-line", thPrice: "Amount (HKD)", thDate: "Auction Date",
+  thCategory: "Category", thPdf: "Source / Share", popularLink: "Popular Plates",
+  aboutLink: "Data Guide", termsLink: "Terms of Use", privacyLink: "Privacy Policy",
+  changelogLink: "Changelog", auditLink: "Data Audit", apiLink: "API Docs", feedbackLink: "Feedback Form",
+}));
+
+function englishHomeBody(body) {
+  return body.replace(/(<[^<>]+\bid="([\w-]+)"[^<>]*>)([^<]+)(?=<\/)/g,
+    (original, tag, id) => ENGLISH_HOME.has(id) ? tag + ENGLISH_HOME.get(id) : original)
+    .replace('placeholder="例如 HK 8788"', 'placeholder="e.g. HK 8788"')
+    .replace('aria-label="相機搜尋"', 'aria-label="Camera search"')
+    .replace('name="lang" value="zh-HK"', 'name="lang" value="en"')
+    .replace('id="langZh" type="button" aria-pressed="true"', 'id="langZh" type="button" aria-pressed="false"')
+    .replace('id="langEn" type="button" aria-pressed="false"', 'id="langEn" type="button" aria-pressed="true"')
+    .replace('href="./about.html?lang=zh"', 'href="/about.html?lang=en"');
+}
+
 function englishSeoHtml(html, pathname) {
   const details = ENGLISH_SEO_PAGES.get(pathname);
   if (!details) return html;
@@ -63,7 +87,12 @@ function englishSeoHtml(html, pathname) {
     `<meta property="og:url" content="${canonical}">`);
   head = head.replace(/<meta\s+property="og:locale"\s+content="[^"]+"\s*\/?>/i,
     '<meta property="og:locale" content="en_HK">');
-  return (head + html.slice(headEnd)).replace(/<html lang="zh-HK">/i, '<html lang="en">');
+  head = head.replace(/<meta\s+property="og:locale:alternate"\s+content="[^"]+"\s*\/?>/i,
+    '<meta property="og:locale:alternate" content="zh_HK">');
+  head = head.replace(/(<meta\s+(?:property="og:|name="twitter:)(title|description)"\s+content=")[^"]+"/gi,
+    (_, prefix, field) => prefix + details[field === "title" ? 0 : 1] + '"');
+  const body = html.slice(headEnd);
+  return head.replace(/<html lang="zh-HK">/i, '<html lang="en">') + (pathname === "/" ? englishHomeBody(body) : body);
 }
 
 function isPrimaryHost(hostname) {
