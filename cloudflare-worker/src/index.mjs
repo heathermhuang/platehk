@@ -34,7 +34,7 @@ const STATIC_HTML_ROUTES = new Set([
   "/terms",
 ]);
 const ENGLISH_SEO_PAGES = new Map([
-  ["/", ["All HK Vehicle Registration Marks Database | Plate.hk", "Search historical Hong Kong vehicle registration mark auction results across PVRM, traditional physical auctions and E-Auction, with links to official sources."]],
+  ["/", ["Hong Kong Plate Auction Results and Prices | Plate.hk", "Search Hong Kong plate prices by registration mark. Check sale dates and original Transport Department results for personalized plates, traditional auctions and E-Auction."]],
   ["/prices.html", ["Hong Kong Plate Price History | Plate.hk", "Look up historical Hong Kong plate auction results and inspect comparable sales with official source links."]],
   ["/discover.html", ["Find Plates by Budget and Pattern | Plate.hk", "Explore historical Hong Kong plate auction results by number pattern, date and sale price."]],
   ["/auctions.html", ["Hong Kong Plate Auctions and Results | Plate.hk", "Check upcoming Hong Kong plate auctions, application windows and official result sources."]],

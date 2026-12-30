@@ -4,7 +4,9 @@ import { readFile } from 'node:fs/promises';
 test('featured directory serves crawlable links to the selected plate pages', async ({ page }) => {
   await page.goto('/plates/directory/index.html');
   await expect(page.getByRole('heading', { level: 1 })).toContainText('精選車牌');
-  await expect(page.locator('.directory-list a')).toHaveCount(800);
+  const manifest = JSON.parse(await readFile(new URL('../data/popular_plates_manifest.json', import.meta.url)));
+  await expect(page.locator('.directory-list a')).toHaveCount(manifest.length);
+  await expect(page.locator('.directory-list a[href="/plates/HK68.html?lang=zh"]')).toHaveCount(1);
   await page.getByRole('link', { name: '88', exact: true }).click();
   await expect(page).toHaveURL(/\/plates\/88\.html/);
   await expect(page.getByRole('heading', { level: 1 })).toContainText('88');

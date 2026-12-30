@@ -41,6 +41,10 @@ def sitemap_entries(rounds: list[dict]) -> list[dict[str, str]]:
     for lang in ('zh', 'en'):
         entries.append({'href': public_path(lang=lang), 'lastmod': max(r['verified_on'] for r in rounds)})
         entries.extend({'href': public_path(r, lang), 'lastmod': r['verified_on']} for r in rounds)
+        for key in GUIDES:
+            verified = [r['verified_on'] for r in rounds if r['dataset'] == key]
+            if verified:
+                entries.append({'href': guide_path(key, lang), 'lastmod': max(verified)})
     return entries
 
 
@@ -112,15 +116,16 @@ def feed_controls(lang: str) -> str:
 <p class="auction-source-note">{choose('訂閱由你的閱讀器管理；開啟或複製連結不代表已完成訂閱。此訂閱只涵蓋本目錄已核對的場次，更新日期為資料核對日。', 'Your reader manages the subscription; opening or copying the link does not complete it. The feed covers this curated archive, and entry update dates identify verification dates.', lang)}</p></section>'''
 
 
-def shell(r: dict | None, lang: str, heading: str, description: str, body: str, schema: list[dict], modified: str) -> str:
-    canonical = SITE + public_path(r, lang)
-    alternates = ''.join(f'<link rel="alternate" hreflang="{code}" href="{SITE}{public_path(r, language)}">' for code, language in [('zh-HK', 'zh'), ('en', 'en')])
+def shell(r: dict | None, lang: str, heading: str, description: str, body: str, schema: list[dict], modified: str, *, slug: str = '') -> str:
+    route = {'id': slug} if slug else r
+    canonical = SITE + public_path(route, lang)
+    alternates = ''.join(f'<link rel="alternate" hreflang="{code}" href="{SITE}{public_path(route, language)}">' for code, language in [('zh-HK', 'zh'), ('en', 'en')])
     legacy = '?lang=en' if lang == 'en' else ''
     navigation = ' '.join([
         link('/' + legacy, choose('搜尋車牌', 'Search plates', lang)),
         link('/auctions.html' + legacy, choose('拍賣日程', 'Auction calendar', lang)),
         link(public_path(lang=lang), choose('拍賣結果目錄', 'Results archive', lang)),
-        link(public_path(r, 'zh' if lang == 'en' else 'en'), '繁體中文' if lang == 'en' else 'English', hreflang='zh-HK' if lang == 'en' else 'en'),
+        link(public_path(route, 'zh' if lang == 'en' else 'en'), '繁體中文' if lang == 'en' else 'English', hreflang='zh-HK' if lang == 'en' else 'en'),
     ])
     graph = [{'@type': 'WebPage' if r else 'CollectionPage', '@id': canonical + '#page', 'url': canonical,
               'name': heading, 'description': description, 'inLanguage': 'en' if lang == 'en' else 'zh-HK',
@@ -129,7 +134,7 @@ def shell(r: dict | None, lang: str, heading: str, description: str, body: str, 
              {'@type': 'BreadcrumbList', 'itemListElement': [
                  {'@type': 'ListItem', 'position': 1, 'name': 'Plate.hk', 'item': SITE + '/'},
                  {'@type': 'ListItem', 'position': 2, 'name': choose('拍賣結果目錄', 'Results archive', lang), 'item': SITE + public_path(lang=lang)},
-                 *([{'@type': 'ListItem', 'position': 3, 'name': heading, 'item': canonical}] if r else []),
+                 *([{'@type': 'ListItem', 'position': 3, 'name': heading, 'item': canonical}] if route else []),
              ]}, *schema]
     structured = json.dumps({'@context': 'https://schema.org', '@graph': graph}, ensure_ascii=False).replace('<', '\\u003c')
     return f'''<!doctype html>
@@ -222,9 +227,72 @@ def archive_sales(lang: str, rounds: list[dict]) -> str:
     return f'<section><h2>{heading}</h2><ol>{"".join(items)}</ol></section>'
 
 
-def render_index(lang: str, rounds: list[dict]) -> str:
-    heading = choose('香港車牌拍賣結果目錄', 'Hong Kong plate auction results archive', lang)
-    description = choose('已核對官方手冊的香港車牌拍賣結果：完整號碼、成交金額、特別費用分配及未售出標示。', 'Source-verified Hong Kong plate auction results with complete mark tables, sale amounts, special-fee allocations and unsold labels.', lang)
+GUIDES = {
+    'tvrm_eauction': ('eauction', '拍牌易網上拍賣結果及官方入口', 'Hong Kong E-Auction results and bidding guide'),
+    'pvrm': ('personalized', '自訂車牌查詢、拍賣結果及申請', 'Personalized plate search, auction results and applications'),
+}
+
+
+def guide_path(dataset: str, lang: str) -> str:
+    return public_path({'id': GUIDES[dataset][0]}, lang)
+
+
+def guide_links(lang: str) -> str:
+    return ' · '.join(link(guide_path(key, lang), choose(zh, en, lang))
+                      for key, (_, zh, en) in GUIDES.items())
+
+
+def render_guide(lang: str, dataset: str, rounds: list[dict]) -> str:
+    slug, zh, en = GUIDES[dataset]
+    heading = choose(zh, en, lang)
+    online = dataset == 'tvrm_eauction'
+    locale = choose('tc', 'en', lang)
+    if online:
+        description = choose(
+            '拍牌易是運輸署競投普通車牌的網上平台。在這裡可查閱已完結場次的成交價及原始結果。登記及出價請到運輸署網站。',
+            'Use the Transport Department’s E-Auction platform to register and bid for ordinary marks. Search completed auctions here for historical prices and original result sheets.', lang)
+        official = link(f'https://e-auction.td.gov.hk/{locale}', choose('前往運輸署拍牌易', 'Open the official E-Auction portal', lang))
+        note = choose('按拍賣開始及結束日期選擇場次，再查閱號碼和官方結果。舊成交價不能用來判斷現時底價或是否仍可競投。',
+                      'Choose the auction by its start and end dates, then check the mark against the handout. A past sale price does not establish the current opening bid or availability.', lang)
+    else:
+        description = choose(
+            '輸入完整自訂車牌組合，查閱過往拍賣結果及成交價。申請前請向運輸署核對組合規定及最新一期申請日期。',
+            'Search a personalized mark for its auction history and sale price. Check the Transport Department’s combination rules and current invitation dates before applying.', lang)
+        official = link(f'https://www.td.gov.hk/{locale}/public_services/vehicle_registration_mark_n/opvrmba/index.html',
+                        choose('運輸署自訂車牌申請及組合規定', 'Official application dates and combination rules', lang))
+        note = choose('申請自訂車牌與競投普通車牌的程序不同。找不到拍賣紀錄不代表組合可用或申請一定獲批。',
+                      'A personalized mark has a separate application process from ordinary online bidding. An empty search does not establish availability or approval.', lang)
+    calendar = link('/auctions.html' + ('?lang=en' if lang == 'en' else ''), choose('拍賣及申請日程', 'Auction and application calendar', lang))
+    latest = max(rounds, key=lambda r: r['end_date'])
+    sales = [row for row in latest['rows'] if row['status'] == 'sold']
+    intro = choose('最近已核對場次', 'Latest verified round', lang)
+    result = link(public_path(latest, lang), date_label(latest, lang))
+    summary = choose(f'共 {len(sales)} 個號碼拍賣售出。', f'{len(sales)} marks sold at auction.', lang)
+    if sales:
+        top = max(sales, key=lambda row: row['amount_hkd'])
+        mark = link(public_path(latest, lang) + '#' + anchor(top), top['mark'])
+        summary += choose(' 最高成交為 ', ' Highest sale · ', lang) + mark + ' · ' + money(top['amount_hkd'])
+    query = choose('完整車牌號碼', 'Exact plate number', lang)
+    search = choose('查詢拍牌易結果' if online else '查詢自訂車牌', 'Search online auctions' if online else 'Search personalized marks', lang)
+    evidence = choose('以下只列出已核對完整手冊的場次。特別費用分配與拍賣售出分開計算。',
+                      'These rounds have complete, verified handouts. Special-fee allocations are counted separately from auction sales.', lang)
+    body = f'''<p class="auction-summary">{description}</p>
+<p class="auction-related">{official} {calendar}</p>
+<form action="/search" method="get" class="results-feed-actions">
+<label for="mark">{query}</label>
+<input id="mark" name="q" required maxlength="32" autocomplete="off" type="search">
+<input type="hidden" name="dataset" value="{dataset}">
+<input type="hidden" name="mode" value="exact">
+<input type="hidden" name="lang" value="{choose('zh-HK', 'en', lang)}">
+<button type="submit">{search}</button>
+</form>
+<p>{note}</p>
+<section><h2>{intro} · {result}</h2><p>{summary}</p><p>{evidence}</p></section>
+<div class="auction-rounds" data-series="{dataset}">{round_cards(lang, rounds)}</div>'''
+    return shell(None, lang, heading, description, body, [], max(r['verified_on'] for r in rounds), slug=slug)
+
+
+def round_cards(lang: str, rounds: list[dict]) -> str:
     cards = []
     for r in rounds:
         count = Counter(row['status'] for row in r['rows'])
@@ -232,10 +300,16 @@ def render_index(lang: str, rounds: list[dict]) -> str:
             f"{len(r['rows'])} 個號碼 · {count['sold']} 個拍賣售出 · {count['special_fee']} 個特別費用分配 · {count['unsold']} 個未售出",
             f"{len(r['rows'])} marks · {count['sold']} auction sales · {count['special_fee']} special-fee allocations · {count['unsold']} unsold", lang)
         cards.append(f'<article><h2>{link(public_path(r, lang), title(r, lang))}</h2><p>{summary}</p><p>{choose("官方公布款項", "Official proceeds", lang)}: <strong>{money(r["official_proceeds_hkd"])}</strong></p><p>{link(r["source_url"], choose("完整官方 PDF", "Complete official PDF", lang))}</p></article>')
+    return "".join(cards)
+
+
+def render_index(lang: str, rounds: list[dict]) -> str:
+    heading = choose('香港車牌拍賣結果目錄', 'Hong Kong plate auction results archive', lang)
+    description = choose('已核對官方手冊的香港車牌拍賣結果：完整號碼、成交金額、特別費用分配及未售出標示。', 'Source-verified Hong Kong plate auction results with complete mark tables, sale amounts, special-fee allocations and unsold labels.', lang)
     scope = choose(f'本目錄收錄 {len(rounds)} 個已核對完整手冊的場次，並非所有歷年拍賣。其他歷史已收錄金額可回到搜尋工具查詢。', f'This archive contains {len(rounds)} rounds verified against their complete handouts; it is not the entire historical auction archive. Use the search tool for other indexed historical amounts.', lang)
     limits = choose('拍賣售出、無人競投後的特別費用分配、以及 U/S 未售出，是不同結果。款項不能當作現時估價或可用狀態；運輸署是最終來源。', 'Auction sales, allocations at special fees after no bidder, and U/S unsold marks are distinct outcomes. Amounts do not establish current value or availability; the Transport Department is the final source authority.', lang)
     newest = link('/?sort=date_desc&lang=' + lang, choose('查看最新已收錄成交', 'View newest indexed records', lang))
-    body = f'<p class="auction-summary">{description}</p><p>{scope}</p><p>{newest} · {link("#updates", choose("訂閱新結果", "Follow new results", lang))}</p>{archive_sales(lang, rounds)}<div class="auction-rounds">{"".join(cards)}</div>{feed_controls(lang)}<section><h2>{choose("結果與價錢的限制", "Result and price limitations", lang)}</h2><p>{limits}</p>{link("/prices.html" + ("?lang=en" if lang == "en" else ""), choose("查詢車牌歷史價格", "Look up a plate’s price history", lang))}</section>'
+    body = f'<p class="auction-summary">{description}</p><p>{scope}</p><p>{guide_links(lang)}</p><p>{newest} · {link("#updates", choose("訂閱新結果", "Follow new results", lang))}</p>{archive_sales(lang, rounds)}<div class="auction-rounds">{round_cards(lang, rounds)}</div>{feed_controls(lang)}<section><h2>{choose("結果與價錢的限制", "Result and price limitations", lang)}</h2><p>{limits}</p>{link("/prices.html" + ("?lang=en" if lang == "en" else ""), choose("查詢車牌歷史價格", "Look up a plate’s price history", lang))}</section>'
     schema = [{'@type': 'ItemList', 'numberOfItems': len(rounds), 'itemListElement': [
         {'@type': 'ListItem', 'position': i, 'name': title(r, lang), 'url': SITE + public_path(r, lang)} for i, r in enumerate(rounds, 1)]}]
     return shell(None, lang, heading, description, body, schema, max(r['verified_on'] for r in rounds))
@@ -270,11 +344,12 @@ def homepage_results(rounds: list[dict]) -> str:
     coverage = both(link(public_path(), f'查看全部 {count} 場已核對結果'),
                     link(public_path(lang='en'), f'Browse all {count} verified rounds'))
     cards = ''.join('<li>' + both(summary(r, 'zh'), summary(r, 'en')) + '</li>' for r in latest.values())
+    tools = both(guide_links('zh'), guide_links('en'))
     checked = max(r['verified_on'] for r in rounds)
     note = both('最近核對日期', 'Last verified')
     return (f'<section class="verified-results" aria-labelledby="verified-heading">'
             f'<div class="verified-results-heading"><h2 id="verified-heading">{heading}</h2>{coverage}</div>'
-            f'<ul>{cards}</ul><p>{note} <time datetime="{checked}">{checked}</time></p></section>')
+            f'<ul>{cards}</ul><p>{tools}</p><p>{note} <time datetime="{checked}">{checked}</time></p></section>')
 
 
 def build(target: Path = ROOT, *, homepage: Path | None = None) -> list[dict[str, str]]:
@@ -299,6 +374,11 @@ def build(target: Path = ROOT, *, homepage: Path | None = None) -> list[dict[str
             path = target / public_path(r, lang).lstrip('/')
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(page, encoding='utf-8')
+        for key in GUIDES:
+            matching = [r for r in rounds if r['dataset'] == key]
+            if matching:
+                path = target / guide_path(key, lang).lstrip('/')
+                path.write_text(render_guide(lang, key, matching), encoding='utf-8')
         (target / feed_path(lang).lstrip('/')).write_text(render_feed(lang, rounds), encoding='utf-8')
     return sitemap_entries(rounds)
 

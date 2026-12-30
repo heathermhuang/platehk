@@ -44,3 +44,28 @@ test('English answers and all result rows remain available without JavaScript', 
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-HK');
   await context.close();
 });
+
+for (const en of [false, true]) {
+  for (const [slug, dataset, mark, amount] of [
+    ['eauction', 'tvrm_eauction', 'ZZ 6888', '121,000'],
+    ['personalized', 'pvrm', 'HALL0', '100,000'],
+  ]) {
+    test(`verified ${slug} lookup retains dataset and language (${en ? 'en' : 'zh'})`, async ({ page }) => {
+      const route = '/auction-results/' + (en ? 'en/' : '') + slug + '.html';
+      await page.goto(en ? '/?lang=en' : '/');
+      await page.locator(`.verified-results a[href="${route}"]`).click();
+      await expect(page.locator('html')).toHaveAttribute('lang', en ? 'en' : 'zh-HK');
+      await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', new URL(route, page.url()).href);
+      await expect(page.locator('.auction-rounds article').first()).toBeVisible();
+      await expect(page.locator('.ux-browser select')).toHaveCount(0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await page.locator('#mark').fill(mark);
+      await page.locator('form[action="/search"] button').click();
+      await expect(page.locator('#dataset')).toHaveValue(dataset);
+      await expect(page.locator('tbody')).toContainText(amount);
+      await page.locator('form[action="/search"] button').click();
+      await expect(page.locator('#dataset')).toHaveValue(dataset);
+      await expect(page.locator('tbody')).toContainText(amount);
+    });
+  }
+}

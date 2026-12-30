@@ -442,8 +442,8 @@
 
       const INDEX_DATASETS = {
         all: {
-          titleZh: "香港全部車牌拍賣資料庫",
-          titleEn: "All HK Vehicle Registration Marks Database",
+          titleZh: "香港車牌拍賣資料庫：成交價查詢及拍牌易結果 | Plate.hk",
+          titleEn: "Hong Kong Plate Auction Results and Prices | Plate.hk",
         },
         pvrm: {
           titleZh: "香港自訂車牌拍賣資料庫",

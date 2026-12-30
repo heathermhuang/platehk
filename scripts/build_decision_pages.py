@@ -78,6 +78,8 @@ def body_for(page):
   bilingual('1. 你想查過往價格？','1. Looking for historical prices?','h2'),link('/prices.html','搜尋歷史成交紀錄','Search historical results'),
   bilingual('2. 你想申請傳統號碼？','2. Applying for a traditional mark?','h2'),link('https://www.gov.hk/tc/residents/transport/vehicle/regmarks.htm','官方可用號碼查詢及預留服務','Official availability and reservation services'),
   bilingual('3. 你想申請自訂組合？','3. Applying for a personalized combination?','h2'),link('https://www.td.gov.hk/en/public_services/vehicle_registration_mark_n/opvrmba/index.html','官方自訂車牌申請及組合規定','Official PVRM application and combination requirements'),
+  bilingual('<a href="/auction-results/personalized.html">查詢自訂車牌過往拍賣結果</a>',
+            '<a href="/auction-results/en/personalized.html">Search personalized plate auction records</a>'),
   bilingual('4. 你想保留、套用或轉讓已有號碼？','4. Retaining, assigning or transferring a mark?','h2'),
   bilingual('先確認號碼的官方類別及是否已配予車輛。自訂、普通及特殊登記號碼的規則不同，不能只憑字樣推斷。投得號碼後亦有指定配車期限；未有車輛時，應先向運輸署核對。','First confirm the official mark type and whether it is assigned to a vehicle. Personalized, ordinary and special marks have different rules; lettering alone is not a legal classification. Auctioned marks also have assignment deadlines; check with TD before bidding if you do not have a vehicle.'),
   link('https://www.1823.gov.hk/en/faq/what-vehicle-registration-marks-are-available-through-auction','官方類別及流程說明','Official types and process guide'),
@@ -92,6 +94,8 @@ def body_for(page):
   out+='<section class="decision-event">'+bilingual('已核對的完整拍賣結果','Verified complete auction results','h2')
   out+=bilingual('查閱完整號碼表、拍賣售出、特別費用分配及未售出標示，並核對運輸署手冊。','Read complete mark tables with auction sales, special-fee allocations and unsold labels, checked against Transport Department handouts.')
   out+='<p data-lang-only="zh"><a href="/auction-results/index.html">拍賣結果目錄</a></p><p data-lang-only="en" hidden><a href="/auction-results/en/index.html">Auction results archive</a></p></section>'
+  out+=bilingual('<a href="/auction-results/eauction.html">拍牌易結果及競投入口</a> · <a href="/auction-results/personalized.html">自訂車牌查詢及申請</a>',
+                 '<a href="/auction-results/en/eauction.html">E-Auction results and bidding</a> · <a href="/auction-results/en/personalized.html">Personalized plate lookup and applications</a>')
   for event in events:
    zh,en=titles.get(event['type'],('官方活動','Official event'))
    url=event.get('action_url_en') or event.get('source_url_en') or ''

@@ -810,7 +810,9 @@ class FrontendContractsTests(unittest.TestCase):
             for path in (ROOT / "plates").glob("*.html")
             if path.name != "index.html" and " " not in path.name
         )
-        self.assertEqual(len(pages), 800)
+        self.assertGreaterEqual(len(pages), 800)
+        self.assertEqual({page.stem for page in pages}, set(lastmod_by_plate))
+        self.assertTrue({"HK68", "HK62", "XX26", "HK95", "HK87"} <= set(lastmod_by_plate))
 
         canonicals = set()
         for path in pages:
@@ -861,7 +863,7 @@ class FrontendContractsTests(unittest.TestCase):
                     f"{path.name}: {source}",
                 )
 
-        self.assertEqual(len(canonicals), 800)
+        self.assertEqual(len(canonicals), len(pages))
 
     def test_seo_hub_about_stats_and_auxiliary_metadata_are_complete(self) -> None:
         hub_html = (ROOT / "plates" / "index.html").read_text(encoding="utf-8")
