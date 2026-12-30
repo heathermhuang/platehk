@@ -210,3 +210,17 @@ The report includes:
 The next content or technical SEO change should come from measured query opportunities, indexation gaps, inaccurate answers, or lost AI prompts—not from an unmeasured request to create more pages.
 
 Legacy matrices created before the evidence contract remain historical artifacts. Do not backfill them from summaries or relabel fresh reruns as recovered evidence. Use a new dated phase and record explicit lineage when replacing an unrecoverable observation.
+
+## Plate URL continuity
+
+The top 800 ranking selects newly featured marks. A ranking change must not
+retire a public history URL. Both the regular refresh and deployment build
+read the tracked `data/popular_plates_manifest.json` and retain previously
+published marks with source evidence. Regenerate each page from current
+records, including corrections, and keep the manifest, directory and sitemap
+together. If a record is withdrawn, review the source before restoring it.
+
+The E-Auction and personalized lookup pages share the verified round data
+with the result archive. Their scoped search covers the wider historical
+dataset. Check the canonical in both languages, search by an exact mark and
+repeat the search from the results page to confirm the dataset is preserved.

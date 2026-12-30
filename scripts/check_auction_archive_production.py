@@ -46,7 +46,7 @@ def verify(url, root=ROOT):
     base = url.rstrip("/")
     rounds = latest_batches(load_verified_rounds(root / CONFIG.relative_to(ROOT)))
     for directory in ("auction-results", "auction-results/en"):
-        for filename in ["index.html", "feed.xml", *(f"{r['id']}.html" for r in rounds)]:
+        for filename in ["index.html", "eauction.html", "personalized.html", "feed.xml", *(f"{r['id']}.html" for r in rounds)]:
             path = f"{directory}/{filename}"
             expected = (root / path).read_bytes()
             actual = fetch_asset(f"{base}/{path}")

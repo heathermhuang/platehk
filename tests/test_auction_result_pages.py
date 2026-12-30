@@ -133,7 +133,7 @@ class AuctionResultPageTests(unittest.TestCase):
             root = Path(folder)
             pages.build(root)
             before = {p.relative_to(root): p.read_bytes() for p in root.rglob('*.html')}
-            self.assertEqual(len(before), 2 * (1 + len(self.sorted_rounds)))
+            self.assertEqual(len(before), 2 * (1 + len(pages.GUIDES) + len(self.sorted_rounds)))
             pages.build(root)
             self.assertEqual(before, {p.relative_to(root): p.read_bytes() for p in root.rglob('*.html')})
             for lang in ('zh', 'en'):
@@ -145,10 +145,10 @@ class AuctionResultPageTests(unittest.TestCase):
         tree = ET.fromstring(popular.render_sitemap(manifest, pages.sitemap_entries(self.sorted_rounds)))
         namespace = {'s': 'http://www.sitemaps.org/schemas/sitemap/0.9'}
         urls = [node.text for node in tree.findall('s:url/s:loc', namespace)]
-        self.assertEqual(len(urls), len(popular.STATIC_PAGES) + len(manifest) + 2 * (1 + len(self.sorted_rounds)))
+        self.assertEqual(len(urls), len(popular.STATIC_PAGES) + len(manifest) + 2 * (1 + len(pages.GUIDES) + len(self.sorted_rounds)))
         self.assertNotIn("https://plate.hk/landing.html", urls)
         self.assertEqual(len(urls), len(set(urls)))
-        self.assertEqual(sum('/auction-results/' in url for url in urls), 2 * (1 + len(self.sorted_rounds)))
+        self.assertEqual(sum('/auction-results/' in url for url in urls), 2 * (1 + len(pages.GUIDES) + len(self.sorted_rounds)))
         for page in popular.STATIC_PAGES:
             self.assertIn(page, urls)
         for item in manifest:
@@ -242,3 +242,20 @@ class AuctionResultPageTests(unittest.TestCase):
         sample['rows'].pop(0)
         self.assertNotIn('Highest sale', pages.homepage_results([sample]))
         self.assertEqual(pages.archive_sales('en', [sample]), '')
+
+    def test_guides_only_list_matching_verified_rounds_and_link_both_languages(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            entries = pages.build(root)
+            for key in pages.GUIDES:
+                for lang in ('zh', 'en'):
+                    path = pages.guide_path(key, lang)
+                    self.assertIn(path, {x['href'] for x in entries})
+                    page = BeautifulSoup((root / path[1:]).read_text(), 'html.parser')
+                    self.assertEqual(page.select_one('link[rel=canonical]')['href'], pages.SITE + path)
+                    self.assertEqual(page.select_one('form[action="/search"] input[name=dataset]')['value'], key)
+                    self.assertEqual({a['href'] for a in page.select('link[hreflang]')},
+                                     {pages.SITE + pages.guide_path(key, lng) for lng in ('zh', 'en')})
+                    self.assertEqual([a['href'] for a in page.select('.auction-rounds article h2 a')],
+                                     [pages.public_path(r, lang) for r in self.sorted_rounds if r['dataset'] == key])
+                    self.assertIn(path, (root / pages.public_path(lang=lang)[1:]).read_text())

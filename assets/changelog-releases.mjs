@@ -1,6 +1,25 @@
 // Dates follow the Hong Kong calendar for the linked change or deployment.
 export const releaseNotes = [
   {
+    id: "stable-plate-history",
+    date: "2026-12-30",
+    prs: [128],
+    en: {
+      title: "Find past plate results and the right auction service",
+      points: [
+        "Restored 17 plate history pages. Bookmarked pages stay available when a plate falls out of the featured ranking and its auction records still exist.",
+        "Search E-Auction and personalized plate results separately, check original handouts and follow the official links to bid or apply."
+      ]
+    },
+    zh: {
+      title: "保留車牌歷史紀錄頁，分開查閱拍牌易及自訂車牌結果",
+      points: [
+        "恢復了 17 個車牌紀錄頁。只要仍有拍賣紀錄，即使車牌跌出熱門排名，原有書籤仍可使用。",
+        "可分別查閱拍牌易及自訂車牌的拍賣結果和原始手冊，並經官方連結競投或申請。"
+      ]
+    }
+  },
+  {
     id: "verified-home-search",
     date: "2026-12-30",
     prs: [127],

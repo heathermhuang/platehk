@@ -129,6 +129,14 @@ export async function renderSearchResponse(request, env, url) {
     if (url.searchParams.has(key)) apiUrl.searchParams.set(key, url.searchParams.get(key));
   }
 
+  const dataset = apiUrl.searchParams.get("dataset");
+  const datasetControl = Object.hasOwn(labels.datasets, dataset)
+    ? `<div><label for="dataset">${labels.dataset}</label><select id="dataset" name="dataset">
+        <option value="all">${lang === "en" ? "All plates" : "全部車牌"}</option>
+        ${Object.entries(labels.datasets).map(([key, name]) =>
+          `<option value="${key}"${key === dataset ? " selected" : ""}>${name}</option>`).join("")}
+      </select></div>` : "";
+
   const resultsUrl = new URL("/search", url);
   resultsUrl.search = apiUrl.search;
   resultsUrl.searchParams.set("lang", lang);
@@ -196,6 +204,7 @@ export async function renderSearchResponse(request, env, url) {
     <form action="/search" method="get">
       <input type="hidden" name="lang" value="${lang}">
       <div><label for="q">${labels.plate}</label><input id="q" name="q" value="${escapedQuery}" required></div>
+      ${datasetControl}
       <div><label for="mode">${labels.match}</label><select id="mode" name="mode">
         <option value="exact"${mode === "exact" ? " selected" : ""}>${labels.exact}</option>
         <option value="exact_prefix"${mode === "exact_prefix" ? " selected" : ""}>${labels.exact_prefix}</option>

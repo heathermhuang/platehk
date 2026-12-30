@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
 OUT = ROOT / "plates"
 TODAY = date.today().isoformat()
-MAX_PAGES = 800
+FEATURED_LIMIT = 800
 INDEX_LINKS = 420
 TABLE_ROWS = 18
 LEDGER_CSS_VERSION = "20260812-11"
@@ -284,7 +284,13 @@ def plate_interest_bonus(plate_norm: str, count: int) -> int:
     return bonus
 
 
-def build_plate_data() -> tuple[list[dict], dict[str, dict]]:
+def select_plate_pages(ordered: list[dict], published: set[str]) -> list[dict]:
+    """Keep previously published URLs while their source records still exist."""
+    return [entry for rank, entry in enumerate(ordered)
+            if rank < FEATURED_LIMIT or entry["plate_norm"] in published]
+
+
+def build_plate_data(published: set[str] | None = None) -> tuple[list[dict], dict[str, dict]]:
     overlap_exact, overlap_coarse = overlap_lookup()
     rows_by_plate: dict[str, list[dict]] = defaultdict(list)
     stats: dict[str, dict] = {}
@@ -361,7 +367,7 @@ def build_plate_data() -> tuple[list[dict], dict[str, dict]]:
         stats.values(),
         key=lambda item: (-item["score"], -max(item["max_amount"], 0), -item["count"], len(item["plate_norm"]), item["plate_norm"]),
     )
-    return ordered[:MAX_PAGES], dataset_stats
+    return select_plate_pages(ordered, published or set()), dataset_stats
 
 
 def summary_sentence(entry: dict) -> str:
@@ -1311,7 +1317,11 @@ def render_sitemap(manifest: list[dict], archive_entries: list[dict[str, str]]) 
 
 def write_popular_plate_pages(target: Path, archive_entries: list[dict[str, str]]) -> list[dict]:
     """Write featured pages and their route metadata into one output tree."""
-    entries, dataset_stats = build_plate_data()
+    # Both the authoring build and a fresh deployment start with the same tracked
+    # URL history. Never reuse old HTML or carry forward obsolete auction amounts.
+    prior = load_json(DATA / "popular_plates_manifest.json")
+    published = {item["plate_norm"] for item in prior}
+    entries, dataset_stats = build_plate_data(published)
     entries_by_norm = {entry["plate_norm"]: entry for entry in entries}
     target_plates = target / "plates"
     target_plates.mkdir(parents=True, exist_ok=True)
