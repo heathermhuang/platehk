@@ -1,6 +1,25 @@
 // Dates follow the Hong Kong calendar for the linked change or deployment.
 export const releaseNotes = [
   {
+    id: "plate-price-and-auction-guides",
+    date: "2026-12-31",
+    prs: [133],
+    en: {
+      title: "Check the date and outcome behind a plate price",
+      points: [
+        "Popular plates show when each amount was recorded. Plate histories link the latest result to its source.",
+        "The personalized plate guide shows the lowest and highest auction sales in the latest verified round. Price and camera guides explain how to check a mark and compare sales."
+      ]
+    },
+    zh: {
+      title: "查閱車牌金額的日期及拍賣結果",
+      points: [
+        "熱門車牌列明每筆金額的拍賣日期。車牌詳情頁可直接核對最近一次紀錄的來源。",
+        "自訂車牌指南列出最近已核對場次的最低及最高成交價。價錢及相機搜尋指南說明如何核對號碼和比較成交。"
+      ]
+    }
+  },
+  {
     id: "private-weekly-reporting",
     date: "2026-12-31",
     prs: [131],

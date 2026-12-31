@@ -376,6 +376,8 @@ def summary_sentence(entry: dict) -> str:
     first_row = entry["first_row"]
     latest_row = entry["latest_row"]
     dataset_names = "、".join(DATASET_LABELS[key]["label_zh"] for key in entry["dataset_keys"])
+    if entry["count"] == 1:
+        return f"香港車牌 {plate} 於 {date_label(top)} 的拍賣結果為 {amount_with_outcome(top)}。資料來自{dataset_names}。"
     return (
         f"{plate} 車牌目前收錄 {entry['count']} 筆公開拍賣紀錄，"
         f"最高收錄金額 {amount_with_outcome(top)}，"
@@ -390,10 +392,12 @@ def summary_sentence_en(entry: dict) -> str:
     first_row = entry["first_row"]
     latest_row = entry["latest_row"]
     dataset_names = ", ".join(DATASET_LABELS[key]["label_en"] for key in entry["dataset_keys"])
+    if entry["count"] == 1:
+        return f"Hong Kong plate {plate} · {date_label_en(top)} · {amount_with_outcome(top, 'en')}. Source: {dataset_names}."
     return (
-        f"Plate.hk indexes {entry['count']} historical public-auction record(s) for {plate}. "
-        f"The highest result is {amount_with_outcome(top, 'en')}; "
-        f"the first indexed record is {date_label_en(first_row)} and the latest is {date_label_en(latest_row)}. "
+        f"Plate.hk indexes {entry['count']} public auction records for {plate}. "
+        f"The highest result is {amount_with_outcome(top, 'en')}. "
+        f"The first indexed record is {date_label_en(first_row)} and the latest is {date_label_en(latest_row)}. "
         f"Sources include {dataset_names or 'Plate.hk'}."
     )
 
@@ -401,24 +405,24 @@ def summary_sentence_en(entry: dict) -> str:
 def answer_summary_html(entry: dict) -> str:
     plate = html.escape(entry["plate_display"])
     top = entry["top_row"]
-    top_price = html.escape(amount_with_outcome(top))
-    top_price_en = html.escape(amount_with_outcome(top, "en"))
-    top_date = html.escape(date_label(top))
-    top_date_en = html.escape(date_label_en(top))
-    latest_date = html.escape(date_label(entry["latest_row"]))
-    latest_date_en = html.escape(date_label_en(entry["latest_row"]))
+    summary_zh = html.escape(summary_sentence(entry))
+    summary_en = html.escape(summary_sentence_en(entry))
+    latest = entry["latest_row"]
+    latest_date = html.escape(date_label(latest))
+    latest_date_en = html.escape(date_label_en(latest))
+    latest_source = source_link_html(latest)
     dataset_names = ", ".join(DATASET_LABELS[key]["label_en"] for key in entry["dataset_keys"])
     top_source = source_link_html(top)
     return f"""
               <div class="answer-item">
                 <h3 {copy_attrs(f'{plate} 有哪些香港公開拍賣紀錄？', f'What public auction records exist for Hong Kong plate {plate}?')}>{plate} 有哪些香港公開拍賣紀錄？</h3>
-                <p data-lang-only="zh">Plate.hk 目前收錄 <strong>{entry['count']}</strong> 筆 {plate} 歷史公開拍賣紀錄；最高一筆是 <strong>{top_price}</strong>，日期為 <strong>{top_date}</strong>。這是獨立搜尋索引，不是政府網站；請用表內的運輸署來源核對。 {top_source}</p>
-                <p data-lang-only="en" hidden>Plate.hk indexes <strong>{entry['count']}</strong> historical public-auction record(s) for {plate}. The highest result is <strong>{top_price_en}</strong> on <strong>{top_date_en}</strong>. This is an independent index, not a government website; verify it against the linked Transport Department source. {top_source}</p>
+                <p data-lang-only="zh">{summary_zh} 請用表內的運輸署來源核對。 {top_source}</p>
+                <p data-lang-only="en" hidden>{summary_en} Verify the result against the linked source. {top_source}</p>
               </div>
               <div class="answer-item">
-                <h3 {copy_attrs(f'{plate} 車牌最高收錄金額是多少？', 'What is the highest indexed auction amount?')}>{plate} 車牌最高收錄金額是多少？</h3>
-                <p data-lang-only="zh">Plate.hk 收錄的最高公開拍賣收錄金額是 <strong>{top_price}</strong>，日期為 <strong>{top_date}</strong>。 {top_source}</p>
-                <p data-lang-only="en" hidden>The highest public-auction result indexed by Plate.hk is <strong>{top_price_en}</strong> on <strong>{top_date_en}</strong>. {top_source}</p>
+                <h3 {copy_attrs('最近一次收錄的拍賣結果是甚麼？', 'What was the latest recorded outcome?')}>最近一次收錄的拍賣結果是甚麼？</h3>
+                <p data-lang-only="zh">{plate} 在 {latest_date} 的紀錄為 <strong>{html.escape(amount_with_outcome(latest))}</strong>。 {latest_source}</p>
+                <p data-lang-only="en" hidden>{plate} · {latest_date_en} · <strong>{html.escape(amount_with_outcome(latest, "en"))}</strong>. {latest_source}</p>
               </div>
               <div class="answer-item">
                 <h3 {copy_attrs('有多少筆紀錄？', 'How many records are included?')}>有多少筆紀錄？</h3>
@@ -573,11 +577,15 @@ def render_page(entries_by_norm: dict[str, dict], entry: dict, related: list[dic
                         "name": f"What public auction records exist for Hong Kong plate {plate}?",
                         "acceptedAnswer": {
                             "@type": "Answer",
-                            "text": (
-                                f"Plate.hk indexes {entry['count']} historical public-auction record(s) for {plate}. "
-                                f"The highest indexed result is {highest_price_en} on {highest_date_en}. "
-                                "Verify each material claim against the linked Hong Kong Transport Department source."
-                            ),
+                            "text": desc_en + " Verify the result against the linked source.",
+                        },
+                    },
+                    {
+                        "@type": "Question",
+                        "name": "What was the latest recorded outcome?",
+                        "acceptedAnswer": {
+                            "@type": "Answer",
+                            "text": f"{plate} · {latest_date_en} · {amount_with_outcome(latest_row, 'en')}.",
                         },
                     },
                     {
@@ -704,10 +712,11 @@ def render_page(entries_by_norm: dict[str, dict], entry: dict, related: list[dic
         <div class="lede" data-lang-only="zh">{html.escape(summary_sentence(entry))}</div>
         <div class="lede" data-lang-only="en" hidden>{html.escape(desc_en)} Category: {html.escape(category_en)}.</div>
         <div class="actions">
+          <a class="btn" data-preserve-lang href="../prices.html" {copy_attrs('比較車牌價錢', 'Compare plate prices')}>比較車牌價錢</a>
           <a class="btn primary" data-preserve-lang href="../?q={plate_norm}" {copy_attrs('在 Plate.hk 搜尋', 'Search on Plate.hk')}>在 Plate.hk 搜尋</a>
         </div>
         <div class="meta">
-          <div class="metric"><div class="k" {copy_attrs('最高收錄金額', 'Top indexed amount')}>最高收錄金額</div><div class="v"><span data-lang-only="zh">{html.escape(highest_price)}</span><span data-lang-only="en" hidden>{html.escape(highest_price_en)}</span></div></div>
+          <div class="metric"><div class="k" {copy_attrs('金額及結果', 'Amount and outcome')}>金額及結果</div><div class="v"><span data-lang-only="zh">{html.escape(highest_price)}</span><span data-lang-only="en" hidden>{html.escape(highest_price_en)}</span></div></div>
           <div class="metric"><div class="k" {copy_attrs('紀錄數', 'Records')}>紀錄數</div><div class="v">{entry['count']}</div></div>
           <div class="metric"><div class="k" {copy_attrs('首次紀錄', 'First Seen')}>首次紀錄</div><div class="v"><span data-lang-only="zh">{html.escape(first_date)}</span><span data-lang-only="en" hidden>{html.escape(first_date_en)}</span></div></div>
           <div class="metric"><div class="k" {copy_attrs('最近紀錄', 'Latest Seen')}>最近紀錄</div><div class="v"><span data-lang-only="zh">{html.escape(latest_date)}</span><span data-lang-only="en" hidden>{html.escape(latest_date_en)}</span></div></div>
@@ -718,8 +727,8 @@ def render_page(entries_by_norm: dict[str, dict], entry: dict, related: list[dic
         <div class="stack">
           <div class="card">
             <h2 {copy_attrs('拍賣紀錄', 'Auction Records')}>拍賣紀錄</h2>
-            <div class="lede" data-lang-only="zh">最高收錄金額出現在 {html.escape(highest_date)}。以下列出目前最重要的歷史紀錄，並可直接回站內搜尋完整結果。</div>
-            <div class="lede" data-lang-only="en" hidden>The highest result was recorded on {html.escape(highest_date_en)}. The table lists the most relevant historical records with direct source and full-search links.</div>
+            <div class="lede" data-lang-only="zh">按收錄金額由高至低排列。只有「拍賣售出」才是成交價。</div>
+            <div class="lede" data-lang-only="en" hidden>Records are ordered by amount. Only entries marked “Auction sale” show sale prices.</div>
             <table class="responsive-table">
               <thead>
                 <tr><th {copy_attrs('日期', 'Date')}>日期</th><th {copy_attrs('分類', 'Dataset')}>分類</th><th {copy_attrs('金額及結果', 'Amount and outcome')}>金額及結果</th><th {copy_attrs('來源', 'Source')}>來源</th></tr>
@@ -761,14 +770,17 @@ def render_page(entries_by_norm: dict[str, dict], entry: dict, related: list[dic
 
 
 def render_index(entries: list[dict]) -> str:
+    featured = entries[:INDEX_LINKS]
+    description = f"按號碼或字首篩選 {len(featured)} 個香港車牌，查看最高收錄金額、拍賣日期及結果。點選車牌可查閱歷次紀錄及原始資料。"
     top_cards = "\n".join(
         f"""\
-        <a class="card" data-popular-card data-preserve-lang href="./{item['plate_norm']}.html">
+        <a class="card" data-popular-card data-sale-hkd="{int(item['top_row']['amount_hkd']) if item['top_row'].get('result_status') == 'sold' else -1}" data-preserve-lang href="./{item['plate_norm']}.html">
           <div class="plate">{html.escape(item['plate_display'])}</div>
           <div class="price"><span data-lang-only="zh">{html.escape(amount_with_outcome(item['top_row']))}</span><span data-lang-only="en" hidden>{html.escape(amount_with_outcome(item['top_row'], 'en'))}</span></div>
+          <div class="meta" {copy_attrs(date_label(item['top_row']), date_label_en(item['top_row']))}>{html.escape(date_label(item['top_row']))}</div>
           <div class="meta" {copy_attrs(f"{item['count']} 筆紀錄 · {classify_plate(item['plate_norm'])[0]}", f"{item['count']} records · {classify_plate(item['plate_norm'])[1]}")}>{item['count']} 筆紀錄 · {html.escape(classify_plate(item['plate_norm'])[0])}</div>
         </a>"""
-        for item in entries[:INDEX_LINKS]
+        for item in featured
     )
     canonical = f"{SITE_URL}/plates/index.html"
     ld_json = {
@@ -779,7 +791,16 @@ def render_index(entries: list[dict]) -> str:
                 "@id": f"{canonical}#webpage",
                 "url": canonical,
                 "name": "Popular Hong Kong vehicle registration mark auction records",
-                "description": "A browsable index of notable Hong Kong registration marks selected from public auction records by sale price, record count, and memorable plate patterns.",
+                "description": description,
+                "mainEntity": {
+                    "@type": "ItemList",
+                    "numberOfItems": len(featured),
+                    "itemListElement": [
+                        {"@type": "ListItem", "position": i, "name": item["plate_display"],
+                         "url": f"{SITE_URL}/plates/{item['plate_norm']}.html"}
+                        for i, item in enumerate(featured, 1)
+                    ],
+                },
                 "dateModified": TODAY,
                 "inLanguage": ["zh-HK", "en"],
                 "isPartOf": {"@id": SITE_WEBSITE_ID},
@@ -801,19 +822,19 @@ def render_index(entries: list[dict]) -> str:
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>熱門車牌拍賣結果索引 | Plate.hk</title>
-    <meta name="description" content="熱門香港車牌拍賣結果索引頁，快速進入高價、高搜尋意圖與代表性車牌的 Plate.hk 落地頁。" />
+    <meta name="description" content="{description}" />
     <meta name="robots" content="index,follow,max-image-preview:large" />
     <link rel="canonical" href="https://plate.hk/plates/index.html" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="熱門車牌拍賣結果索引 | Plate.hk" />
-    <meta property="og:description" content="快速進入熱門香港車牌的靜態搜尋落地頁。" />
+    <meta property="og:description" content="{description}" />
     <meta property="og:url" content="https://plate.hk/plates/index.html" />
     <meta property="og:site_name" content="Plate.hk" />
     <meta property="og:image" content="https://plate.hk/assets/logo.svg" />
     <meta property="og:image:alt" content="Plate.hk Hong Kong vehicle registration marks database logo" />
     <meta name="twitter:card" content="summary" />
     <meta name="twitter:title" content="熱門車牌拍賣結果索引 | Plate.hk" />
-    <meta name="twitter:description" content="快速瀏覽熱門香港車牌的歷史公開拍賣成交結果與官方來源。" />
+    <meta name="twitter:description" content="{description}" />
     <meta name="twitter:image" content="https://plate.hk/assets/logo.svg" />
     <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg?v=20260827-05" />
     <script type="application/ld+json">{script_json(ld_json)}</script>
@@ -863,9 +884,9 @@ def render_index(entries: list[dict]) -> str:
       <div class="hero">
         <a data-preserve-lang href="../index.html" {copy_attrs('← 返回首頁', '← Back to Search')}>← 返回首頁</a>
         <h1 {copy_attrs('熱門車牌拍賣結果索引', 'Popular Plate Auction Results')}>熱門車牌拍賣結果索引</h1>
-        <div class="lede" data-lang-only="zh">這裡列出 {min(len(entries), INDEX_LINKS)} 個具代表性的香港車牌歷史成交頁。排序綜合最高公開拍賣成交價、收錄紀錄數、短號碼及常見字首；價格只代表歷史成交，不是現時估值。</div>
-        <div class="lede" data-lang-only="en" hidden>Browse {min(len(entries), INDEX_LINKS)} notable Hong Kong plate-auction pages ranked by public sale results, record coverage, and memorable plate patterns. Historical prices are not current valuations.</div>
-        <div class="hub-actions"><a data-preserve-lang href="./directory/index.html" {copy_attrs('瀏覽所有精選車牌', 'Browse All Featured Plates')}>瀏覽所有精選車牌</a><a data-preserve-lang href="../about.html" {copy_attrs('資料方法與限制', 'Data Guide')}>資料方法與限制</a><a data-preserve-lang href="../index.html" {copy_attrs('搜尋全部紀錄', 'Search All Records')}>搜尋全部紀錄</a></div>
+        <div class="lede" data-lang-only="zh">{description} 排序亦考慮紀錄數、短號碼及字首。特別費用分配不算拍賣售出。歷史金額不代表現時估值。</div>
+        <div class="lede" data-lang-only="en" hidden>Filter {len(featured)} Hong Kong plates by number or prefix. Each card shows the highest recorded amount, its date and outcome. Open it for the history and sources. Ranking also considers record count, length and prefix. Special-fee allocations are separate from auction sales. Historical prices are not current valuations.</div>
+        <div class="hub-actions"><a data-preserve-lang href="../prices.html" {copy_attrs('車牌價錢查詢', 'Compare prices')}>車牌價錢查詢</a><a data-preserve-lang href="../camera.html" {copy_attrs('拍照查車牌', 'Search by photo')}>拍照查車牌</a><a data-preserve-lang href="./directory/index.html" {copy_attrs('瀏覽所有精選車牌', 'Browse All Featured Plates')}>瀏覽所有精選車牌</a><a data-preserve-lang href="../about.html" {copy_attrs('資料方法與限制', 'Data Guide')}>資料方法與限制</a><a data-preserve-lang href="../index.html" {copy_attrs('搜尋全部紀錄', 'Search All Records')}>搜尋全部紀錄</a></div>
         <div class="popular-snapshot"><span {copy_attrs('資料快照', 'Data snapshot')}>資料快照</span>: <time datetime="{TODAY}">{TODAY}</time></div>
       </div>
       <div class="popular-tools">
