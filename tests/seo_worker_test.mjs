@@ -15,6 +15,11 @@ const env = {
     async fetch(request) {
       const url = new URL(request.url);
       assetRequests.push(url.pathname);
+      if (url.pathname === "/prices") {
+        return new Response(await readFile(new URL("../prices.html", import.meta.url), "utf8"), {
+          headers: { "content-type": "text/html; charset=utf-8" },
+        });
+      }
       if (markdownRoutes.includes(url.pathname)) {
         return new Response(await readFile(new URL(`..${url.pathname}`, import.meta.url), "utf8"));
       }
@@ -60,6 +65,19 @@ const englishHome = await worker.fetch(new Request("https://plate.hk/?lang=en"),
 assert.equal(englishHome.status, 200);
 assert.match(await englishHome.text(), /<link rel="canonical" href="https:\/\/plate\.hk\/\?lang=en">/);
 
+// Raw HTML is actionable before the browser downloads the locale script.
+for (const lang of ["en", "zh"]) {
+  const path = "https://plate.hk/prices.html" + (lang === "en" ? "?lang=en" : "");
+  const response = await worker.fetch(new Request(path), env, ctx);
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  const links = [...html.matchAll(/<a data-preserve-lang href="([^"]+)"/g)].map(m => new URL(m[1], path));
+  assert.ok(links.some(link => link.pathname === "/plates/index.html"));
+  for (const link of links) assert.equal(link.search, lang === "en" ? "?lang=en" : "");
+  assert.ok(html.includes(`name="lang" value="${lang}" data-form-lang`));
+  assert.ok(html.includes(`<h2 data-lang-only="${lang}">`));
+  assert.ok(html.includes(`href="/auction-results/${lang === "en" ? "en/" : ""}personalized.html"`));
+}
 const plateRedirect = await worker.fetch(new Request("https://plate.hk/plates/WK"), env, ctx);
 assert.equal(plateRedirect.status, 301);
 assert.equal(plateRedirect.headers.get("location"), "https://plate.hk/plates/WK.html");

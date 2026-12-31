@@ -1,6 +1,19 @@
 // Dates follow the Hong Kong calendar for the linked change or deployment.
 export const releaseNotes = [
   {
+    id: "price-guide-early-navigation",
+    date: "2026-12-31",
+    prs: [134],
+    en: {
+      title: "Keep the price guide in English during loading",
+      points: ["English links and searches now keep your language even if you tap before the page finishes loading."]
+    },
+    zh: {
+      title: "載入價錢指南時保留英文選擇",
+      points: ["即使英文版尚未完成載入，點選連結或搜尋車牌也會保留英文設定。"]
+    }
+  },
+  {
     id: "plate-price-and-auction-guides",
     date: "2026-12-31",
     prs: [133],
