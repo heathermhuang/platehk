@@ -1,3 +1,5 @@
+import {compareTopics} from "./topics.mjs";
+
 // No property enumeration, redirects, mutation methods or arbitrary Google URLs.
 const ORIGIN = "https://www.googleapis.com/webmasters/v3/sites/sc-domain%3Aplate.hk";
 const READ_ONLY = "https://www.googleapis.com/auth/webmasters.readonly";
@@ -115,5 +117,6 @@ export async function collect(env, timestamp, fetcher = fetch) {
     data[period] = block;
     end -= 28*DAY;
   }
+  data.aiTopics = compareTopics(data);
   return data;
 }
