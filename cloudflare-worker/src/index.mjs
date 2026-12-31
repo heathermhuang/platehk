@@ -102,7 +102,13 @@ function englishSeoHtml(html, pathname) {
       return start + JSON.stringify(english).replaceAll("<", "\\u003c") + end;
     });
     body = body.replaceAll('data-lang-only="zh">', 'data-lang-only="zh" hidden>')
-      .replaceAll('data-lang-only="en" hidden>', 'data-lang-only="en">');
+      .replaceAll('data-lang-only="en" hidden>', 'data-lang-only="en">')
+      .replaceAll('name="lang" value="zh" data-form-lang', 'name="lang" value="en" data-form-lang')
+      .replace(/(<a data-preserve-lang href=")(\/[^"]+)"/g, (_, prefix, path) => {
+        const target = new URL(path, canonical);
+        target.searchParams.set("lang", "en");
+        return prefix + target.pathname + target.search.replaceAll("&", "&amp;") + target.hash + '"';
+      });
   }
   return head.replace(/<html lang="zh-HK">/i, '<html lang="en">') + (pathname === "/" ? englishHomeBody(body) : body);
 }

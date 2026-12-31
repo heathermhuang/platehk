@@ -351,6 +351,11 @@ test('price guidance connects camera, popular marks, sources and personalized re
   await page.locator('#langZh').click();
   await expect(help.getByRole('heading')).toHaveText('怎樣用照片查車牌價錢？');
   await page.locator('#langEn').click();
+  // A visitor can follow the server-rendered link before info-locale.js runs.
+  await page.route('**/assets/info-locale.js*', route => {
+    if (new URL(route.request().frame().url()).pathname === '/prices.html') return route.abort();
+    return route.fallback();
+  });
   await help.getByRole('link', { name: 'Check historical prices' }).click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   const priceSchema = await page.locator('script[type="application/ld+json"]').first().evaluate(el => JSON.parse(el.textContent));
@@ -358,6 +363,7 @@ test('price guidance connects camera, popular marks, sources and personalized re
   await expect(page.getByRole('heading', { name: 'Which amounts count as sale prices?' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Check personalized plate auction results' })).toHaveAttribute('href', '/auction-results/en/personalized.html');
   await page.getByRole('link', { name: 'Browse popular plates' }).click();
+  await expect(page).toHaveURL(/\/plates\/index\.html\?lang=en$/);
   await page.locator('.ux-sort select').selectOption('price');
   const amounts = await page.locator('[data-popular-card]').evaluateAll(cards => cards.map(c => Number(c.dataset.saleHkd)));
   expect(amounts).toEqual([...amounts].sort((a, b) => b - a));
