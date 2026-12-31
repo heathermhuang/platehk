@@ -1,6 +1,27 @@
 // Dates follow the Hong Kong calendar for the linked change or deployment.
 export const releaseNotes = [
   {
+    id: "auction-reports-and-guides",
+    date: "2026-12-31",
+    prs: [135],
+    en: {
+      title: "Monthly plate auction reports and new price comparisons",
+      points: [
+        "Explore sale rates, medians and top sales by closing month and year. Each report shows which verified handouts it covers and separates special fees from auction sales.",
+        "Search physical auction records, find E-Auction results and check the steps and deposit for a personalized mark.",
+        "Compare 88, 888 and 8888, the corresponding sixes, or HK and XX prefixes. Each sample links to its source."
+      ]
+    },
+    zh: {
+      title: "車牌拍賣月報及新增成交價比較",
+      points: [
+        "按拍賣結束月份及年份查閱成交率、中位數及最高成交紀錄。每份報告列明已核對手冊，特別費用與拍賣成交分開計算。",
+        "查詢傳統車牌實體拍賣及拍牌易結果，並了解自訂車牌申請步驟和按金。",
+        "比較 88、888、8888，66、666、6666 或 HK 與 XX 字首的成交，每筆均附資料來源。"
+      ]
+    }
+  },
+  {
     id: "price-guide-early-navigation",
     date: "2026-12-31",
     prs: [134],

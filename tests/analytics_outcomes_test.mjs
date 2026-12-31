@@ -152,9 +152,16 @@ test('seller measurements are bounded, private and respect analytics controls',(
   assert.equal(a.events()[1][2].duration_ms,60000);
   assert.deepEqual(Object.keys(a.events()[2][2]),['page_location']);
   assert.equal(a.events()[2][2].page_location,'https://plate.hk/contact.html');
+  for (const event of ['enquiry_member_click', 'enquiry_whatsapp_click']) {
+    a.api.market(event, {listing_id:'private', phone:'private', text:'private'});
+    assert.equal(a.events().at(-1)[1],event);
+    assert.deepEqual({...a.events().at(-1)[2]},{page_location:'https://plate.hk/contact.html'});
+  }
   for (const settings of [{dnt:'1'},{gpc:true},{optOut:true},{host:'localhost'}]) {
     const disabled=analytics({...contact,...settings});
     disabled.api.market('payment_verified');
+    disabled.api.market('enquiry_whatsapp_click');
+    disabled.api.market('enquiry_member_click');
     assert.equal(disabled.events().length,0);
   }
 });

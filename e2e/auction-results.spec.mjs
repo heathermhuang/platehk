@@ -48,6 +48,7 @@ test('English answers and all result rows remain available without JavaScript', 
 for (const en of [false, true]) {
   for (const [slug, dataset, mark, amount] of [
     ['eauction', 'tvrm_eauction', 'ZZ 6888', '121,000'],
+    ['traditional', 'tvrm_physical', 'BE 1', '420,000'],
     ['personalized', 'pvrm', 'HALL0', '100,000'],
   ]) {
     test(`verified ${slug} lookup retains dataset and language (${en ? 'en' : 'zh'})`, async ({ page }) => {
@@ -69,3 +70,23 @@ for (const en of [false, true]) {
     });
   }
 }
+
+test('auction reports, applications and prefix sources are accessible in both languages', async ({page}) => {
+  for (const lang of ['zh', 'en']) {
+    const root = '/auction-results/' + (lang === 'en' ? 'en/' : '');
+    await page.goto(root + 'index.html');
+    const month = page.locator('#reports a').filter({ hasText: /^\d{4}-\d{2}$/ }).first();
+    await month.click();
+    await expect(page.locator('main > .auction-metrics dd')).toHaveCount(4);
+    await expect(page.locator('main .auction-top a[href*="#mark-"]').first()).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.goto(root+'personalized.html#application');
+    await expect(page.locator('#application')).toContainText('HK$5,000');
+    await page.goto('/prices.html?lang='+lang);
+    await page.locator('main a[href$="/hk-xx.html"]:visible').click();
+    await expect(page.locator('html')).toHaveAttribute('lang', lang === 'en' ? 'en' : 'zh-HK');
+    await expect(page.locator('#sample-HK')).toBeVisible();
+    await expect(page.locator('#sample-XX')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+});

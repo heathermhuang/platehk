@@ -133,22 +133,45 @@ class AuctionResultPageTests(unittest.TestCase):
             root = Path(folder)
             pages.build(root)
             before = {p.relative_to(root): p.read_bytes() for p in root.rglob('*.html')}
-            self.assertEqual(len(before), 2 * (1 + len(pages.GUIDES) + len(self.sorted_rounds)))
+            self.assertEqual(len(before), 2 * (1 + len(pages.GUIDES) + len(self.sorted_rounds) + len(pages.periods(self.sorted_rounds))))
             pages.build(root)
             self.assertEqual(before, {p.relative_to(root): p.read_bytes() for p in root.rglob('*.html')})
             for lang in ('zh', 'en'):
                 doc = BeautifulSoup(pages.render_index(lang, self.sorted_rounds), 'html.parser')
                 self.assertEqual(len(doc.select('article h2 a')), len(self.sorted_rounds))
 
+    def test_reports_use_closing_month_and_exclude_allocations(self):
+        r = copy.deepcopy(self.sorted_rounds[0])
+        r.update(start_date='2026-12-31', end_date='2027-01-04')
+        r['rows'] = [dict(status=s, amount_hkd=p) for s, p in
+                     [('sold', 8000), ('sold', 12000), ('unsold', None), ('special_fee', 5000)]]
+        self.assertEqual(set(pages.periods([r])), {'2027', '2027-01'})
+        self.assertEqual(pages.summary([r]), dict(lots=4, sold=2, unsold=1, fees=1, median=10000, proceeds=20000))
+        r['rows'] = r['rows'][2:]
+        self.assertIsNone(pages.summary([r])['median'])
+        for period, selected in pages.periods(self.sorted_rounds).items():
+            for lang in ('zh', 'en'):
+                doc = BeautifulSoup(pages.render_report(period, selected, self.sorted_rounds, lang), 'html.parser')
+                self.assertEqual(doc.select_one('link[rel="canonical"]')['href'], pages.SITE + pages.report_path(period, lang))
+                marks = {pages.public_path(r, lang) + '#' + pages.anchor(row)
+                         for r in selected for row in r['rows'] if row['status'] == 'sold'}
+                linked = [a['href'] for a in doc.select('a[href*="#mark-"]')]
+                self.assertEqual(len(linked), min(5, len(marks)))
+                self.assertTrue(set(linked) <= marks)
+                for r in selected:
+                    self.assertTrue(doc.find('a', href=r['source_url']))
+                    self.assertTrue(doc.find('a', href=pages.public_path(r, lang)))
+
     def test_sitemap_preserves_canonical_pages_and_verified_rounds(self):
         manifest = json.loads((ROOT / 'data/popular_plates_manifest.json').read_text())
         tree = ET.fromstring(popular.render_sitemap(manifest, pages.sitemap_entries(self.sorted_rounds)))
         namespace = {'s': 'http://www.sitemaps.org/schemas/sitemap/0.9'}
         urls = [node.text for node in tree.findall('s:url/s:loc', namespace)]
-        self.assertEqual(len(urls), len(popular.STATIC_PAGES) + len(manifest) + 2 * (1 + len(pages.GUIDES) + len(self.sorted_rounds)))
+        expected_count = 2 * (1 + len(pages.GUIDES) + len(self.sorted_rounds) + len(pages.periods(self.sorted_rounds)))
+        self.assertEqual(len(urls), len(popular.STATIC_PAGES) + len(manifest) + expected_count)
         self.assertNotIn("https://plate.hk/landing.html", urls)
         self.assertEqual(len(urls), len(set(urls)))
-        self.assertEqual(sum('/auction-results/' in url for url in urls), 2 * (1 + len(pages.GUIDES) + len(self.sorted_rounds)))
+        self.assertEqual(sum('/auction-results/' in url for url in urls), expected_count)
         for page in popular.STATIC_PAGES:
             self.assertIn(page, urls)
         for item in manifest:
@@ -258,7 +281,8 @@ class AuctionResultPageTests(unittest.TestCase):
             self.assertEqual(listing['itemListElement'][0]['url'], pages.SITE + path)
             self.assertEqual([a['href'] for a in doc.select('section a[href*="#mark-"]')],
                              [path + '#mark-HIGH', path + '#mark-LOW'])
-            self.assertNotIn('HK$5,000', doc.get_text())
+            self.assertNotIn('HK$5,000', doc.select_one('#verified-round').get_text())
+            self.assertIn('HK$5,000', doc.select_one('#application').get_text())
         sample['rows'] = sample['rows'][2:]
         self.assertNotIn('Lowest sale', pages.render_guide('en', 'pvrm', [sample]))
 

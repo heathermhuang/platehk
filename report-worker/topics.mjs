@@ -7,6 +7,8 @@ const labels = {
   histories: "Individual plates",
   personalized: "Personalized plates",
   online: "E-Auction",
+  traditional: "Traditional physical auctions",
+  reports: "Auction reports",
   auctions: "Auction archive & dates",
   availability: "Availability & applications",
   listings: "Listings",
@@ -27,6 +29,8 @@ export function topicFor(address) {
   if (path.startsWith("/auction-sources/eauction/")) return "online";
   const round = path.match(/^\/auction-results\/(?:en\/)?([^/]+)$/)?.[1];
   if (round) {
+    if (round === "traditional" || round.startsWith("tvrm_physical-")) return "traditional";
+    if (/^report-\d{4}(-\d{2})?$/.test(round)) return "reports";
     if (round === "personalized" || round.startsWith("pvrm-")) return "personalized";
     if (round === "eauction" || round.startsWith("tvrm_eauction-")) return "online";
   }

@@ -7,11 +7,11 @@ from pathlib import Path
 if __package__:
     from .auction_datasets import DATASET_KEYS
     from .auction_event_rules import is_estimated_auction_event
-    from .build_number_comparisons import page_path as comparison_path
+    from .build_number_comparisons import comparison_links
 else:
     from auction_datasets import DATASET_KEYS
     from auction_event_rules import is_estimated_auction_event
-    from build_number_comparisons import page_path as comparison_path
+    from build_number_comparisons import comparison_links
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGES = {
@@ -68,10 +68,8 @@ def body_for(page):
    +link('/plates/index.html','瀏覽熱門車牌','Browse popular plates')
    +bilingual('<a href="/auction-results/personalized.html">查閱自訂車牌拍賣結果</a>',
               '<a href="/auction-results/en/personalized.html">Check personalized plate auction results</a>')
-   +bilingual(
-       f'<a href="{comparison_path()}">比較 8899、8800、8888 車牌成交價</a>',
-       f'<a href="{comparison_path("en")}">Compare 8899, 8800 and 8888 plate prices</a>',
-   )
+   +bilingual('比較號碼及字首的成交價','Compare numbers and prefixes','h2')
+   +bilingual(comparison_links('zh'), comparison_links('en'))
    +'<details class="ux-method"><summary>'+bilingual('如何選取相近成交？','How are comparable sales selected?','span')+'</summary>'
    +bilingual('兩字母加數字的傳統形式車牌，只比較完整相同數字和相同字首級別；HK／XX、自訂車牌及純數字車牌不會混入。這是結構比較，不代表官方普通或特殊類別。每個其他車牌只取最近一次有價、具確實日期的成交。近三年有至少五個獨立樣本時顯示第 25 百分位、中位數及第 75 百分位；不足時擴大歷史日期，仍不足五個便只列個別紀錄。','Two-letter, numeral-ending traditional-pattern marks are compared only with the same complete number and prefix tier. HK/XX, personalized and number-only marks stay separate. This structural group does not establish the official ordinary or special category. Each other plate contributes its latest priced sale with an exact date. We show the 25th percentile, median and 75th percentile when at least five distinct plates qualify within three years; otherwise we widen the historical window and show individual sales without a range if fewer than five qualify.')
    +'</details>'
@@ -84,9 +82,13 @@ def body_for(page):
   return bilingual('沒有拍賣紀錄，不代表號碼未被分配。Plate.hk 不提供車主查冊或即時分配狀態；請使用運輸署官方服務。','No auction record does not mean a mark is unassigned. Plate.hk does not provide owner lookup or live allocation status; use the official Transport Department service.')+''.join([
   bilingual('1. 你想查過往價格？','1. Looking for historical prices?','h2'),link('/prices.html','搜尋歷史成交紀錄','Search historical results'),
   bilingual('2. 你想申請傳統號碼？','2. Applying for a traditional mark?','h2'),link('https://www.gov.hk/tc/residents/transport/vehicle/regmarks.htm','官方可用號碼查詢及預留服務','Official availability and reservation services'),
+  bilingual('<a href="/auction-results/traditional.html">傳統車牌實體拍賣查詢</a>',
+            '<a href="/auction-results/en/traditional.html">Search traditional plate auctions</a>'),
   bilingual('3. 你想申請自訂組合？','3. Applying for a personalized combination?','h2'),link('https://www.td.gov.hk/en/public_services/vehicle_registration_mark_n/opvrmba/index.html','官方自訂車牌申請及組合規定','Official PVRM application and combination requirements'),
   bilingual('<a href="/auction-results/personalized.html">查詢自訂車牌過往拍賣結果</a>',
             '<a href="/auction-results/en/personalized.html">Search personalized plate auction records</a>'),
+  bilingual('<a href="/auction-results/personalized.html#application">自訂車牌申請條件及按金</a>',
+            '<a href="/auction-results/en/personalized.html#application">Application requirements and deposit</a>'),
   bilingual('4. 你想保留、套用或轉讓已有號碼？','4. Retaining, assigning or transferring a mark?','h2'),
   bilingual('先確認號碼的官方類別及是否已配予車輛。自訂、普通及特殊登記號碼的規則不同，不能只憑字樣推斷。投得號碼後亦有指定配車期限；未有車輛時，應先向運輸署核對。','First confirm the official mark type and whether it is assigned to a vehicle. Personalized, ordinary and special marks have different rules; lettering alone is not a legal classification. Auctioned marks also have assignment deadlines; check with TD before bidding if you do not have a vehicle.'),
   link('https://www.1823.gov.hk/en/faq/what-vehicle-registration-marks-are-available-through-auction','官方類別及流程說明','Official types and process guide'),
@@ -103,6 +105,8 @@ def body_for(page):
   out+='<p data-lang-only="zh"><a href="/auction-results/index.html">拍賣結果目錄</a></p><p data-lang-only="en" hidden><a href="/auction-results/en/index.html">Auction results archive</a></p></section>'
   out+=bilingual('<a href="/auction-results/eauction.html">拍牌易結果及競投入口</a> · <a href="/auction-results/personalized.html">自訂車牌查詢及申請</a>',
                  '<a href="/auction-results/en/eauction.html">E-Auction results and bidding</a> · <a href="/auction-results/en/personalized.html">Personalized plate lookup and applications</a>')
+  out+=bilingual('<a href="/auction-results/traditional.html">傳統車牌實體拍賣結果</a> · <a href="/auction-results/index.html#reports">拍賣月報及年報</a>',
+                 '<a href="/auction-results/en/traditional.html">Physical auction results</a> · <a href="/auction-results/en/index.html#reports">Monthly and annual reports</a>')
   for event in events:
    zh,en=titles.get(event['type'],('官方活動','Official event'))
    url=event.get('action_url_en') or event.get('source_url_en') or ''
