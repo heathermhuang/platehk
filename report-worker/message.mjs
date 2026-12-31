@@ -1,3 +1,5 @@
+import {compareTopics} from "./topics.mjs";
+
 const esc = s => String(s).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
 const n = v => v.toLocaleString("en-US");
 const pct = v => (v*100).toFixed(2)+"%";
@@ -19,9 +21,37 @@ function movements(current, previous) {
   return leaders.map(({url,delta})=>[label(url),signed(delta),...metric(current[url])]);
 }
 
+function topicSection(topics, heading, paragraph, table) {
+  const {rows, current, previous} = topics;
+  heading("AI visibility by landing-page topic");
+  paragraph("Share is each topic’s portion of "+n(current.impressions)+" AI page impressions (previously "+n(previous.impressions)+"). One result can show multiple pages. Google’s query-group impression share is separate.");
+
+  const ranked = rows.filter(row => row.change).sort((a,b) => b.change.impressions - a.change.impressions);
+  const gain = ranked[0], loss = ranked.at(-1);
+  const highlights = [];
+  if (gain?.change.impressions > 0) highlights.push(gain.label+" gained "+n(gain.change.impressions)+" impressions");
+  if (loss?.change.impressions < 0) highlights.push(loss.label+" lost "+n(-loss.change.impressions)+" impressions");
+  for (const highlight of highlights) paragraph(highlight+".");
+  const delta = (value, change) => change == null ? value : value+"\n("+signed(change)+")";
+  const shareChange = points => Math.abs(points) < 0.005 ? "0 pp" : (points > 0 ? "+" : "") + points.toFixed(2) + " pp";
+  table(["Topic", "Impr.", "Share", "Clicks", "CTR"], rows.map(({label,current:c,previous:p,change}) => {
+    if (!c) return [label+" (prior only)", "—\n("+n(p.impressions)+" prior)", "—", "—\n("+n(p.clicks)+" prior)", "—"];
+    return [p ? label : label+" (current only)", delta(n(c.impressions), change?.impressions),
+      change ? pct(c.share)+"\n("+shareChange(change.sharePoints)+")" : pct(c.share),
+      delta(n(c.clicks), change?.clicks), c.ctr === null ? "—" : pct(c.ctr)];
+  }));
+  paragraph("Changes are against the previous 28 days. Share changes are in percentage points (pp). Each URL belongs to one topic. Missing rows are unavailable.");
+  const opportunity = ranked.find(r => r.change.impressions > 0 && r.change.clicks <= 0);
+  if (opportunity) {
+    paragraph(opportunity.label+" gained "+n(opportunity.change.impressions)+" impressions but clicks "+
+      (opportunity.change.clicks ? "fell by "+n(-opportunity.change.clicks) : "were flat")+
+      ". Check whether the most visible pages answer the question in the title and opening lines.");
+  }
+}
+
 export function message(data, test = false) {
   const {current:c, previous:p} = data;
-  const subject = (test ? "[Verification] " : "") + "Plate.hk weekly search · " + c.start + " to " + c.end;
+  const subject = (test ? "[Verification] Plate.hk AI visibility by topic" : "Plate.hk weekly search") + " · " + c.start + " to " + c.end;
   const text = [], html = [];
   function heading(label) {
     text.push("",label);
@@ -32,15 +62,21 @@ export function message(data, test = false) {
     html.push("<p>"+esc(value)+"</p>");
   }
   function table(columns,rows) {
-    text.push(columns.join(" | "),...rows.map(r=>r.join(" | ")));
-    const row = (cells,tag) => "<tr>"+cells.map((v,i)=>
-      '<'+tag+' style="padding:7px 6px;border-bottom:1px solid #d7dfdc;text-align:'+(i?"right":"left")+';overflow-wrap:anywhere">'+esc(v)+'</'+tag+'>').join("")+"</tr>";
+    text.push(columns.join(" | "),...rows.map(r=>r.join(" | ").replaceAll("\n"," ")));
+    const row = (cells,tag) => "<tr>"+cells.map((value,i)=>{
+      const align = i ? "text-align:right;white-space:nowrap" : "text-align:left;overflow-wrap:anywhere";
+      const parts = esc(value).split("\n");
+      const content = parts.map((part,index) => index
+        ? '<br><span style="font-size:12px;color:#47615b">'+part+'</span>' : part).join("");
+      return '<'+tag+' style="padding:8px 4px;border-bottom:1px solid #d7dfdc;'+align+'">'+content+'</'+tag+'>';
+    }).join("")+"</tr>";
     html.push('<table style="font-size:13px;border-collapse:collapse;width:100%"><thead>'+row(columns,"th")+'</thead><tbody>'+rows.map(r=>row(r,"td")).join("")+'</tbody></table>');
   }
   const w=c.web.total, a=c.generativeAi.total;
   const share=w.clicks ? pct(a.clicks/w.clicks) : "unavailable";
   paragraph("Compared with "+p.start+" to "+p.end+" · finalized Google Search data.");
   paragraph("Web clicks: "+n(w.clicks)+" ("+growth(w.clicks,p.web.total.clicks)+"). Google AI clicks: "+n(a.clicks)+" ("+growth(a.clicks,p.generativeAi.total.clicks)+"). AI share of web clicks: "+share+".");
+  topicSection(data.aiTopics ?? compareTopics(data), heading, paragraph, table);
   for (const [key,name] of [["web","Web search including AI"],["generativeAi","Google AI Search"]]) {
     heading(name);
     const rows=[];

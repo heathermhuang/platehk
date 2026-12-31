@@ -10,12 +10,18 @@ The owner's Google permission is account-wide. At runtime the only allowed calls
 
 Both comparisons end on the latest common finalized date, in Search Console's Pacific time. Totals are requested directly for web, generative AI within web, Hong Kong and mobile. The email omits free-form search parameters. The private snapshot includes returned page URLs and metrics. No Insights-only topic share is inferred. Delete obsolete reports under the operator's retention policy.
 
+## AI landing-page topics
+
+The email and the private snapshot’s `aiTopics` field group the existing AI page rows by URL path. Each page belongs to exactly one topic. Both languages use the same mapping. General lookup, directory, camera, prices and comparisons, mark histories, personalized results, E-Auction, other auction pages, availability, listings and a residual group exhaust the reported pages. An individual mark stays in plate histories regardless of its spelling. Search terms and query parameters do not select a topic.
+
+Each period uses the sum of returned **page** impressions as its denominator. A Google result can show several pages, so this total can exceed property impressions. Topic CTR uses summed clicks divided by summed impressions. Share and CTR deltas are in percentage points. Comparisons cover the two consecutive 28-day windows even though the report runs weekly. A topic absent from either window has no delta. The versioned aggregate has no search terms or URLs. Google Insights query groups and their impression-share bands remain separate, with `groups` left null.
+
 ## Deployment and checks
 
 Run from the repository root with the authorized recipient set in `REPORT_RECIPIENT` on the deployment host. Generated configs live in ignored storage. Confirm Email Sending is enabled for the sending domain, the recipient is verified and the private R2 bucket exists before deployment.
 
 ```sh
-node --test tests/search_reports_test.mjs
+node --test tests/search_reports_test.mjs tests/search_topics_test.mjs
 node report-worker/config.mjs idle
 npx wrangler deploy --config .tmp/search-reports/wrangler.jsonc --dry-run
 ```

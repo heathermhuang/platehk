@@ -66,6 +66,16 @@ test("Plate.hk only, last common finalized date and 28-day windows",async()=>{
   assert.deepEqual([data.previous.start,data.previous.end,data.current.start,data.current.end],
     ["2026-11-06","2026-12-03","2026-12-04","2026-12-31"]);
   assert.equal(t.sent[0].to,user);
+  assert.equal(data.groups,null);
+  assert.equal(data.aiTopics.basis,"generativeAi.pages");
+  assert.equal(data.aiTopics.rows[0].id,"histories");
+  assert.equal(data.aiTopics.rows[0].current.share,1);
+  const stored=await t.files.get("reports/2026-12-31/summary.json").json();
+  for(const format of ["html","text"]){
+    assert.equal(stored[format],t.sent[0][format]);
+    assert.match(stored[format],/AI visibility by landing-page topic/);
+    assert.match(stored[format],/Individual plates/);
+  }
   assert.match(t.sent[0].html,/Hong Kong/);
   assert.match(t.sent[0].text,/Mobile/);
   assert.doesNotMatch(JSON.stringify([...t.files.values()]),/fixture|Bearer/);
