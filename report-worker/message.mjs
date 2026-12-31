@@ -1,3 +1,5 @@
+import {conversionSection} from "./conversions.mjs";
+import {searchReview} from "./opportunities.mjs";
 import {compareTopics} from "./topics.mjs";
 
 const esc = s => String(s).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
@@ -51,7 +53,7 @@ function topicSection(topics, heading, paragraph, table) {
 
 export function message(data, test = false) {
   const {current:c, previous:p} = data;
-  const subject = (test ? "[Verification] Plate.hk AI visibility by topic" : "Plate.hk weekly search") + " · " + c.start + " to " + c.end;
+  const subject = (test ? "[Verification] Plate.hk search opportunities" : "Plate.hk weekly search") + " · " + c.start + " to " + c.end;
   const text = [], html = [];
   function heading(label) {
     text.push("",label);
@@ -76,7 +78,10 @@ export function message(data, test = false) {
   const share=w.clicks ? pct(a.clicks/w.clicks) : "unavailable";
   paragraph("Compared with "+p.start+" to "+p.end+" · finalized Google Search data.");
   paragraph("Web clicks: "+n(w.clicks)+" ("+growth(w.clicks,p.web.total.clicks)+"). Google AI clicks: "+n(a.clicks)+" ("+growth(a.clicks,p.generativeAi.total.clicks)+"). AI share of web clicks: "+share+".");
-  topicSection(data.aiTopics ?? compareTopics(data), heading, paragraph, table);
+  const aiTopics = data.aiTopics ?? compareTopics(data);
+  topicSection(aiTopics, heading, paragraph, table);
+  searchReview({...data, aiTopics}, heading, paragraph, table);
+  conversionSection(data,heading,paragraph,table);
   for (const [key,name] of [["web","Web search including AI"],["generativeAi","Google AI Search"]]) {
     heading(name);
     const rows=[];

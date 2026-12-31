@@ -13,6 +13,7 @@
     'search_saved','search_resumed','search_removed','watch_alert_open','watch_feed_copy',
     'market_requested','market_complete','market_cancelled','market_timeout','market_error',
     'listing_shown','contact_open','contact_ready','contact_unavailable',
+    'enquiry_whatsapp_click','enquiry_member_click',
     'checkout_start','checkout_redirect','checkout_cancel','checkout_error',
     'payment_verified','contact_revealed','contact_reopened','contact_expired',
     'contact_refunded','contact_pending','contact_browser_required','contact_rejected','contact_error'

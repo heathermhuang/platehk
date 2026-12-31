@@ -100,7 +100,7 @@ class ArchivePublicationTests(unittest.TestCase):
             for prefix in ("/auction-results", "/auction-results/en"):
                 (root / prefix.lstrip("/")).mkdir(parents=True)
                 expected[f"{prefix}/feed.xml"] = b"<feed/>"
-                for name in ["index", "eauction", "personalized", online["id"], physical["id"], previous_physical["id"]]:
+                for name in ["index", "eauction", "personalized", "traditional", "report-2026-12", online["id"], physical["id"], previous_physical["id"]]:
                     relative = f"{prefix}/{name}.html"
                     page = f'<html lang="en"><link rel="canonical" href="{relative}"><main>{name}</main></html>'
                     expected[relative] = page.encode()

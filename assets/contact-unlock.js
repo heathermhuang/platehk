@@ -218,6 +218,9 @@
       }
     } finally { checking = false; }
   }
+  el("whatsapp").addEventListener("click",event => {
+    if (phone && !event.currentTarget.hidden && !event.defaultPrevented) measure("enquiry_whatsapp_click");
+  });
   el("retry").addEventListener("click",() => reveal());
   el("copy").addEventListener("click",async () => {
     try {

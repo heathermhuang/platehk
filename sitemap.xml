@@ -838,7 +838,7 @@
   <url><loc>https://plate.hk/plates/XX86.html</loc><lastmod>2026-12-31</lastmod></url>
   <url><loc>https://plate.hk/plates/XX91.html</loc><lastmod>2026-12-31</lastmod></url>
   <url><loc>https://plate.hk/plates/XX37.html</loc><lastmod>2026-12-31</lastmod></url>
-  <url><loc>https://plate.hk/auction-results/index.html</loc><lastmod>2026-12-26</lastmod></url>
+  <url><loc>https://plate.hk/auction-results/index.html</loc><lastmod>2026-12-31</lastmod></url>
   <url><loc>https://plate.hk/auction-results/tvrm_physical-2026-12-19.html</loc><lastmod>2026-12-26</lastmod></url>
   <url><loc>https://plate.hk/auction-results/pvrm-2026-12-19.html</loc><lastmod>2026-12-26</lastmod></url>
   <url><loc>https://plate.hk/auction-results/tvrm_eauction-2026-12-17.html</loc><lastmod>2026-12-26</lastmod></url>
@@ -865,9 +865,16 @@
   <url><loc>https://plate.hk/auction-results/tvrm_physical-2026-08-22.html</loc><lastmod>2026-09-29</lastmod></url>
   <url><loc>https://plate.hk/auction-results/pvrm-2026-08-22.html</loc><lastmod>2026-09-29</lastmod></url>
   <url><loc>https://plate.hk/auction-results/tvrm_eauction-2026-08-20.html</loc><lastmod>2026-09-29</lastmod></url>
-  <url><loc>https://plate.hk/auction-results/eauction.html</loc><lastmod>2026-12-26</lastmod></url>
-  <url><loc>https://plate.hk/auction-results/personalized.html</loc><lastmod>2026-12-26</lastmod></url>
-  <url><loc>https://plate.hk/auction-results/en/index.html</loc><lastmod>2026-12-26</lastmod></url>
+  <url><loc>https://plate.hk/auction-results/traditional.html</loc><lastmod>2026-12-31</lastmod></url>
+  <url><loc>https://plate.hk/auction-results/eauction.html</loc><lastmod>2026-12-31</lastmod></url>
+  <url><loc>https://plate.hk/auction-results/personalized.html</loc><lastmod>2026-12-31</lastmod></url>
+  <url><loc>https://plate.hk/auction-results/report-2026-12.html</loc><lastmod>2026-12-31</lastmod></url>
+  <url><loc>https://plate.hk/auction-results/report-2026-11.html</loc><lastmod>2026-12-31</lastmod></url>
+  <url><loc>https://plate.hk/auction-results/report-2026-10.html</loc><lastmod>2026-12-31</lastmod></url>
+  <url><loc>https://plate.hk/auction-results/report-2026-09.html</loc><lastmod>2026-12-31</lastmod></url>
+  <url><loc>https://plate.hk/auction-results/report-2026-08.html</loc><lastmod>2026-12-31</lastmod></url>
+  <url><loc>https://plate.hk/auction-results/report-2026.html</loc><lastmod>2026-12-31</lastmod></url>
+  <url><loc>https://plate.hk/auction-results/en/index.html</loc><lastmod>2026-12-31</lastmod></url>
   <url><loc>https://plate.hk/auction-results/en/tvrm_physical-2026-12-19.html</loc><lastmod>2026-12-26</lastmod></url>
   <url><loc>https://plate.hk/auction-results/en/pvrm-2026-12-19.html</loc><lastmod>2026-12-26</lastmod></url>
   <url><loc>https://plate.hk/auction-results/en/tvrm_eauction-2026-12-17.html</loc><lastmod>2026-12-26</lastmod></url>
@@ -894,8 +901,21 @@
   <url><loc>https://plate.hk/auction-results/en/tvrm_physical-2026-08-22.html</loc><lastmod>2026-09-29</lastmod></url>
   <url><loc>https://plate.hk/auction-results/en/pvrm-2026-08-22.html</loc><lastmod>2026-09-29</lastmod></url>
   <url><loc>https://plate.hk/auction-results/en/tvrm_eauction-2026-08-20.html</loc><lastmod>2026-09-29</lastmod></url>
-  <url><loc>https://plate.hk/auction-results/en/eauction.html</loc><lastmod>2026-12-26</lastmod></url>
-  <url><loc>https://plate.hk/auction-results/en/personalized.html</loc><lastmod>2026-12-26</lastmod></url>
-  <url><loc>https://plate.hk/plates/compare/8899-8800-8888.html</loc><lastmod>2026-12-19</lastmod></url>
-  <url><loc>https://plate.hk/plates/compare/en/8899-8800-8888.html</loc><lastmod>2026-12-19</lastmod></url>
+  <url><loc>https://plate.hk/auction-results/en/traditional.html</loc><lastmod>2026-12-31</lastmod></url>
+  <url><loc>https://plate.hk/auction-results/en/eauction.html</loc><lastmod>2026-12-31</lastmod></url>
+  <url><loc>https://plate.hk/auction-results/en/personalized.html</loc><lastmod>2026-12-31</lastmod></url>
+  <url><loc>https://plate.hk/auction-results/en/report-2026-12.html</loc><lastmod>2026-12-31</lastmod></url>
+  <url><loc>https://plate.hk/auction-results/en/report-2026-11.html</loc><lastmod>2026-12-31</lastmod></url>
+  <url><loc>https://plate.hk/auction-results/en/report-2026-10.html</loc><lastmod>2026-12-31</lastmod></url>
+  <url><loc>https://plate.hk/auction-results/en/report-2026-09.html</loc><lastmod>2026-12-31</lastmod></url>
+  <url><loc>https://plate.hk/auction-results/en/report-2026-08.html</loc><lastmod>2026-12-31</lastmod></url>
+  <url><loc>https://plate.hk/auction-results/en/report-2026.html</loc><lastmod>2026-12-31</lastmod></url>
+  <url><loc>https://plate.hk/plates/compare/8899-8800-8888.html</loc><lastmod>2026-12-31</lastmod></url>
+  <url><loc>https://plate.hk/plates/compare/88-888-8888.html</loc><lastmod>2026-12-31</lastmod></url>
+  <url><loc>https://plate.hk/plates/compare/66-666-6666.html</loc><lastmod>2026-12-31</lastmod></url>
+  <url><loc>https://plate.hk/plates/compare/hk-xx.html</loc><lastmod>2026-12-31</lastmod></url>
+  <url><loc>https://plate.hk/plates/compare/en/8899-8800-8888.html</loc><lastmod>2026-12-31</lastmod></url>
+  <url><loc>https://plate.hk/plates/compare/en/88-888-8888.html</loc><lastmod>2026-12-31</lastmod></url>
+  <url><loc>https://plate.hk/plates/compare/en/66-666-6666.html</loc><lastmod>2026-12-31</lastmod></url>
+  <url><loc>https://plate.hk/plates/compare/en/hk-xx.html</loc><lastmod>2026-12-31</lastmod></url>
 </urlset>

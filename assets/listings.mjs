@@ -25,8 +25,11 @@ function render(item) {
   add(article,'p',(en?'Shown until ':'顯示至 ')+date.format(item.expires)+' HKT','market-observed');
   const actions = add(article,'div','','decision-actions');
   if (item.member) {
-    add(actions,'a',en?'Private enquiry':'私下查詢','whatsapp-action').href =
-      'https://my.plate.hk/?lang='+lang+'&offer='+encodeURIComponent(item.member);
+    const enquiry = add(actions,'a',en?'Private enquiry':'私下查詢','whatsapp-action');
+    enquiry.href = 'https://my.plate.hk/?lang='+lang+'&offer='+encodeURIComponent(item.member);
+    enquiry.addEventListener('click',event => {
+      if (!event.defaultPrevented && item.expires > Date.now()) window.PlateAnalytics?.market?.('enquiry_member_click');
+    });
   } else if (item.eligible) {
     const link = add(actions,'a',en?'Unlock seller mobile · HK$99':'解鎖賣方手機 · HK$99','whatsapp-action');
     link.href = '/contact.html?'+new URLSearchParams({plate:item.mark,listing_id:item.listing,lang});

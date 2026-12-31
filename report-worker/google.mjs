@@ -1,3 +1,5 @@
+import {conversions} from "./conversions.mjs";
+import {landingPages, review} from "./opportunities.mjs";
 import {compareTopics} from "./topics.mjs";
 
 // No property enumeration, redirects, mutation methods or arbitrary Google URLs.
@@ -118,5 +120,17 @@ export async function collect(env, timestamp, fetcher = fetch) {
     end -= 28*DAY;
   }
   data.aiTopics = compareTopics(data);
+  try {
+    const now = await landingPages(query, data.current);
+    const prior = await landingPages(query, data.previous);
+    data.searchReview = review(now, prior);
+  } catch {
+    data.searchReview = null;
+    console.warn("Optional landing-page report unavailable");
+  }
+  if (env.GA4_VIEWER) {
+    try { data.conversions = await conversions(env,data,google,fetcher); }
+    catch { data.conversions = null; console.warn("Optional conversion report unavailable"); }
+  }
   return data;
 }

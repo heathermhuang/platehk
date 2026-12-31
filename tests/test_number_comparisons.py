@@ -38,6 +38,15 @@ class NumberComparisonTests(unittest.TestCase):
         self.assertEqual(groups["8800"], [])
         self.assertEqual(groups["8888"], [])
 
+    def test_prefix_series_is_separate_from_standard_number_series(self):
+        rows = [sale('HK 88'), sale('XX 88'), sale('AB 88'), sale('AB 888'),
+                sale('XX 68', result_status='assigned_special_fee'), sale('XX 08')]
+        groups = select_sales(rows, '2024-01-01', '2026-12-31', ('HK', 'XX'))
+        self.assertEqual([row['display_mark'] for group in groups.values() for row in group], ['HK 88', 'XX 88'])
+        numbered = select_sales(rows, '2024-01-01', '2026-12-31', ('88','888','8888'))
+        self.assertEqual([len(g) for g in numbered.values()], [1,1,0])
+        self.assertIn('hk-xx.html', render('en', '2024-01-01', '2026-12-31', groups))
+
     def test_suppresses_sparse_statistics_and_renders_both_language_routes(self):
         rows = [sale(f"{prefix} 8899", price) for prefix, price in
                 zip(("AB", "AC", "AD", "AE", "AF", "AG"), (7000, 8000, 8000, 9000, 11000, 13000))]

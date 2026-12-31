@@ -12,17 +12,20 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 if __package__:
+    from .auction_statistics import figures, periods, summary, title_for
     from .auction_page_format import SITE, choose, link, money
     from .auction_outcomes import LABELS as OUTCOME_LABELS, archived_pdf_url, load_auction_record_repairs
     from .trusted_sources import eauction_pdf_url
     from .verified_auction_rounds import HANDOUT_STATUSES, load_verified_rounds
 else:
+    from auction_statistics import figures, periods, summary, title_for
     from auction_page_format import SITE, choose, link, money
     from auction_outcomes import LABELS as OUTCOME_LABELS, archived_pdf_url, load_auction_record_repairs
     from trusted_sources import eauction_pdf_url
     from verified_auction_rounds import HANDOUT_STATUSES, load_verified_rounds
 
 ROOT = Path(__file__).resolve().parents[1]
+GUIDE_REVISION = '2026-12-31'
 ATOM = 'http://www.w3.org/2005/Atom'
 LABELS = {
     'pvrm': ('自訂車牌', 'Personalized marks'),
@@ -36,15 +39,21 @@ def public_path(r: dict | None = None, lang: str = 'zh') -> str:
     return f"/auction-results/{'en/' if lang == 'en' else ''}{r['id'] if r else 'index'}.html"
 
 
+def guide_modified(rounds):
+    return max(GUIDE_REVISION, max(r['verified_on'] for r in rounds))
+
+
 def sitemap_entries(rounds: list[dict]) -> list[dict[str, str]]:
     entries = []
     for lang in ('zh', 'en'):
-        entries.append({'href': public_path(lang=lang), 'lastmod': max(r['verified_on'] for r in rounds)})
+        entries.append({'href': public_path(lang=lang), 'lastmod': guide_modified(rounds)})
         entries.extend({'href': public_path(r, lang), 'lastmod': r['verified_on']} for r in rounds)
         for key in GUIDES:
             verified = [r['verified_on'] for r in rounds if r['dataset'] == key]
             if verified:
-                entries.append({'href': guide_path(key, lang), 'lastmod': max(verified)})
+                entries.append({'href': guide_path(key, lang), 'lastmod': max(GUIDE_REVISION, *verified)})
+        entries.extend({'href': report_path(period, lang), 'lastmod': guide_modified(group)}
+                       for period, group in periods(rounds).items())
     return entries
 
 
@@ -224,11 +233,60 @@ def archive_sales(lang: str, rounds: list[dict]) -> str:
     for r, row in sales[:5]:
         mark = link(public_path(r, lang) + '#' + anchor(row), row['mark'])
         items.append(f'<li>{mark} · <strong>{money(row["amount_hkd"])}</strong> · {date_label(r, lang)}</li>')
-    return f'<section><h2>{heading}</h2><ol>{"".join(items)}</ol></section>'
+    return f'<section><h2>{heading}</h2><ol class="auction-top">{"".join(items)}</ol></section>'
+
+
+def report_path(period, lang):
+    return public_path({'id': 'report-' + period}, lang)
+
+
+def report_links(rounds, lang, current=None):
+    links = [link(report_path(period, lang), period)
+             for period in periods(rounds)
+             if period != current and (len(period) == 4 or not current or period[:4] == current[:4])]
+    label = choose('按結束日期查看年報及月報', 'Annual and monthly reports by closing date', lang)
+    return f'<nav id="reports" class="auction-related" aria-label="{label}"><strong>{label}</strong>{" ".join(links)}</nav>'
+
+
+def render_report(period, events, rounds, lang):
+    def t(zh, en):
+        return choose(zh, en, lang)
+    heading = title_for(period, lang)
+    first, last = min(r['end_date'] for r in events), max(r['end_date'] for r in events)
+    stats = summary(events)
+    description = t(f"本報告涵蓋 {len(events)} 場已核對的拍賣。共 {stats['lots']:,} 個拍品，其中 {stats['sold']:,} 個拍賣售出。",
+                    f"Across {len(events)} verified auctions, {stats['sold']:,} of {stats['lots']:,} lots sold at auction.")
+    note = t('只統計以下已核對的運輸署結果，按拍賣結束日期歸期。這是已收錄場次的統計，可能未涵蓋整段期間。',
+             'Coverage is limited to the handouts below, grouped by auction closing date. Some dates may be missing.')
+    method = t('成交率以拍賣售出數量除以全部拍品。每次拍賣獨立計算，同一號碼可多次出現。中位數及成交總額只計拍賣售出，並無計入特別費用分配及未售出。沒有成交時以「—」表示中位數。',
+               'The sale rate divides auction sales by all lots offered. Each appearance counts separately. The median and sales total use confirmed sales only. Special-fee allocations and unsold lots are excluded from prices. A dash means no sales.')
+    body = [f'<p class="auction-summary">{description}</p><p>{first} – {last} · {note}</p>',
+            figures(events, lang), report_links(rounds, lang, period), archive_sales(lang, events)]
+    for key, labels in LABELS.items():
+        selected = [event for event in events if event['dataset'] == key]
+        if selected:
+            body.append(f'<section><h2>{link(guide_path(key, lang), t(*labels))} · {len(selected)}</h2>'
+                        f'{figures(selected, lang)}</section>')
+    sources = []
+    for event in events:
+        path = public_path(event, lang)
+        sources.append(f'<li>{link(path, title(event, lang))} · '
+                       f'{link(event["source_url"], t("運輸署手冊", "TD handout"))}</li>')
+    body.append(f'<section><h2>{t("統計方法及資料來源", "Method and sources")}</h2><p>{method}</p>'
+                f'<ol class="auction-top">{"".join(sources)}</ol></section>')
+    schema = [{'@type': 'Dataset', 'name': heading, 'description': description,
+               'url': SITE + report_path(period, lang), 'temporalCoverage': first + '/' + last,
+               'isBasedOn': [r['source_url'] for r in events],
+               'creator': {'@type': 'Organization', 'name': 'Plate.hk', 'url': SITE + '/'},
+               'variableMeasured': ['Lots offered', 'Auction sales', 'Unsold lots', 'Special-fee allocations',
+                                    'Median sale price (HKD)', 'Auction sales total (HKD)']}]
+    return shell(None, lang, heading, description, ''.join(body), schema,
+                 guide_modified(events), slug='report-' + period)
 
 
 GUIDES = {
-    'tvrm_eauction': ('eauction', '拍牌易網上拍賣結果及官方入口', 'Hong Kong E-Auction results and bidding guide'),
+    'tvrm_physical': ('traditional', '傳統車牌號碼查詢及實體拍賣結果', 'Traditional Hong Kong plates and physical auction results'),
+    'tvrm_eauction': ('eauction', '拍牌易結果查詢、成交價及官方競投入口', 'Hong Kong E-Auction results and bidding guide'),
     'pvrm': ('personalized', '自訂車牌查詢、拍賣結果及申請', 'Personalized plate search, auction results and applications'),
 }
 
@@ -242,16 +300,59 @@ def guide_links(lang: str) -> str:
                       for key, (_, zh, en) in GUIDES.items())
 
 
+def application_guide(lang):
+    def t(zh, en):
+        return choose(zh, en, lang)
+    locale = t('tc', 'en')
+    notes = link(f'https://www.td.gov.hk/{locale}/public_services/vehicle_registration_mark_n/opvrmba/aanfa/index.html',
+                 t('運輸署申請須知', 'Transport Department application notes'))
+    form = link(f'https://www.td.gov.hk/{locale}/public_forms/td_forms/registration_mark/index.html',
+                t('TD 569 表格', 'Form TD 569'))
+    check = link(f'https://www.gov.hk/{locale}/residents/transport/vehicle/ospvrm.htm',
+                 t('政府網上服務', 'GovHK online services'))
+    steps = [
+        (t('誰可以申請？', 'Who can apply?'),
+         t('個人申請須年滿 18 歲。有限公司可用註冊名稱申請。先核對當期邀請公告及申請期限。每位申請人只可遞交一份申請。',
+           'Individuals must be at least 18. Limited companies can apply under their registered name. Check the current invitation and deadline. Each applicant may submit one application.')),
+        (t('如何檢查組合？', 'Can I use my chosen combination?'),
+         t('最多八個英文字母或數字，不能使用字母 I、O 或 Q。先用政府網上服務檢查基本規定。通過初步檢查仍須接受審批。',
+           'Use up to eight letters or digits, excluding the letters I, O and Q. Use the government checker for the full combination rules. The application still requires approval.')),
+        (t('何時要交按金？', 'When is the deposit due?'),
+         t('遞交 TD 569 時毋須付款。中籤並通過基本組合檢查後，按運輸署通知在指定期限內繳付 HK$5,000 按金。',
+           'There is no payment when filing TD 569. If selected by lot and the mark passes the basic checks, pay the HK$5,000 deposit by the deadline in the Department’s notice.')),
+        (t('交按金後便取得號碼嗎？', 'Does the deposit secure the mark?'),
+         t('繳付按金後仍有審批程序。獲批的號碼會公開拍賣，其他人也可競投。申請前請核對當期條款、退款及分配安排。',
+           'The Department vets the mark after payment. Approved marks go to public auction where others may bid. Check refund and allocation rules in the current notice before applying.')),
+    ]
+    items = ''.join(f'<h3>{q}</h3><p>{a}</p>' for q, a in steps)
+    example = link('/plates/HK0K.html?lang=' + lang, 'HK0K')
+    items += '<p>' + t(f'{example} 中間是數字 0。這是已收錄的自訂車牌，不能只憑開頭兩個字母判斷車牌類別。',
+                       f'The third character in {example} is the digit zero. Its auction record identifies a personalized mark. The first two letters alone cannot tell you the category.') + '</p>'
+    return (f'<section id="application"><h2>{t("自訂車牌申請步驟及按金", "Applying for a personalized plate")}</h2>'
+            f'{items}<p class="auction-related">{check} {form} {notes}</p>'
+            f'<p class="auction-kicker">{t("資料核對日期", "Guidance checked")} · 2026-12-31</p></section>')
+
+
 def render_guide(lang: str, dataset: str, rounds: list[dict]) -> str:
     slug, zh, en = GUIDES[dataset]
     heading = choose(zh, en, lang)
     online = dataset == 'tvrm_eauction'
     locale = choose('tc', 'en', lang)
-    if online:
+    if dataset == 'tvrm_physical':
+        description = choose(
+            '輸入完整傳統車牌號碼，查閱香港實體拍賣日期、金額和運輸署原始結果。HK、XX 字首及特殊車牌在實體拍賣場競投。',
+            'Enter a full mark to check physical auction dates, amounts and original Hong Kong records. HK and XX prefixes and special marks are auctioned in person.', lang)
+        official = link(f'https://www.td.gov.hk/{locale}/public_services/vehicle_registration_mark_n/otvrmba/index.html',
+                        choose('運輸署傳統車牌拍賣指引', 'Official traditional plate guide', lang))
+        note = choose('如要查普通車牌的網上競投紀錄，請到', 'For ordinary marks sold online, see', lang)
+        note += ' ' + link(guide_path('tvrm_eauction', lang), choose('拍牌易結果', 'E-Auction results', lang))
+    elif online:
         description = choose(
             '拍牌易是運輸署競投普通車牌的網上平台。在這裡可查閱已完結場次的成交價及原始結果。登記及出價請到運輸署網站。',
             'Use the Transport Department’s E-Auction platform to register and bid for ordinary marks. Search completed auctions here for historical prices and original result sheets.', lang)
         official = link(f'https://e-auction.td.gov.hk/{locale}', choose('前往運輸署拍牌易', 'Open the official E-Auction portal', lang))
+        official += ' ' + link(f'https://www.td.gov.hk/{locale}/public_services/vehicle_registration_mark_n/otvrmba/index.html',
+                               choose('運輸署競投指引', 'Official bidding guidance', lang))
         note = choose('按拍賣開始及結束日期選擇場次，再查閱號碼和官方結果。舊成交價不能用來判斷現時底價或是否仍可競投。',
                       'Choose the auction by its start and end dates, then check the mark against the handout. A past sale price does not establish the current opening bid or availability.', lang)
     else:
@@ -273,6 +374,13 @@ def render_guide(lang: str, dataset: str, rounds: list[dict]) -> str:
         mark = link(public_path(latest, lang) + '#' + anchor(top), top['mark'])
         summary += choose(' 最高成交為 ', ' Highest sale · ', lang) + mark + ' · ' + money(top['amount_hkd'])
     guidance = ''
+    if online:
+        guidance = (
+            '<section><h2>' + choose('如何核對拍牌易成交價？', 'How do I check an E-Auction price?', lang)
+            + '</h2><p>' + choose(
+                '先按開始及結束日核對場次，再輸入完整號碼。搜尋結果以開始日標示場次。手冊內的 @ 金額屬無人競投後的特別費用分配，不能當作競投成交價。',
+                'Match the opening and closing dates, then search the full mark. The search index uses the opening date. An @ amount in the handout is a special-fee allocation after no bid. Exclude it when comparing auction sales.', lang)
+            + '</p><p>' + link(guide_path('tvrm_physical', lang), choose('查詢 HK、XX 及特殊車牌實體拍賣', 'Find in-person results for HK, XX and special marks', lang)) + '</p></section>')
     schema = []
     if dataset == 'pvrm':
         # Use only confirmed sales in this handout. A positive allocation fee is not a bid.
@@ -286,15 +394,21 @@ def render_guide(lang: str, dataset: str, rounds: list[dict]) -> str:
         guidance = (
             '<section><h2>' + choose('自訂車牌拍賣結果怎樣看？', 'How do I read a personalized plate result?', lang)
             + '</h2><p>' + choose(
-                '先核對完整組合及拍賣日期。只有「拍賣售出」才計入下列最高及最低成交價。「特別費用分配」表示無人競投，「U/S」表示未售出。兩者均不計入成交價範圍。',
-                'Match the full mark and auction date. The high and low below include auction sales only. A special-fee allocation means there was no bidder. U/S means unsold. Both are excluded from the price range.', lang)
+                '先核對完整組合及拍賣日期。只有「拍賣售出」才計入上列最高及最低成交價。「特別費用分配」表示無人競投，「U/S」表示未售出。兩者均不計入成交價範圍。',
+                'Match the full mark and auction date. The high and low above include auction sales only. A special-fee allocation means there was no bidder. U/S means unsold. Both are excluded from the price range.', lang)
             + '</p><p class="auction-related">' + prices + ' ' + availability + '</p></section>')
-        schema.append({'@type': 'ItemList', 'name': heading, 'numberOfItems': len(rounds),
-                       'itemListElement': [
-                           {'@type': 'ListItem', 'position': i, 'name': title(r, lang), 'url': SITE + public_path(r, lang)}
-                           for i, r in enumerate(rounds, 1)]})
+        guidance += application_guide(lang)
+    schema.append({'@type': 'ItemList', 'name': heading, 'numberOfItems': len(rounds),
+                   'itemListElement': [
+                       {'@type': 'ListItem', 'position': i, 'name': title(r, lang), 'url': SITE + public_path(r, lang)}
+                       for i, r in enumerate(rounds, 1)]})
+    report = link(report_path(latest['end_date'][:7], lang), choose('查看該月成交統計', 'View the monthly report', lang))
+    if dataset == 'pvrm':
+        calendar += ' ' + link('#application', choose('申請步驟及按金', 'Application steps and deposit', lang))
     query = choose('完整車牌號碼', 'Exact plate number', lang)
-    search = choose('查詢拍牌易結果' if online else '查詢自訂車牌', 'Search online auctions' if online else 'Search personalized marks', lang)
+    search = choose(*{'tvrm_physical': ('查詢實體拍賣', 'Search physical auctions'),
+                      'tvrm_eauction': ('查詢拍牌易結果', 'Search online auctions'),
+                      'pvrm': ('查詢自訂車牌', 'Search personalized marks')}[dataset], lang)
     evidence = choose('以下只列出已核對完整手冊的場次。特別費用分配與拍賣售出分開計算。',
                       'These rounds have complete, verified handouts. Special-fee allocations are counted separately from auction sales.', lang)
     body = f'''<p class="auction-summary">{description}</p>
@@ -307,10 +421,11 @@ def render_guide(lang: str, dataset: str, rounds: list[dict]) -> str:
 <input type="hidden" name="lang" value="{choose('zh-HK', 'en', lang)}">
 <button type="submit">{search}</button>
 </form>
-<p>{note}</p>{guidance}
-<section><h2>{intro} · {result}</h2><p>{summary}</p><p>{evidence}</p></section>
+<p>{note}</p>
+<section id="verified-round"><h2>{intro} · {result}</h2><p>{summary}</p>{figures([latest], lang)}<p>{evidence} {report}</p></section>
+{guidance}
 <div class="auction-rounds" data-series="{dataset}">{round_cards(lang, rounds)}</div>'''
-    return shell(None, lang, heading, description, body, schema, max(r['verified_on'] for r in rounds), slug=slug)
+    return shell(None, lang, heading, description, body, schema, guide_modified(rounds), slug=slug)
 
 
 def round_cards(lang: str, rounds: list[dict]) -> str:
@@ -330,10 +445,10 @@ def render_index(lang: str, rounds: list[dict]) -> str:
     scope = choose(f'本目錄收錄 {len(rounds)} 個已核對完整手冊的場次，並非所有歷年拍賣。其他歷史已收錄金額可回到搜尋工具查詢。', f'This archive contains {len(rounds)} rounds verified against their complete handouts; it is not the entire historical auction archive. Use the search tool for other indexed historical amounts.', lang)
     limits = choose('拍賣售出、無人競投後的特別費用分配、以及 U/S 未售出，是不同結果。款項不能當作現時估價或可用狀態；運輸署是最終來源。', 'Auction sales, allocations at special fees after no bidder, and U/S unsold marks are distinct outcomes. Amounts do not establish current value or availability; the Transport Department is the final source authority.', lang)
     newest = link('/?sort=date_desc&lang=' + lang, choose('查看最新已收錄成交', 'View newest indexed records', lang))
-    body = f'<p class="auction-summary">{description}</p><p>{scope}</p><p>{guide_links(lang)}</p><p>{newest} · {link("#updates", choose("訂閱新結果", "Follow new results", lang))}</p>{archive_sales(lang, rounds)}<div class="auction-rounds">{round_cards(lang, rounds)}</div>{feed_controls(lang)}<section><h2>{choose("結果與價錢的限制", "Result and price limitations", lang)}</h2><p>{limits}</p>{link("/prices.html" + ("?lang=en" if lang == "en" else ""), choose("查詢車牌歷史價格", "Look up a plate’s price history", lang))}</section>'
+    body = f'<p class="auction-summary">{description}</p><p>{scope}</p><p>{guide_links(lang)}</p>{report_links(rounds, lang)}<p>{newest} · {link("#updates", choose("訂閱新結果", "Follow new results", lang))}</p>{archive_sales(lang, rounds)}<div class="auction-rounds">{round_cards(lang, rounds)}</div>{feed_controls(lang)}<section><h2>{choose("結果與價錢的限制", "Result and price limitations", lang)}</h2><p>{limits}</p>{link("/prices.html" + ("?lang=en" if lang == "en" else ""), choose("查詢車牌歷史價格", "Look up a plate’s price history", lang))}</section>'
     schema = [{'@type': 'ItemList', 'numberOfItems': len(rounds), 'itemListElement': [
         {'@type': 'ListItem', 'position': i, 'name': title(r, lang), 'url': SITE + public_path(r, lang)} for i, r in enumerate(rounds, 1)]}]
-    return shell(None, lang, heading, description, body, schema, max(r['verified_on'] for r in rounds))
+    return shell(None, lang, heading, description, body, schema, guide_modified(rounds))
 
 
 def homepage_results(rounds: list[dict]) -> str:
@@ -365,7 +480,9 @@ def homepage_results(rounds: list[dict]) -> str:
     coverage = both(link(public_path(), f'查看全部 {count} 場已核對結果'),
                     link(public_path(lang='en'), f'Browse all {count} verified rounds'))
     cards = ''.join('<li>' + both(summary(r, 'zh'), summary(r, 'en')) + '</li>' for r in latest.values())
-    tools = both(guide_links('zh'), guide_links('en'))
+    month = max(r['end_date'] for r in rounds)[:7]
+    tools = both(guide_links('zh') + ' · ' + link(report_path(month, 'zh'), month + ' 拍賣月報'),
+                 guide_links('en') + ' · ' + link(report_path(month, 'en'), month + ' auction report'))
     checked = max(r['verified_on'] for r in rounds)
     note = both('最近核對日期', 'Last verified')
     return (f'<section class="verified-results" aria-labelledby="verified-heading">'
@@ -400,6 +517,9 @@ def build(target: Path = ROOT, *, homepage: Path | None = None) -> list[dict[str
             if matching:
                 path = target / guide_path(key, lang).lstrip('/')
                 path.write_text(render_guide(lang, key, matching), encoding='utf-8')
+        for period, events in periods(rounds).items():
+            path = target / report_path(period, lang).lstrip('/')
+            path.write_text(render_report(period, events, rounds, lang), encoding='utf-8')
         (target / feed_path(lang).lstrip('/')).write_text(render_feed(lang, rounds), encoding='utf-8')
     return sitemap_entries(rounds)
 

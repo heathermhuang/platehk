@@ -30,6 +30,12 @@ function sample({owner=user,site="sc-domain:plate.hk",permission="siteOwner",sco
     const dim=req.dimensions?.[0];
     if (dim==="date") return Response.json({rows:[{keys:[req.scope?"2026-12-31":"2027-01-01"]}]});
     if (rows) return Response.json({rows:rows(req)});
+    if (dim==="query") {
+      assert.deepEqual(req.dimensions,["query","page"]);
+      assert.equal(req.scope,undefined);
+      assert.equal(req.dimensionFilterGroups[0].filters[0].operator,"includingRegex");
+      return Response.json({rows:[{keys:["拍牌易","https://plate.hk/"],clicks:2,impressions:150,position:5}]});
+    }
     const row={...stats};
     if (dim==="page") row.keys=["https://plate.hk/plates/88.html"];
     return Response.json({rows:[row]});
@@ -60,7 +66,7 @@ test("Plate.hk only, last common finalized date and 28-day windows",async()=>{
   const t=sample();
   assert.equal(worker.fetch,undefined);
   assert.equal(await run(weekly,t.env,t.fetcher),"accepted");
-  assert.equal(t.calls.length,18);
+  assert.equal(t.calls.length,20);
   assert.equal(t.calls.filter(r=>r.scope==="generativeAi").length,9);
   const data=await t.files.get("reports/2026-12-31/google-search.json").json();
   assert.deepEqual([data.previous.start,data.previous.end,data.current.start,data.current.end],
@@ -75,12 +81,14 @@ test("Plate.hk only, last common finalized date and 28-day windows",async()=>{
     assert.equal(stored[format],t.sent[0][format]);
     assert.match(stored[format],/AI visibility by landing-page topic/);
     assert.match(stored[format],/Individual plates/);
+    assert.match(stored[format],/拍牌易/);
+    assert.match(stored[format],/low CTR/);
   }
   assert.match(t.sent[0].html,/Hong Kong/);
   assert.match(t.sent[0].text,/Mobile/);
   assert.doesNotMatch(JSON.stringify([...t.files.values()]),/fixture|Bearer/);
   assert.equal(await run(weekly,t.env,t.fetcher),"complete");
-  assert.equal(t.calls.length,18);
+  assert.equal(t.calls.length,20);
   assert.equal(t.sent.length,1);
 });
 test("never email twice on concurrent delivery or an uncertain provider response",async()=>{
