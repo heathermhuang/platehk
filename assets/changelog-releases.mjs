@@ -1,6 +1,19 @@
 // Dates follow the Hong Kong calendar for the linked change or deployment.
 export const releaseNotes = [
   {
+    id: "private-weekly-reporting",
+    date: "2026-12-31",
+    prs: [131],
+    en: {
+      title: "Weekly search reporting",
+      points: ["The privacy policy explains how Plate.hk stores and delivers private weekly search reports. Visitors still have access to auction records without signing in."]
+    },
+    zh: {
+      title: "每週搜尋報告",
+      points: ["私隱政策說明 Plate.hk 如何儲存及傳送私人每週搜尋報告。訪客仍可免登入查閱拍賣紀錄。"]
+    }
+  },
+  {
     id: "search-reports-privacy",
     date: "2026-12-31",
     prs: [129],

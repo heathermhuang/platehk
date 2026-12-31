@@ -127,6 +127,8 @@ test('private reporting notice follows the policy language and links to revocati
     await expect(section).toHaveAttribute('lang', lang === 'zh' ? 'zh-HK' : 'en');
     await expect(section).toContainText('PlateHK Search Reports');
     await expect(section).toContainText('Search Console');
+    await expect(section).toContainText('Cloudflare Worker');
+    await expect(section).toContainText('R2');
     await expect(section.locator('a')).toHaveAttribute('href', 'https://myaccount.google.com/connections');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   }
