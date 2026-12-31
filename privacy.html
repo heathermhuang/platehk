@@ -88,15 +88,15 @@
         <section id="search-reports">
           <div lang="zh-HK">
             <h2>PlateHK Search Reports 的 Google 資料使用</h2>
-            <p>此桌面工具只供 Plate.hk 營運人員使用。訪客查閱車牌紀錄無須登入 Google。工具會核對獲授權 Google 帳戶的身分、電郵地址及網站權限，並以唯讀方式讀取 Plate.hk 的 Search Console 數據，包括網頁、國家或地區、裝置、日期、點擊、曝光及點擊率，用於比較網站在 Google 搜尋及生成式 AI 功能中的表現。</p>
-            <p>營運人員的 Mac 以鑰匙圈儲存電郵及授權憑證，報告則儲存在私人資料夾。營運人員可在私人工作區查看摘要。這些資料只用於網站表現分析，不會出售、用於廣告或公開發布個別帳戶資料。報告會保留至不再需要作比較時刪除。</p>
-            <p>獲授權使用者可在<a href="https://myaccount.google.com/connections">Google 帳戶連結設定</a>撤銷存取權。撤銷後，已儲存的報告不會自動刪除。如要刪除本機憑證或報告，請按上方聯絡方式聯絡網站維護人員。</p>
+            <p>此工具只供 Plate.hk 營運人員使用。訪客查閱車牌紀錄無須登入 Google。工具會核對獲授權 Google 帳戶的身分、電郵地址及網站權限，並以唯讀方式讀取 Plate.hk 的 Search Console 數據，包括網頁、國家或地區、裝置、日期、點擊、曝光及點擊率，用於比較網站在 Google 搜尋及生成式 AI 功能中的表現。</p>
+            <p>每週報告由獨立的 Cloudflare Worker 產生。Cloudflare 以加密方式保管授權憑證，報告存於非公開的 R2 儲存空間，並透過 Cloudflare 電郵服務寄給指定營運人員。電郵副本由收件人的電郵服務供應商保管。手動查閱時，Mac 以鑰匙圈保管本機憑證，報告存於私人資料夾。營運人員可在私人工作區查看摘要。這些資料只用於網站表現分析，不會出售、用於廣告或公開發布個別帳戶資料。報告會保留至不再需要作比較時刪除。</p>
+            <p>獲授權使用者可在<a href="https://myaccount.google.com/connections">Google 帳戶連結設定</a>撤銷存取權。撤銷後，已儲存的報告不會自動刪除。如要刪除本機或雲端的憑證或報告，請按上方聯絡方式聯絡網站維護人員。</p>
           </div>
           <div lang="en">
             <h2>How PlateHK Search Reports uses Google data</h2>
-            <p>This desktop tool is for Plate.hk operators. Visitors can search plate records without signing in to Google. The tool checks the authorized Google account’s identity, email and site permissions. It reads Plate.hk Search Console metrics by page, country, device and date to compare clicks, impressions and click-through rates in Google Search and its generative AI features.</p>
-            <p>The operator’s Mac stores the email and authorization credentials in Keychain and reports in a private folder. Operators may review summaries in their private workspace. We use these data only to analyze site performance. We do not sell them, use them for advertising or publish individual account details. We delete reports when they are no longer needed for comparisons.</p>
-            <p>Authorized users can revoke access in <a href="https://myaccount.google.com/connections">Google Account connections</a>. Revocation leaves previous reports in place. To delete local credentials or reports, contact the site maintainer using the details above.</p>
+            <p>This tool is for Plate.hk operators. Visitors can search plate records without signing in to Google. The tool checks the authorized Google account’s identity, email and site permissions. It reads Plate.hk Search Console metrics by page, country, device and date to compare clicks, impressions and click-through rates in Google Search and its generative AI features.</p>
+            <p>A dedicated Cloudflare Worker generates weekly reports. Cloudflare stores the authorization credentials as encrypted secrets, keeps reports in private R2 storage and sends them through its email service to the designated operator. The recipient’s email provider stores the emailed copies. For manual checks, the operator’s Mac stores local credentials in Keychain and reports in a private folder. Operators may review summaries in their private workspace. We use these data only to analyze site performance. We do not sell them, use them for advertising or publish individual account details. We delete reports when they are no longer needed for comparisons.</p>
+            <p>Authorized users can revoke access in <a href="https://myaccount.google.com/connections">Google Account connections</a>. Revocation leaves previous reports in place. To delete local or cloud credentials or reports, contact the site maintainer using the details above.</p>
           </div>
         </section>
       </div>
