@@ -243,6 +243,25 @@ class AuctionResultPageTests(unittest.TestCase):
         self.assertNotIn('Highest sale', pages.homepage_results([sample]))
         self.assertEqual(pages.archive_sales('en', [sample]), '')
 
+    def test_personalized_bounds_exclude_fees_and_unsold_marks(self):
+        sample = copy.deepcopy(next(r for r in self.sorted_rounds if r['dataset'] == 'pvrm'))
+        sample['rows'] = [
+            dict(mark='LOW', status='sold', amount_hkd=12000),
+            dict(mark='HIGH', status='sold', amount_hkd=66000),
+            dict(mark='FEE', status='special_fee', amount_hkd=5000),
+            dict(mark='NONE', status='unsold', amount_hkd=None)]
+        for lang in ('en', 'zh'):
+            doc = BeautifulSoup(pages.render_guide(lang, 'pvrm', [sample]), 'html.parser')
+            graph = json.loads(doc.select_one('script[type="application/ld+json"]').string)['@graph']
+            listing = next(n for n in graph if n['@type'] == 'ItemList')
+            path = pages.public_path(sample, lang)
+            self.assertEqual(listing['itemListElement'][0]['url'], pages.SITE + path)
+            self.assertEqual([a['href'] for a in doc.select('section a[href*="#mark-"]')],
+                             [path + '#mark-HIGH', path + '#mark-LOW'])
+            self.assertNotIn('HK$5,000', doc.get_text())
+        sample['rows'] = sample['rows'][2:]
+        self.assertNotIn('Lowest sale', pages.render_guide('en', 'pvrm', [sample]))
+
     def test_guides_only_list_matching_verified_rounds_and_link_both_languages(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

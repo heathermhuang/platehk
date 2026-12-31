@@ -91,7 +91,19 @@ function englishSeoHtml(html, pathname) {
     '<meta property="og:locale:alternate" content="zh_HK">');
   head = head.replace(/(<meta\s+(?:property="og:|name="twitter:)(title|description)"\s+content=")[^"]+"/gi,
     (_, prefix, field) => prefix + details[field === "title" ? 0 : 1] + '"');
-  const body = html.slice(headEnd);
+  let body = html.slice(headEnd);
+  if (pathname === "/prices.html") {
+    // Keep the visible answer and the page entity aligned with the English canonical before JS runs.
+    head = head.replace(/(<script type="application\/ld\+json">)([^<]+)(<\/script>)/g, (block, start, raw, end) => {
+      const page = JSON.parse(raw);
+      if (page["@type"] !== "WebPage") return block;
+      const english = { ...page, url: canonical, name: page.alternateName, alternateName: page.name,
+        description: details[1], inLanguage: "en" };
+      return start + JSON.stringify(english).replaceAll("<", "\\u003c") + end;
+    });
+    body = body.replaceAll('data-lang-only="zh">', 'data-lang-only="zh" hidden>')
+      .replaceAll('data-lang-only="en" hidden>', 'data-lang-only="en">');
+  }
   return head.replace(/<html lang="zh-HK">/i, '<html lang="en">') + (pathname === "/" ? englishHomeBody(body) : body);
 }
 

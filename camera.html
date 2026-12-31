@@ -10,6 +10,20 @@
     />
     <meta name="robots" content="index,follow,max-image-preview:large" />
     <link rel="canonical" href="https://plate.hk/camera.html" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "香港車牌相機辨識搜尋",
+        "alternateName": "Camera Plate Search",
+        "url": "https://plate.hk/camera.html",
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "Web",
+        "inLanguage": ["zh-HK", "en"],
+        "description": "用相機、照片或手動輸入，查詢香港車牌拍賣紀錄。",
+        "isPartOf": {"@id": "https://plate.hk/#website"}
+      }
+    </script>
     <meta property="og:site_name" content="Plate.hk" />
     <meta property="og:title" content="香港車牌相機辨識搜尋 | Plate.hk" />
     <meta
@@ -117,6 +131,12 @@
         background: var(--accent);
         color: #fff;
       }
+      html:lang(en) .camera-guide [lang="zh-HK"],
+      html:lang(zh) .camera-guide [lang="en"] { display: none; }
+      .camera-guide { margin-top: 16px; line-height: 1.6; }
+      .camera-guide h2 { font-size: 18px; margin: 0; }
+      .camera-guide p { margin: 8px 0 0; }
+      .camera-guide a { text-decoration: underline; }
       .panel {
         background: var(--panel);
         border: 1px solid var(--line);
@@ -969,8 +989,8 @@
         <a class="brand" id="brandHomeLink" href="./index.html">
           <img src="./assets/logo.svg?v=20260827-05" alt="Plate.hk Hong Kong vehicle registration marks logo" />
           <div>
-            <h1 id="title"></h1>
-            <div class="sub" id="subtitle"></div>
+            <h1 id="title">相機車牌辨識搜尋</h1>
+            <div class="sub" id="subtitle">用相機、照片或手動輸入，查詢香港車牌拍賣紀錄。</div>
           </div>
         </a>
         <div class="lang-toggle" role="group" aria-label="Language">
@@ -985,7 +1005,7 @@
         <div class="manual">
           <label id="manualLabel" class="ux-manual-label" for="manualInput">修正或輸入車牌號碼</label>
           <input id="manualInput" inputmode="latin" autocomplete="off" spellcheck="false" aria-describedby="manualHelp manualError" />
-          <button class="primary" id="manualSearchBtn" type="button"></button>
+          <button class="primary" id="manualSearchBtn" type="button">手動搜尋</button>
         </div>
         <p id="manualHelp" class="note"></p>
         <p id="manualError" role="alert"></p>
@@ -1015,7 +1035,7 @@
               <div class="v" id="m4v"></div>
             </div>
           </div>
-          <div class="note" id="privacyNote"></div>
+          <div class="note" id="privacyNote">選擇照片只會在本機預覽。按 AI 辨識才會傳送相機框內裁切圖像，或已選照片縮小後的圖像。</div>
         </div>
       </section>
 
@@ -1067,6 +1087,18 @@
             <div class="results-stack" id="results"></div>
             <div class="note" id="resultsHint" role="status" aria-atomic="true"></div>
           </section>
+        </div>
+      </section>
+      <section class="panel camera-guide">
+        <div lang="zh-HK">
+          <h2>怎樣用照片查車牌價錢？</h2>
+          <p>選擇相片或啟動相機，按「AI 辨識」後核對完整號碼，尤其是 0 和 1。讀錯字元可手動修正。直接輸入車牌搜尋毋須相機權限。</p>
+          <p>查不到紀錄不代表號碼可供申請。<a href="/prices.html">核對歷史成交價</a> · <a href="/plates/index.html">瀏覽熱門車牌</a></p>
+        </div>
+        <div lang="en">
+          <h2>How can I check a plate price from a photo?</h2>
+          <p>Choose a photo or open the camera, then select AI Scan. Check every character, especially 0 and 1. Correct any errors by hand. You can also type a plate without giving camera access.</p>
+          <p>An empty search does not establish availability. <a href="/prices.html?lang=en">Check historical prices</a> · <a href="/plates/index.html?lang=en">Browse popular plates</a></p>
         </div>
       </section>
       </main>

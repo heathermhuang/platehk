@@ -343,3 +343,28 @@ test('calendar download detects a changed schedule with the same event identifie
     expect(downloads).toBe(0);
   }
 });
+
+test('price guidance connects camera, popular marks, sources and personalized results', async ({ page }) => {
+  await page.goto('/camera.html?lang=en');
+  const help = page.locator('.camera-guide');
+  await expect(help.getByRole('heading')).toHaveText('How can I check a plate price from a photo?');
+  await page.locator('#langZh').click();
+  await expect(help.getByRole('heading')).toHaveText('怎樣用照片查車牌價錢？');
+  await page.locator('#langEn').click();
+  await help.getByRole('link', { name: 'Check historical prices' }).click();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  const priceSchema = await page.locator('script[type="application/ld+json"]').first().evaluate(el => JSON.parse(el.textContent));
+  expect(priceSchema.url).toBe(new URL('/prices.html?lang=en', page.url()).href);
+  await expect(page.getByRole('heading', { name: 'Which amounts count as sale prices?' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Check personalized plate auction results' })).toHaveAttribute('href', '/auction-results/en/personalized.html');
+  await page.getByRole('link', { name: 'Browse popular plates' }).click();
+  await page.locator('.ux-sort select').selectOption('price');
+  const amounts = await page.locator('[data-popular-card]').evaluateAll(cards => cards.map(c => Number(c.dataset.saleHkd)));
+  expect(amounts).toEqual([...amounts].sort((a, b) => b - a));
+  await page.locator('#popularQuery').fill('88');
+  await page.locator('[data-popular-card]').filter({ has: page.locator('.plate', { hasText: /^88$/ }) }).click();
+  await page.getByText('What was the latest recorded outcome?', { exact: true }).click();
+  const answer = page.locator('.answer-item').filter({ hasText: 'What was the latest recorded outcome?' });
+  await expect(answer).toContainText('Auction sale');
+  await expect(answer.getByRole('link')).toBeVisible();
+});

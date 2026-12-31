@@ -272,6 +272,27 @@ def render_guide(lang: str, dataset: str, rounds: list[dict]) -> str:
         top = max(sales, key=lambda row: row['amount_hkd'])
         mark = link(public_path(latest, lang) + '#' + anchor(top), top['mark'])
         summary += choose(' 最高成交為 ', ' Highest sale · ', lang) + mark + ' · ' + money(top['amount_hkd'])
+    guidance = ''
+    schema = []
+    if dataset == 'pvrm':
+        # Use only confirmed sales in this handout. A positive allocation fee is not a bid.
+        if sales:
+            low = min(sales, key=lambda row: row['amount_hkd'])
+            summary += choose('。最低成交為 ', '. Lowest sale · ', lang)
+            summary += link(public_path(latest, lang) + '#' + anchor(low), low['mark']) + ' · ' + money(low['amount_hkd'])
+        suffix = '?lang=en' if lang == 'en' else ''
+        prices = link('/prices.html' + suffix, choose('比較歷史成交價', 'Compare historical prices', lang))
+        availability = link('/availability.html' + suffix, choose('核對申請途徑', 'Check how to apply', lang))
+        guidance = (
+            '<section><h2>' + choose('自訂車牌拍賣結果怎樣看？', 'How do I read a personalized plate result?', lang)
+            + '</h2><p>' + choose(
+                '先核對完整組合及拍賣日期。只有「拍賣售出」才計入下列最高及最低成交價。「特別費用分配」表示無人競投，「U/S」表示未售出。兩者均不計入成交價範圍。',
+                'Match the full mark and auction date. The high and low below include auction sales only. A special-fee allocation means there was no bidder. U/S means unsold. Both are excluded from the price range.', lang)
+            + '</p><p class="auction-related">' + prices + ' ' + availability + '</p></section>')
+        schema.append({'@type': 'ItemList', 'name': heading, 'numberOfItems': len(rounds),
+                       'itemListElement': [
+                           {'@type': 'ListItem', 'position': i, 'name': title(r, lang), 'url': SITE + public_path(r, lang)}
+                           for i, r in enumerate(rounds, 1)]})
     query = choose('完整車牌號碼', 'Exact plate number', lang)
     search = choose('查詢拍牌易結果' if online else '查詢自訂車牌', 'Search online auctions' if online else 'Search personalized marks', lang)
     evidence = choose('以下只列出已核對完整手冊的場次。特別費用分配與拍賣售出分開計算。',
@@ -286,10 +307,10 @@ def render_guide(lang: str, dataset: str, rounds: list[dict]) -> str:
 <input type="hidden" name="lang" value="{choose('zh-HK', 'en', lang)}">
 <button type="submit">{search}</button>
 </form>
-<p>{note}</p>
+<p>{note}</p>{guidance}
 <section><h2>{intro} · {result}</h2><p>{summary}</p><p>{evidence}</p></section>
 <div class="auction-rounds" data-series="{dataset}">{round_cards(lang, rounds)}</div>'''
-    return shell(None, lang, heading, description, body, [], max(r['verified_on'] for r in rounds), slug=slug)
+    return shell(None, lang, heading, description, body, schema, max(r['verified_on'] for r in rounds), slug=slug)
 
 
 def round_cards(lang: str, rounds: list[dict]) -> str:
