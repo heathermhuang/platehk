@@ -1,6 +1,19 @@
 // Dates follow the Hong Kong calendar for the linked change or deployment.
 export const releaseNotes = [
   {
+    id: "search-reports-privacy",
+    date: "2026-12-31",
+    prs: [129],
+    en: {
+      title: "Search reporting privacy notice",
+      points: ["The privacy policy explains how the operator’s reporting tool uses Google Search Console data and how to revoke access. Visitors can still search without signing in."]
+    },
+    zh: {
+      title: "搜尋報告私隱說明",
+      points: ["私隱政策新增營運人員報告工具使用 Google Search Console 資料的說明和撤銷權限的方法。訪客仍可免登入查閱車牌紀錄。"]
+    }
+  },
+  {
     id: "stable-plate-history",
     date: "2026-12-30",
     prs: [128],

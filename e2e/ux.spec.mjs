@@ -118,3 +118,16 @@ test('an invalid filter attempt supersedes an in-flight discovery response',asyn
   await expect(page.locator('#decisionResults')).toContainText('Check the price');
   await page.waitForTimeout(700);await expect(page.locator('#decisionResults')).not.toContainText('OLD88');
 });
+
+test('private reporting notice follows the policy language and links to revocation settings', async ({page}) => {
+  for (const lang of ['zh', 'en']) {
+    await page.goto('/privacy.html?lang=' + lang + '#search-reports');
+    const section = page.locator('#search-reports > div:visible');
+    await expect(section).toHaveCount(1);
+    await expect(section).toHaveAttribute('lang', lang === 'zh' ? 'zh-HK' : 'en');
+    await expect(section).toContainText('PlateHK Search Reports');
+    await expect(section).toContainText('Search Console');
+    await expect(section.locator('a')).toHaveAttribute('href', 'https://myaccount.google.com/connections');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+});
