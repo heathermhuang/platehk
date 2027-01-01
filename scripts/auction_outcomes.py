@@ -222,6 +222,10 @@ def enrich_sources(data: Path, rounds: list[dict]) -> dict:
                 # The source inventory and issue summary retain the original URL.
                 row["pdf_url"] = archived_pdf_url(archive)
             record = verified.get(key[:2])
+            # A handout flag describes this event only. Remove stale evidence on rebuild.
+            row.pop("special_mark", None)
+            if dataset == "tvrm_physical" and record and isinstance(record.get("special_mark"), bool):
+                row["special_mark"] = record["special_mark"]
             correction = corrections.get(key[:2])
             if correction and original_url == correction["source_url"]:
                 if key[:2] in corrected or key[2] not in (correction["previous_amount_hkd"], correction["amount_hkd"]):

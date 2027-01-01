@@ -164,7 +164,10 @@ export async function handleMarketSignal(request, env) {
   if (plate.length > 16) return badRequest("plate too long");
   enforcePublicReadRateLimit(request, "market-signal", 90, 600);
   const payload = await loadMarketSignalShard(request, env, plate[0]);
-  const offers = activeMarketOffers(payload, plate);
+  const requestedListing = url.searchParams.get("listing_id");
+  if (requestedListing !== null && !/^n[0-9]{1,32}$/.test(requestedListing)) return badRequest("Invalid listing");
+  const offers = activeMarketOffers(payload, plate)
+    .filter(offer => !requestedListing || offer.listing_id === requestedListing);
   return jsonResponse(await publicMarketSignal(plate, payload, offers, env));
 }
 

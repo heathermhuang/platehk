@@ -707,6 +707,7 @@
                   ${escapeHtml(t("resultDataset"))}: ${escapeHtml(datasetLabel(row.dataset_key))}<br />
                   ${escapeHtml(t("resultAmount"))}: ${escapeHtml(window.PlateAuctionOutcomes.format(row, currentLang))}
                 </div>
+                ${window.PlateAuctionOutcomes.warning(row,currentLang) ? `<p>${escapeHtml(window.PlateAuctionOutcomes.warning(row,currentLang))}</p>` : ""}
                 <div class="result-actions">
                   <a href="${searchHref}">${escapeHtml(t("resultsOpenFull"))}</a>
                   ${pdfHref ? `<a href="${escapeHtml(pdfHref)}" target="_blank" rel="noopener">${escapeHtml(t("resultsOpenPdf"))}</a>` : ""}

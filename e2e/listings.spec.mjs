@@ -13,7 +13,7 @@ test('browse current offers and preserve exact paid action across filters',async
   await expect(page.locator('#offers')).toContainText('HK$18,000');
   await page.locator('#next').click();
   await expect(page).toHaveURL(/budget=20000&prefix=HK&pattern=double.*page=2/);
-  await expect(page.locator('#offers .whatsapp-action')).toHaveAttribute('href','/contact.html?plate=HK88&listing_id=n100001&lang=en');
+  await expect(page.locator('#offers .whatsapp-action')).toHaveAttribute('href',/^\/contact\.html\?plate=HK88&listing_id=n100001&lang=en&back=/);
   await expect(page.locator('#prev')).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await page.goto('/listings.html');

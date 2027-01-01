@@ -297,6 +297,7 @@ test('eligible exact and similar unlock controls count separately on exposure an
   await page.route('**/api/contact/availability',route=>route.fulfill({json:preview}));
   for(const [q,type] of [['AA88','exact'],['AA','similar']]){
     await page.goto('/?lang=en&q='+q);
+    if(type==='similar') await page.locator('#marketSignal summary').click();
     const cta=page.locator('#marketSignal a[data-market-contact]');
     await expect(cta).toBeVisible();
     await cta.scrollIntoViewIfNeeded();

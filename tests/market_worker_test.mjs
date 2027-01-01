@@ -247,6 +247,17 @@ for (const hiddenPath of [
     assert.equal(projected.offer_count, 2);
     assert.equal(projected.fresh_until, expectedExpiry);
   }
+  const selected = async id => worker.fetch(
+    new Request(expiryOrigin+'/api/market_signal?plate=TEST8&listing_id='+id),env,ctx);
+  const exact = await (await selected('n100011')).json();
+  assert.equal(exact.listing_id, 'n100011');
+  assert.deepEqual(exact.asking_prices_hkd,[98000]);
+  for (const id of ['n100012','n100099']) {
+    const missing = await (await selected(id)).json();
+    assert.equal(missing.availability_detected,false);
+    assert.equal(missing.listing_id,undefined);
+  }
+  assert.equal((await selected('invalid')).status,400);
   marketPayload = original;
 }
 

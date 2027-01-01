@@ -30,7 +30,7 @@ ROW_METADATA_FIELDS = (
     "dataset_key", "auction_key", "auction_date", "auction_date_label", "date_precision",
     "year_range", "is_lny", "pdf_url", "source_url", "source_format", "source_type", "source_sheet",
 )
-RESULT_STATE_FIELDS = ("result_status", "result_text")
+RESULT_STATE_FIELDS = ("result_status", "result_text", "special_mark")
 
 COMPACT_ROW = {field: offset for offset, field in enumerate(COMPACT_ROW_FIELDS)}
 ROW_METADATA = {field: offset for offset, field in enumerate(ROW_METADATA_FIELDS)}

@@ -4,6 +4,7 @@ import { handleApiRequest } from "./api.mjs";
 const copy = {
   en: {
     title: "Hong Kong plate auction search",
+    flagged: "The handout marks this registration as non-transferable.",
     plate: "Plate",
     match: "Match",
     exact: "Exact plate",
@@ -34,6 +35,7 @@ const copy = {
   },
   "zh-HK": {
     title: "香港車牌拍賣紀錄搜尋",
+    flagged: "本場拍賣結果註明此號碼不得轉讓。",
     plate: "車牌",
     match: "比對",
     exact: "完全相符",
@@ -86,7 +88,7 @@ function renderRow(row, labels, origin) {
     <td>${escapeHtml(date || "—")}</td>
     <td>${amount}</td>
     <td>${escapeHtml(labels.datasets[row.dataset_key] || row.dataset_key || "—")}</td>
-    <td>${escapeHtml(labels.statuses[row.result_status] || row.result_text || "—")}</td>
+    <td>${escapeHtml(labels.statuses[row.result_status] || row.result_text || "—")}${row.dataset_key === "tvrm_physical" && row.special_mark === true ? `<br>${labels.flagged}` : ""}</td>
     <td>${source ? `<a href="${escapeHtml(source)}">${labels.source}</a>` : "—"}</td>
   </tr>`;
 }

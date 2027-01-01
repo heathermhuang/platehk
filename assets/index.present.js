@@ -188,11 +188,13 @@ window.createPlateIndexPresenters = function createPlateIndexPresenters({
     const linkText = t(source.kind === "workbook" ? "viewSource" : "viewPdf");
     const sourceLabel = lang === "zh" ? "來源" : "Source";
     const plateLabel = escapeHtml(label);
+    const warning = window.PlateAuctionOutcomes.warning(row, lang);
     const shareLabel = `${escapeHtml(t("share"))} ${plateLabel}`;
     return `
       <tr data-plate="${escapeHtml(key)}" data-row-index="${index}">
         <td class="col-single" data-label="${escapeHtml(t("thSingle"))}">
           <a href="${escapeHtml(detailHref)}" aria-label="${escapeHtml(t("plateDetails"))}: ${plateLabel}">${plateLayout}</a>
+          ${warning ? `<small class="special-notice">${escapeHtml(warning)}</small>` : ""}
         </td>
         <td class="col-double" data-label="${escapeHtml(t("thDouble"))}">${doublePlate}</td>
         <td class="col-price" data-label="${escapeHtml(t("thPrice"))}">${formatPrice(row)}</td>

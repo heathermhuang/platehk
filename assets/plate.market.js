@@ -52,8 +52,21 @@
     return icon;
   };
 
+  const params = new URLSearchParams(location.search);
+  const selected = params.get('listing_id');
+  const endpoint = new URL('/api/market_signal',location.href);
+  endpoint.searchParams.set('plate',plate);
+  const report = message => {
+    const status = document.getElementById('askingSummary');
+    if (status) status.textContent = message;
+  };
+  const gone = lang==='en' ? 'Selected listing unavailable. Return to listings.' : '所選放售已失效，請返回放售頁。';
+  if (selected !== null) {
+    if (!/^n[0-9]{1,32}$/.test(selected)) { report(gone); return; }
+    endpoint.searchParams.set('listing_id',selected);
+  }
   Promise.all([
-    fetch(new URL(`../api/market_signal?plate=${encodeURIComponent(plate)}`, location.href), { cache: "no-store" }),
+    fetch(endpoint, { cache: "no-store" }),
     import("./market-freshness.mjs"),
   ])
     .then(async ([response, { freshMarketSignalDeadline, watchMarketExpiry }]) => {
@@ -61,7 +74,12 @@
       const signal = await response.json();
       const deadline = freshMarketSignalDeadline(signal);
       const sourceUrl = validSourceUrl(signal?.source_url);
-      if (deadline === null || signal.plate !== plate || !sourceUrl) return;
+      if (selected && signal.listing_id!==selected) { report(gone); return; }
+      if (!signal.availability_detected) {
+        report(lang==='en'?'No current asking price found':'暫無現時叫價');
+        return;
+      }
+      if (deadline === null || signal.plate !== plate || !sourceUrl) throw new Error('unavailable');
       const prices = Array.isArray(signal.asking_prices_hkd)
         ? signal.asking_prices_hkd.filter((value) => Number.isSafeInteger(value) && value > 0).sort((a, b) => a - b)
         : [];
@@ -69,6 +87,7 @@
         ? (prices[0] === prices.at(-1) ? money(prices[0]) : `${money(prices[0])}–${money(prices.at(-1))}`)
         : t.priceRequest;
 
+      report(price);
       const copy = node("div");
       copy.append(node("div", "market-kicker", t.kicker));
       const title = node("h2", "market-title");
@@ -86,6 +105,8 @@
       if (signal.contact_unlock_available === true) {
         const unlock = node("a", "btn primary whatsapp-action", lang === "en" ? "Unlock seller mobile — HK$99" : "解鎖賣方手機 — HK$99");
         unlock.href = `/contact.html?plate=${encodeURIComponent(plate)}&listing_id=${encodeURIComponent(signal.listing_id)}&lang=${lang}`;
+        const back=params.get('back');
+        if (back?.startsWith('/listings.html?')) unlock.href += '&back='+encodeURIComponent(back);
         actions.append(unlock);
       }
       if (signal.contact_unlock_available !== true) {
@@ -115,11 +136,13 @@
         const when = new Intl.DateTimeFormat(lang === "en" ? "en-HK" : "zh-HK", {
           dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Hong_Kong"
         }).format(observed);
+        document.getElementById("askingSummary")?.append(node("small","market-observed", "28car · "+when+" HKT"));
         copy.append(node("p", "market-observed", lang === "en"
           ? `Last seen on 28car: ${when} HKT` : `28car 最後刊登紀錄：${when}（香港時間）`));
       }
       let detach;
       function expire() {
+        report(lang==='en'?'Listing expired':'放售已過期');
         detach?.();
         card.hidden = true;
         card.replaceChildren();
@@ -138,5 +161,5 @@
       document.addEventListener("visibilitychange", dismissIfExpired);
       watchMarketExpiry(deadline, expire);
     })
-    .catch(() => {});
+    .catch(() => report(lang==='en'?'Listing data unavailable':'暫時未能讀取放售資料'));
 })();

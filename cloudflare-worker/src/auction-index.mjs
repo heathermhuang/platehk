@@ -89,6 +89,7 @@ function inflateCompleteSearchIndexRow(compact, meta) {
     source_format: rowMeta[ROW_METADATA.source_format] || null,
     source_type: rowMeta[ROW_METADATA.source_type] || null,
     source_sheet: rowMeta[ROW_METADATA.source_sheet] || null,
+    ...(typeof resultState[RESULT_STATE.special_mark] === "boolean" ? {special_mark: resultState[RESULT_STATE.special_mark]} : {}),
     result_status: resultState[RESULT_STATE.result_status] || "unknown",
     result_text: resultState[RESULT_STATE.result_text] || null,
   };

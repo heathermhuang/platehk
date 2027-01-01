@@ -153,6 +153,14 @@ def source_urls_for(rows: list[dict]) -> list[str]:
     return sorted(urls)
 
 
+def special_notice(row: dict) -> str:
+    if row.get("dataset_key") != "tvrm_physical" or row.get("special_mark") is not True:
+        return ""
+    day = html.escape(row["auction_date"])
+    return (f'<p class="special-notice"><span data-lang-only="zh">{day} 拍賣結果註明此號碼不得轉讓。</span>'
+            f'<span data-lang-only="en" hidden>The {day} handout marks this registration as non-transferable.</span></p>')
+
+
 def market_signal_html(plate_norm: str) -> str:
     # The browser checks the exact-plate API before showing live offers.
     if not re.fullmatch(r"[A-HJ-NPR-Z0-9]{1,16}", plate_norm):
@@ -476,7 +484,7 @@ def render_page(entries_by_norm: dict[str, dict], entry: dict, related: list[dic
         <tr>
           <td data-label-zh="日期" data-label-en="Date"><span data-lang-only="zh">{html.escape(date_label(row))}</span><span data-lang-only="en" hidden>{html.escape(date_label_en(row))}</span></td>
           <td data-label-zh="分類" data-label-en="Dataset"><span data-lang-only="zh">{html.escape(DATASET_LABELS[row['dataset_key']]['label_zh'])}</span><span data-lang-only="en" hidden>{html.escape(DATASET_LABELS[row['dataset_key']]['label_en'])}</span></td>
-          <td data-label-zh="金額及結果" data-label-en="Amount and outcome"><span data-lang-only="zh">{html.escape(amount_with_outcome(row))}</span><span data-lang-only="en" hidden>{html.escape(amount_with_outcome(row, 'en'))}</span></td>
+          <td data-label-zh="金額及結果" data-label-en="Amount and outcome"><span data-lang-only="zh">{html.escape(amount_with_outcome(row))}</span><span data-lang-only="en" hidden>{html.escape(amount_with_outcome(row, 'en'))}</span>{special_notice(row)}</td>
           <td data-label-zh="來源" data-label-en="Source">{source_link_html(row)}<br><a data-preserve-lang href="../?q={plate_norm}" {copy_attrs('完整站內紀錄', 'Full search')}>完整站內紀錄</a></td>
         </tr>
         """
@@ -723,7 +731,7 @@ def render_page(entries_by_norm: dict[str, dict], entry: dict, related: list[dic
         </div>
       </div>
 
-{market_section}      <div class="grid">
+{next((special_notice(row) + source_link_html(row) for row in sorted(entry["rows"], key=lambda r: r["auction_date"], reverse=True) if special_notice(row)), "")}{market_section}      <div class="grid">
         <div class="stack">
           <div class="card">
             <h2 {copy_attrs('拍賣紀錄', 'Auction Records')}>拍賣紀錄</h2>

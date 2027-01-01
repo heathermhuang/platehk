@@ -64,3 +64,33 @@
   .decision-main .market-card .market-title { font-size: 1rem !important; }
   .decision-main .market-card .market-observed { margin-bottom: 12px; }
 }
+
+.buyer-summary { margin:16px 0; border-block:2px solid var(--ink); padding:14px 0; }
+.buyer-summary dl { display:grid; grid-template-columns:1fr 1fr 1.35fr; gap:16px; margin:0; }
+.buyer-summary dt { color:var(--muted); font-size:14px; font-weight:600; }
+.buyer-summary dd { margin:6px 0 0; line-height:1.45; }
+.buyer-summary dd > *, .buyer-comparison td > * { display:block; margin-top:4px; }
+.buyer-summary > a, .special-notice { display:block; margin-top:8px; font-size:14px; }
+.special-notice { color:#794108; }
+#askingSummary { font-weight:700; font-size:1.2rem; }
+#askingSummary small { display:block; font-size:13px; font-weight:400; line-height:1.45; }
+.buyer-summary a, .buyer-summary dd, .buyer-comparison td { overflow-wrap:anywhere; }
+.comparison-table.buyer-comparison { white-space:normal; table-layout:fixed; line-height:1.5; }
+.buyer-comparison th:first-child { width:17%; overflow-wrap:anywhere; }
+.buyer-comparison td { vertical-align:top; }
+.buyer-comparison th[scope=row] a { display:inline-block; color:var(--plate-ink); background:var(--plate-fill); border:2px solid var(--plate-ink); padding:4px 8px; font:bold 17px monospace; text-decoration:none; border-radius:4px; max-width:100%; }
+.buyer-summary dd, .buyer-comparison td { font-variant-numeric:tabular-nums; }
+.buyer-comparison small { color:var(--muted); font-size:13px; }
+.buyer-comparison .previous-sale { border-top:1px solid var(--line); padding-top:8px; }
+[data-info-page="listings"] .lookup-shortcuts { grid-template-columns:repeat(2,minmax(0,1fr)); }
+@media (max-width:760px) {
+  .buyer-summary dl { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+  .buyer-summary dl > div:last-child { grid-column:1/-1; border-top:1px solid var(--line); padding-top:10px; }
+  .buyer-comparison thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  .buyer-comparison, .buyer-comparison tbody, .buyer-comparison tr { display:block; }
+  .buyer-comparison tr { margin-bottom:16px; border-top:2px solid var(--ink); }
+  .buyer-comparison tr th:first-child, .buyer-comparison tr td { display:block; width:100%; padding:10px 0; }
+  .buyer-comparison td::before { content:attr(data-label); display:block; color:var(--muted); font-size:14px; margin-bottom:4px; }
+  #shortlistItems .decision-actions { gap:8px; margin:12px 0; }
+  #shortlistItems label { display:flex; align-items:center; gap:6px; }
+}

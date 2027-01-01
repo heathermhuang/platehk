@@ -163,5 +163,9 @@ test('shortlist comparisons preserve readable row headers and source links', asy
   const source = page.locator('#shortlistComparison tbody tr').last().getByRole('link',{name:'Check source',exact:true});
   await source.focus();
   await expect(source).toBeInViewport();
-  await expect.poll(() => page.locator('#shortlistComparison .table-wrap').evaluate(el=>el.scrollLeft)).toBeGreaterThan(0);
+  // Mobile cards keep every field visible without horizontal scrolling.
+  const box=await source.boundingBox();
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x+box.width).toBeLessThanOrEqual(375);
+  await expect(page.locator('#shortlistComparison tbody tr').first()).toHaveCSS('display','block');
 });

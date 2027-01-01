@@ -7,6 +7,9 @@ import { EVENT_FEED_TIMEOUT_MS, readAuctionEventFeed } from './auction-event-fee
 import { trustedAuctionEventUrl } from './auction-event-range.mjs';
 import { withRequestDeadline } from './request-deadline.mjs';
 import { loadResultPage, readResultPage, readResultRows } from './auction-result-page.mjs';
+import { flaggedSource, syncBudgetLinks, browseReturn, comparableSummary, money } from './buyer.mjs';
+import { requestMarketSignals } from './market-request.mjs';
+import { freshMarketSignalDeadline, watchMarketExpiry } from './market-freshness.mjs';
 import { createShortlist } from './decision-shortlist.mjs';
 const lang = new URLSearchParams(location.search).get('lang') === 'en' ? 'en' : 'zh';
 const text = (zh,en) => lang === 'en' ? en : zh;
@@ -87,6 +90,8 @@ function rowCard(row,reason='') {
   const plate=plateOf(row); const card=make('article',null,'decision-result');
   const heading=make('h3');const href=/^\/plates\/[A-Z0-9]+\.html$/.test(row.detail_path||'') ? row.detail_path+`?lang=${lang}` : detailHref(plate);const plateLink=link('',href);plateLink.append(make('span',row.single_line||plate,'plate'));add(heading,plateLink);card.append(heading);
   card.append(make('p',priceOf(row)),make('p',`${(lang==='zh' && row.auction_date_label) || row.year_range || row.auction_date || text('日期未提供','Date unavailable')} · ${datasetName(row.dataset_key)}`));
+  const restriction=window.PlateAuctionOutcomes.warning(row,lang);
+  if(restriction) card.append(make('p',restriction,'special-notice'));
   if(reason)card.append(make('p',reason,'decision-note'));
   const actions=make('div',null,'decision-actions'); const source=sourceUrl(row);
   if(source)actions.append(link(text('核對來源','Check source'),source)); else actions.append(make('span',text('來源未連結','Source not linked')));
@@ -120,6 +125,10 @@ function discoveryFeedback(message, hasResults = false) {
  if (jump) jump.hidden = !hasResults;
 }
 if(filtersForm) {
+ const budgetNote=make('p',null,'decision-note');
+ budgetNote.id='budgetNotice';
+ filtersForm.before(budgetNote);
+ syncBudgetLinks(true,lang);
  const examples = document.querySelector('[data-label-en="Budget examples"]');
  if (examples) examples.setAttribute('aria-label', examples.dataset[lang === 'en' ? 'labelEn' : 'labelZh']);
  document.querySelector('#discoveryJump')?.addEventListener('click', () => {
@@ -128,8 +137,10 @@ if(filtersForm) {
  const params=new URLSearchParams(location.search);
  document.querySelector('#decisionQuery').value=params.get('q')||'';
  for(const key of [...filterKeys,'dataset']){const control=filtersForm.elements.namedItem(key);if(control&&params.has(key))control.value=params.get(key);}
+ const advanced=filtersForm.querySelector('details');
+ if(advanced && [...advanced.querySelectorAll('[name]')].some(input=>params.get(input.name) && params.get(input.name)!=='all')) advanced.open=true;
  filtersForm.addEventListener('submit',event=>{event.preventDefault();loadDiscovery(1);});
- filtersForm.addEventListener('reset',()=>{discoveryController?.abort();discoveryVersion++;document.querySelector('#decisionResults').replaceChildren();document.querySelector('#queryHelp').textContent='';discoveryFeedback('');document.querySelector('#decisionPrev').hidden=document.querySelector('#decisionNext').hidden=true;history.replaceState({},'',`?lang=${lang}`);});
+ filtersForm.addEventListener('reset',()=>{discoveryController?.abort();discoveryVersion++;document.querySelector('#decisionResults').replaceChildren();document.querySelector('#queryHelp').textContent='';discoveryFeedback('');document.querySelector('#decisionPrev').hidden=document.querySelector('#decisionNext').hidden=true;history.replaceState({},'',`?lang=${lang}`);syncBudgetLinks(true,lang);});
  for(const button of document.querySelectorAll('[data-budget]'))button.addEventListener('click',()=>{filtersForm.elements.namedItem('max_amount').value=button.dataset.budget;loadDiscovery(1);});
  if(params.get('q')||filterKeys.some(key=>params.get(key)))loadDiscovery(Number(params.get('page')));
 }
@@ -140,6 +151,7 @@ function setDiscoveryUrl(params) {
  state.delete('sort');
  state.set('lang', lang);
  history.replaceState({}, '', `?${state}`);
+ syncBudgetLinks(true,lang);
 }
 
 async function loadDiscovery(requestedPage, submittedFilters = new FormData(filtersForm)) {
@@ -219,6 +231,78 @@ async function loadDiscovery(requestedPage, submittedFilters = new FormData(filt
   if (discoveryController === controller) discoveryController = null;
  }
 }
+const pending = text('讀取中…','Loading…');
+const unavailable = text('資料暫時未能讀取','Data unavailable');
+function writeOutcome(host,row) {
+  host.replaceChildren();
+  if (!row) {
+    host.textContent=text('沒有收錄紀錄','No indexed record');
+    return;
+  }
+  host.append(make('strong',priceOf(row)),make('span',row.year_range || row.auction_date));
+  const warning=window.PlateAuctionOutcomes.warning(row,lang);
+  if(warning && !host.closest('.buyer-summary')) host.append(make('span',warning,'special-notice'));
+  const source=sourceUrl(row);
+  if(source) host.append(link(text('核對來源','Check source'),source));
+}
+
+function priceSummary(query, before) {
+  const summary=make('section',null,'buyer-summary');
+  summary.setAttribute('aria-label',text('價錢概覽','Price summary'));
+  const grid=make('dl');
+  for(const [id,title] of [
+    ['latestSummary',text('最近拍賣結果','Latest auction outcome')],
+    ['askingSummary',text('目前叫價','Current asking price')],
+    ['comparableSummary',text('相似車牌成交','Comparable sales')]
+  ]) {
+    const value=make('dd',pending);
+    value.id=id;
+    grid.append(add(make('div'),make('dt',title),value));
+  }
+  summary.append(grid);
+  const warning=flaggedSource(query,lang);
+  if (warning) summary.append(link(warning.label,warning.url));
+  const params=new URLSearchParams(location.search);
+  const back=browseReturn(params,lang);
+  if(back) summary.append(link(text('返回放售','Back to listings'),back));
+  before.before(summary);
+}
+
+// Keep the latest outcome even when an earlier event is the last confirmed sale.
+async function includePreviousSale(host, query, first, signal) {
+  if(!first.rows.length || first.rows[0].result_status==='sold') return;
+  const extra=make('div',null,'previous-sale');
+  host.append(extra);
+  try {
+    let result=first;
+    for(let page=1; ;page++) {
+      const sale=result.rows.find(row=>row.result_status==='sold' && row.amount_hkd>0);
+      if(sale) {
+        extra.append(make('small',text('最近成交','Last confirmed sale')));
+        writeOutcome(addTo(extra,'div'),sale);
+        return;
+      }
+      const expected=Math.min(DECISION_PAGE_SIZE, first.total-(page-1)*DECISION_PAGE_SIZE);
+      if(result.rows.length!==expected) throw new Error('Incomplete history page');
+      if(page*DECISION_PAGE_SIZE>=first.total) {
+        extra.textContent=text('未有已核實成交','No confirmed sale in these records');
+        return;
+      }
+      result=readResultPage(await getJson('/api/search?'+new URLSearchParams({
+        dataset:'all',q:query,mode:'exact',sort:'date_desc',page_size:DECISION_PAGE_SIZE,page:page+1
+      }),signal));
+      if(result.total!==first.total || !result.rows.length || result.rows.some(row=>plateOf(row)!==query)) throw Error();
+    }
+  } catch {
+    if(!signal?.aborted) extra.textContent=text('較早成交資料未能讀取','Earlier sale data unavailable');
+  }
+}
+function addTo(host,tag) {
+  const el=make(tag);
+  host.append(el);
+  return el;
+}
+
 async function loadHistory(plate,host,requestedPage=1){
  const started=performance.now();
  let retryPage = requestedPage;
@@ -231,18 +315,27 @@ async function loadHistory(plate,host,requestedPage=1){
    return getJson(`/api/search?${params}`);
   }, {page: requestedPage, pageSize: DECISION_PAGE_SIZE});
   const { page, totalPages } = result;
+  if(page===1 && document.getElementById('latestSummary')) {
+    const panel=document.getElementById('latestSummary');
+    writeOutcome(panel,result.rows[0]);
+    includePreviousSale(panel,plate,result);
+  }
   host.replaceChildren(make('h2',text(`${plate} · ${result.total} 筆歷史紀錄`,`${plate} · ${result.total} historical record${result.total===1?'':'s'}`)));
   if(!result.rows.length)noHistory(host);
   const list=make('div',null,'decision-results');result.rows.forEach(row=>list.append(rowCard(row)));host.append(list);
   const nav=make('div',null,'decision-actions');for(const [n,label] of [[page-1,text('上一頁','Previous')],[page+1,text('下一頁','Next')]]){if(n<1||n>totalPages)continue;const b=make('button',label);b.addEventListener('click',()=>loadHistory(plate,host,n));nav.append(b);}host.append(nav);refreshSaveButtons();
   window.PlateAnalytics?.lookup?.({plate, result_count:Number(result.total), exact_match:result.rows.length>0, dataset:'all', action:'plate_history', page_number:page, duration_ms:performance.now()-started});
- }catch{window.PlateAnalytics?.lookupError?.({plate,dataset:'all',action:'plate_history',page_number:retryPage,error_kind:'history_failed'});requestError(host,()=>loadHistory(plate,host,retryPage));}
+ }catch{
+  if(requestedPage===1 && document.getElementById('latestSummary')) document.getElementById('latestSummary').textContent=unavailable;
+  window.PlateAnalytics?.lookupError?.({plate,dataset:'all',action:'plate_history',page_number:retryPage,error_kind:'history_failed'});requestError(host,()=>loadHistory(plate,host,retryPage));}
 }
 async function loadComparables(plate,host) {
  host.replaceChildren(make('h2',text('相似歷史成交','Comparable historical sales')));
  const content=make('div');host.append(content);
  try{const result=await getJson(`/api/comparables?q=${encodeURIComponent(plate)}`);
   const rows=readResultRows(result);
+  const summary=document.getElementById('comparableSummary');
+  if(summary) summary.textContent=comparableSummary(result,lang);
   const traditionalPattern=result.cohort==='traditional_pattern_same_number_prefix_tier';
   content.append(make('p',traditionalPattern
     ? text('只比較完整相同數字、同字首級別的兩字母傳統形式車牌；每個其他車牌只取最近一次有價成交。這是結構比較，不代表官方分類、現時估價或放售證明。','Only two-letter traditional-pattern marks with the same full number and prefix tier are compared, using each other plate’s latest priced sale. This structural comparison is not an official classification, current valuation or listing.')
@@ -307,7 +400,11 @@ async function loadComparables(plate,host) {
    });
    content.append(more);
   }
- }catch{requestError(content,()=>loadComparables(plate,host));}
+ }catch{
+   const summary=document.getElementById('comparableSummary');
+   if(summary) summary.textContent=unavailable;
+   requestError(content,()=>loadComparables(plate,host));
+ }
 }
 if (['plate', 'shortlist'].includes(document.body.dataset.decisionPage)) {
   const watch = make('div');
@@ -322,13 +419,20 @@ if((staticDetail||document.body.dataset.decisionPage==='plate')&&validQuery(quer
  if(document.body.dataset.decisionPage==='plate'){const heading=document.querySelector(`main h1[data-lang-only=${lang}]`);if(heading)heading.textContent=`${query} · ${text('歷史拍賣紀錄','Auction history')}`;}
  const historyHost=document.querySelector('#plateHistory');
  if(historyHost) {
+   priceSummary(query,document.getElementById('listingWatch') || historyHost);
    loadHistory(query,historyHost);
    const offer = make('section',null,'market-card');
    offer.dataset.marketCard = '';
    offer.dataset.plate = query;
    offer.hidden = true;
    historyHost.before(offer);
-   import('./plate.market.js').catch(() => offer.remove());
+   const member=new URLSearchParams(location.search).get('member');
+   const price=document.getElementById('askingSummary');
+   if(member!==null) {
+     price.textContent=text('連車放售 · ','Vehicle included · ');
+     if (/^[a-f0-9-]{36}$/.test(member)) price.append(link(text('私下查詢','Private enquiry'),
+       'https://my.plate.hk/?'+new URLSearchParams({lang,offer:member})));
+   } else import('./plate.market.js').catch(() => {offer.remove();price.textContent=unavailable;});
  }
  const host=staticDetail || document.querySelector('#plateComparables');
  if(host){const controls=make('div',null,'decision-actions');if(!historyHost)controls.append(saveButton(query));controls.append(link(text('我的清單及比較','My shortlist and comparison'),`/shortlist.html?lang=${lang}`));const heroActions=staticDetail?document.querySelector("main .hero .actions"):null;if(heroActions)heroActions.append(controls);else host.before(controls);loadComparables(query,host);refreshSaveButtons();}
@@ -354,16 +458,75 @@ document.querySelector('#compareSelected')?.addEventListener('click',async()=>{
  if(!plates.length||plates.length>4){host.replaceChildren(make('p',text('請選 1 至 4 個車牌。','Select one to four plates.')));return;}
  const request = new AbortController();
  comparisonRequest = request;
- host.replaceChildren(make('p',text('讀取比較中…','Loading comparison…')));
- const records = await Promise.allSettled(plates.map(async q => {
-   const params = new URLSearchParams({dataset:'all',q,mode:'exact',sort:'date_desc',page_size:'1'});
-   return readResultPage(await getJson('/api/search?' + params, request.signal), 0);
- }));
- if (comparisonRequest !== request) return;
- comparisonRequest = null;
- host.replaceChildren(make('h2',text('最近一次歷史拍賣結果（不是現時估價）','Latest historical auction results (not current valuations)')));
- const wrap=make('div',null,'table-wrap');const table=make('table',null,'comparison-table');const head=make('tr');for(const value of [text('車牌','Plate'),text('歷史金額及結果','Historical amount and outcome'),text('日期','Date'),text('資料集','Dataset'),text('來源','Source')]){const th=make('th',value);th.scope='col';head.append(th);}const thead=make('thead');thead.append(head);table.append(thead);const tbody=make('tbody');
- records.forEach((record,i)=>{const tr=make('tr');tr.append(add(make('th'),link(plates[i],detailHref(plates[i]))));const row=record.status==='fulfilled'?record.value.rows?.[0]:null;if(row){for(const value of [priceOf(row),row.year_range||row.auction_date,datasetName(row.dataset_key)])tr.append(make('td',value));const cell=make('td');const source=sourceUrl(row);cell.append(source?link(text('核對來源','Check source'),source):make('span',text('未提供','Unavailable')));tr.append(cell);}else{const cell=make('td',record.status==='rejected'?text('未能讀取，請重試比較。','Could not load; retry comparison.'):text('沒有收錄紀錄，不代表未分配。','No indexed record; this does not establish availability.'));cell.colSpan=4;tr.append(cell);}tbody.append(tr);});table.append(tbody);wrap.append(table);host.append(wrap);refreshSaveButtons();track('compare_view',{result_count:plates.length});
+ const loading=make('p',text('讀取比較中…','Loading comparison…'));
+ const table=make('table',null,'comparison-table buyer-comparison');
+ const labels=[text('車牌','Plate'),text('最近拍賣結果','Latest auction outcome'),
+   text('目前叫價','Current asking price'),text('相似車牌成交','Comparable sales')];
+ const header=addTo(addTo(table,'thead'),'tr');
+ for(const label of labels) {
+   const th=make('th',label);
+   th.scope='col';
+   header.append(th);
+ }
+ const tbody=addTo(table,'tbody');
+ const cells=plates.map(plate=>{
+   const row=addTo(tbody,'tr');
+   const mark=addTo(row,'th');
+   mark.scope='row';
+   mark.append(link(plate,detailHref(plate)));
+   const values=labels.slice(1).map(label=>{
+     const td=addTo(row,'td');
+     td.dataset.label=label;
+     td.textContent=pending;
+     return td;
+   });
+   return {plate, history:values[0],ask:values[1],comparables:values[2]};
+ });
+ host.replaceChildren(make('h2',text('叫價與歷史拍賣結果','Asking prices and historical auction results')),loading,table);
+ track('compare_view',{result_count:plates.length});
+ const signal=request.signal;
+ // One no-store batch. A missing response for a mark is never a zero price.
+ const market=requestMarketSignals(plates,{signal}).then(offers=>{
+   if(signal.aborted) return;
+   for(const {plate,ask} of cells) {
+     const offer=offers.find(o=>o.plate===plate);
+     const expires=freshMarketSignalDeadline(offer);
+     if(!offer || !expires) {
+       ask.textContent=offer ? text('已過期','Expired') : text('未有可核對的叫價','No verified asking data');
+       continue;
+     }
+     const prices=(offer.asking_prices_hkd||[]).filter(n=>Number.isSafeInteger(n)&&n>0);
+     ask.textContent=prices.length ? [...new Set([Math.min(...prices),Math.max(...prices)])].map(money).join('–') : text('面議','Price on request');
+     const seen=new Date(offer.observed_at);
+     if(Number.isFinite(seen.getTime())) ask.append(make('small','28car · '+seen.toLocaleString(lang==='en'?'en-HK':'zh-HK',{timeZone:'Asia/Hong_Kong',dateStyle:'medium',timeStyle:'short'})+' HKT'));
+     const stop=watchMarketExpiry(expires,()=>{ask.textContent=text('已過期','Expired');});
+     signal.addEventListener('abort',stop,{once:true});
+   }
+ }).catch(()=>{if(!signal.aborted) for(const {ask} of cells) ask.textContent=unavailable;});
+ async function readColumn({plate,history,comparables}) {
+   try {
+     const params=new URLSearchParams({dataset:'all',q:plate,mode:'exact',sort:'date_desc',page_size:DECISION_PAGE_SIZE,page:1});
+     const result=readResultPage(await getJson('/api/search?'+params,signal),0);
+     if(signal.aborted) return;
+     writeOutcome(history,result.rows[0]);
+     if(result.rows.length) history.append(make('small',datasetName(result.rows[0].dataset_key)));
+     const flagged=flaggedSource(plate,lang);
+     if(flagged && !result.rows[0]?.special_mark) history.append(link(flagged.label,flagged.url));
+     await includePreviousSale(history,plate,result,signal);
+   } catch { if(!signal.aborted) history.textContent=unavailable; }
+   if(signal.aborted) return;
+   try {
+     const result=await getJson('/api/comparables?q='+encodeURIComponent(plate),signal);
+     if(!signal.aborted) comparables.textContent=comparableSummary(result,lang);
+   } catch { if(!signal.aborted) comparables.textContent=unavailable; }
+ }
+ const queue=cells.slice();
+ async function next() {
+   while(queue.length && !signal.aborted) await readColumn(queue.shift());
+ }
+ await Promise.all([market,next(),next()]);
+ loading.remove();
+
 });
 addEventListener('storage', event => {
  if (shortlist.syncStorageEvent(event)) {

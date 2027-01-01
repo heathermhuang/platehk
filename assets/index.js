@@ -40,6 +40,7 @@
       const searchNoteEl = document.getElementById("searchNote");
       const searchHistoryEl = document.getElementById("searchHistory");
       const issuePanelEl = document.getElementById("issuePanel");
+      const answer = document.getElementById("exactAnswer");
       const marketSignalEl = document.getElementById("marketSignal");
       const langZhEl = document.getElementById("langZh");
       const langEnEl = document.getElementById("langEn");
@@ -188,7 +189,7 @@
         updateIssueView: forwardUpdateIssueView,
         refreshIssuePanel: () => renderIssuePanel({ selectedIssue: issueEl.value }),
         rememberSearchQuery: preferences.rememberSearchQuery,
-        onResultsInvalidated: () => marketFlow.clear(),
+        onResultsInvalidated: () => { answer.hidden = true; marketFlow.clear(); },
         datasetKeys,
         qEl,
         issueEl,
@@ -794,7 +795,41 @@
         return resolvedLabel;
       }
 
+      function renderExactAnswer(list) {
+        const query = normalizePlate(qEl.value);
+        answer.replaceChildren();
+        answer.hidden = true;
+        if (!query) return;
+        const matches = list.filter(row => describePlateMark(row).key === query);
+        if (!matches.length) return;
+        const row = matches.reduce((a,b) => a.auction_date >= b.auction_date ? a : b);
+        const mark = document.createElement("a");
+        mark.href = "/plate.html?" + new URLSearchParams({q:query, lang:currentLang});
+        mark.textContent = describePlateMark(row).label;
+        const amount = document.createElement("strong");
+        amount.textContent = window.PlateAuctionOutcomes.amount(row);
+        const info = document.createElement("span");
+        info.textContent = window.PlateAuctionOutcomes.label(row,currentLang) + " · " + formatAuctionDate(row);
+        answer.append(mark,amount,info);
+        const url = sourceLinks.forRow(row).href;
+        if (url) {
+          const source = document.createElement("a");
+          source.href = url;
+          source.textContent = currentLang === "en" ? "Check source" : "核對來源";
+          answer.append(source);
+        }
+        const warning = window.PlateAuctionOutcomes.warning(row,currentLang);
+        if (warning) {
+          const note = document.createElement("small");
+          note.className = "special-notice";
+          note.textContent = warning;
+          answer.append(note);
+        }
+        answer.hidden = false;
+      }
+
       function render(list, totalCount, modeText, options = {}) {
+        renderExactAnswer(options.state ? [] : list);
         if (options.state) {
           renderedRows = []; renderedTotalCount = 0;
           resultsContextEl.hidden = true;

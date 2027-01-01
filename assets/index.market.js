@@ -240,13 +240,19 @@ window.createPlateMarketFlow = function createPlateMarketFlow({
       if (deadline === null) currentSignals.delete(plate);
       else nextExpiry = Math.min(nextExpiry, deadline);
     }
+    if (!currentSignals.has(currentQuery) && ['eligible','listed'].includes(lastStatus)) showStatus('stale');
     if (!currentSignals.size) {
       hideSignals();
       return;
     }
     const query=currentQuery;
     const visibleSignals = Array.from(currentSignals.values()).sort((a,b)=>Number(normalizePlate(b.plate)===query)-Number(normalizePlate(a.plate)===query)).slice(0, MAX_VISIBLE_SIGNALS);
-    marketSignalEl.innerHTML = `<div class="market-signal-list">${visibleSignals.map(signalMarkup).join("")}</div>`;
+    const content = `<div class="market-signal-list">${visibleSignals.map(signalMarkup).join("")}</div>`;
+    const similar = normalizePlate(visibleSignals[0].plate) !== query;
+    const summary = getCurrentLang() === "en" ? "Show similar listing" : "查看相似車牌放售";
+    marketSignalEl.innerHTML = similar
+      ? `<details><summary>${summary} · ${escapeHtml(currentPlateLabels.get(visibleSignals[0].plate) || visibleSignals[0].plate)}</summary>${content}</details>`
+      : content;
     marketSignalEl.hidden = false;
     syncRowActions();
     const primary = visibleSignals[0];
@@ -401,7 +407,7 @@ window.createPlateMarketFlow = function createPlateMarketFlow({
       autoOpenHandled = true;
       if (shouldAutoOpen) {
         const queryPlate = normalizePlate(query);
-        const signal = currentSignals.get(queryPlate) || currentSignals.values().next().value;
+        const signal = currentSignals.get(queryPlate);
         if (signal?.inquiry_enabled) openModal(signal.plate);
       }
     } catch (error) {
