@@ -14,5 +14,11 @@
   const amount = row => status(row) === 'unsold' || row?.amount_hkd == null
     ? '—' : `HK$${Number(row.amount_hkd).toLocaleString('en-HK')}`;
   const format = (row, lang = 'zh') => `${amount(row)} · ${label(row, lang)}`;
-  globalThis.PlateAuctionOutcomes = Object.freeze({ status, label, amount, format });
+  function warning(row, lang) {
+    if (row?.dataset_key !== 'tvrm_physical' || row.special_mark !== true) return '';
+    return lang === 'en'
+      ? 'The ' + row.auction_date + ' handout marks this registration as non-transferable.'
+      : row.auction_date + ' 拍賣結果註明此號碼不得轉讓。';
+  }
+  globalThis.PlateAuctionOutcomes = Object.freeze({ status, label, amount, format, warning });
 })();

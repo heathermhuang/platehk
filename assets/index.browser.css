@@ -209,7 +209,8 @@ html[lang=en] .data-browser [data-growth-lang=zh] { display: none !important; }
   .data-browser #resultsTable td { display: block; width: auto !important; min-height: 0; min-width: 0; padding: 0 !important; border: 0 !important; background: transparent !important; }
   .data-browser #resultsTable td::before { display: none; }
   .data-browser #resultsTable .col-single { grid-area: single; align-self: center; }
-  .data-browser #resultsTable .col-price { grid-area: price; text-align: right; align-self: center; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; background: transparent !important; border-radius: 0; }
+  .data-browser #resultsTable .col-price .badge { max-width:100%; white-space:normal; overflow-wrap:anywhere; text-align:right; line-height:1.3; }
+  .data-browser #resultsTable .col-price { justify-self:stretch; grid-area: price; text-align: right; align-self: center; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; background: transparent !important; border-radius: 0; }
   .data-browser #resultsTable .col-date { grid-area: date; align-self: end; padding: 0 !important; border: 0 !important; }
   .data-browser #resultsTable .col-category { grid-area: category; align-self: start; }
   .data-browser #resultsTable .col-source { grid-area: source; align-self: center; }
@@ -283,4 +284,40 @@ html[lang=en] .data-browser [data-growth-lang=zh] { display: none !important; }
   .data-browser .market-signal .market-title { font-size: 16px; gap: 6px; margin: 6px 0; }
   .data-browser .market-facts { margin-top: 6px; gap: 3px; flex-direction: column; align-items: start; }
   .data-browser .market-facts span { min-height: 20px; padding: 0; background: none; border: none; }
+}
+
+/* The answer stays ahead of offers even when the market request resolves first. */
+#exactAnswer:not([hidden]) {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center;
+  gap:6px 12px; margin-bottom:16px; padding:14px 16px;
+  background:var(--surface); border-block:2px solid var(--ink); font-size:14px;
+}
+#exactAnswer a:first-child {
+  justify-self:start; max-width:100%; overflow-wrap:anywhere; color:var(--plate-ink);
+  background:var(--plate-fill); border:2px solid var(--plate-ink); border-radius:4px;
+  padding:4px 12px; font:bold 1.2rem monospace; text-decoration:none;
+}
+#exactAnswer strong { font-size:clamp(1.1rem,5vw,1.5rem); text-align:right; }
+#exactAnswer a:last-of-type:not(:first-child) { text-align:right; }
+.data-browser .special-notice { display:block; grid-column:1/-1; margin-top:6px; font-size:13px; line-height:1.45; color:#794108; white-space:normal; }
+.data-browser #marketSignal:has(details:not([open])) { background:transparent; border:1px solid var(--line); padding:0 12px; }
+.data-browser #marketSignal summary, .lookup-extras summary { cursor:pointer; min-height:44px; padding-block:10px; color:var(--accent); }
+.data-browser .lookup-extras { font-size:13px; }
+@media (max-width:760px) {
+  .data-browser .topbar { margin-bottom:8px; padding-bottom:8px; }
+  .data-browser .lookup-shortcuts { grid-template-columns:repeat(2,minmax(0,1fr)); margin-block:0 10px; }
+  /* Both destinations remain in the shared More menu. */
+  .data-browser .lookup-shortcuts a:is([href^="/prices.html"],[href^="/availability.html"]) { display:none; }
+  .data-browser .record-pane { margin-top:12px; }
+  .data-browser #record-search { padding:10px 12px 2px; }
+  .data-browser .lookup-extras #updatedAt { white-space:normal; padding-bottom:10px; }
+  .data-browser #listingWatch:not([hidden]) { float:right; margin:0; }
+  .data-browser #listingWatch button { margin:0; }
+  .data-browser .records-heading { margin-bottom:4px; }
+  .data-browser #resultsTable tbody tr { padding-block:12px; }
+  .data-browser #exactAnswer { padding:12px; }
+  .data-browser .controls { row-gap:6px; }
+}
+@media (max-width:360px) {
+  .data-browser #listingWatch:not([hidden]) { float:none; }
 }

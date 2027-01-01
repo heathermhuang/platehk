@@ -305,6 +305,8 @@ test.describe("Plate.hk browser journeys", () => {
     await page.locator("#issue").selectOption({ index: 1 });
     await expect(page).toHaveURL(/issue=/);
     await waitForResultRows(page, 2);
+    // The URL changes before the new issue replaces the previous dataset rows.
+    await expect(page.locator('#resultsTableWrap')).toHaveClass(/mode-issue/);
     const issueLayout = await readResultTableLayout(page);
     expect(issueLayout.mode).toContain("mode-issue");
     expect(issueLayout.documentScrollWidth).toBeLessThanOrEqual(issueLayout.viewportWidth);

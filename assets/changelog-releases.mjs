@@ -1,6 +1,27 @@
 // Dates follow the Hong Kong calendar for the linked change or deployment.
 export const releaseNotes = [
   {
+    id: "plate-search-and-buyer-comparison",
+    date: "2027-01-01",
+    prs: [136],
+    en: {
+      title: "Check the exact plate and compare asking prices",
+      points: [
+        "See the matching auction result before offers for similar plates. Open a linked auction row and check any transfer restriction recorded in its handout.",
+        "Compare asking prices with confirmed sales and comparable plates. Switch between listings and auction history with the same budget and prefix.",
+        "Compare up to four saved plates and return to your filtered listings. The HK$99 fee unlocks the advertised mobile number for the selected listing."
+      ]
+    },
+    zh: {
+      title: "先看車牌拍賣紀錄，再比較放售叫價",
+      points: [
+        "先查看完全相同的車牌及拍賣結果，再按需要展開相似車牌放售。直接前往拍賣紀錄，核對手冊列明的轉讓限制。",
+        "比較現時叫價、已核實的成交價和相似車牌的成交紀錄。切換放售與拍賣紀錄時，可保留預算和字首。",
+        "一次比較最多四個收藏車牌，並可返回已篩選的放售清單。HK$99 可解鎖所選放售資料列明的賣方手機號碼。"
+      ]
+    }
+  },
+  {
     id: "auction-reports-and-guides",
     date: "2026-12-31",
     prs: [135],

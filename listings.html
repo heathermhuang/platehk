@@ -15,8 +15,13 @@
 <div data-info-shell-header></div>
 <main class="decision-main" id="main-content">
   <h1 data-copy-zh="現時放售車牌" data-copy-en="Current plate listings">現時放售車牌</h1>
-  <p data-lang-only="zh">以下為叫價。請向賣方確認是否仍然放售及能否轉名。<a data-preserve-lang href="/discover.html">查閱歷史拍賣金額</a></p>
-  <p data-lang-only="en" hidden>These are asking prices. Confirm availability and transfer eligibility with the seller. <a data-preserve-lang href="/discover.html">Browse historical auction prices</a></p>
+  <nav class="lookup-shortcuts" aria-label="Plate prices">
+    <a aria-current="page" data-copy-zh="現時放售" data-copy-en="For sale now" href="/listings.html">現時放售</a>
+    <a data-history-budget data-copy-zh="拍賣紀錄" data-copy-en="Auction history" href="/discover.html">拍賣紀錄</a>
+  </nav>
+  <p id="budgetNotice" class="decision-note" hidden></p>
+  <p data-lang-only="zh">以下為叫價。請向賣方確認是否仍然放售及能否轉名。</p>
+  <p data-lang-only="en" hidden>These are asking prices. Confirm availability and transfer eligibility with the seller.</p>
   <form id="filters">
     <div class="decision-filters">
       <label><span data-copy-zh="最高叫價 HK$" data-copy-en="Maximum asking price HK$"></span>

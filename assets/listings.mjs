@@ -1,3 +1,4 @@
+import {flaggedSource,listingReturn,syncBudgetLinks} from './buyer.mjs';
 import {watchMarketExpiry} from './market-freshness.mjs';
 
 const en = document.documentElement.dataset.locale === 'en';
@@ -23,6 +24,9 @@ function render(item) {
   const source = item.member ? (en?'My Garage · Vehicle included · Reviewed':'My Garage · 連車放售 · 已審核') : (en?'28car · Last seen':'28car · 最後刊登');
   add(article,'p',source+' '+date.format(item.seen)+' HKT','market-observed');
   add(article,'p',(en?'Shown until ':'顯示至 ')+date.format(item.expires)+' HKT','market-observed');
+  const warning = flaggedSource(item.mark,lang);
+  if (warning) add(article,'a',warning.label,'special-notice').href=warning.url;
+  const filters = listingReturn(new URLSearchParams(location.search),lang);
   const actions = add(article,'div','','decision-actions');
   if (item.member) {
     const enquiry = add(actions,'a',en?'Private enquiry':'私下查詢','whatsapp-action');
@@ -32,13 +36,18 @@ function render(item) {
     });
   } else if (item.eligible) {
     const link = add(actions,'a',en?'Unlock seller mobile · HK$99':'解鎖賣方手機 · HK$99','whatsapp-action');
-    link.href = '/contact.html?'+new URLSearchParams({plate:item.mark,listing_id:item.listing,lang});
+    link.href = '/contact.html?'+new URLSearchParams({plate:item.mark,listing_id:item.listing,lang,back:filters});
     const stop = window.PlateAnalytics?.observeUnlock(link,'browse',item.expires,viewed,item.listing);
     if (stop) stops.push(stop);
   } else add(actions,'span',en?'Mobile unavailable':'未有可解鎖手機號碼');
-  add(actions,'a',en?'Auction history':'拍賣紀錄').href = '/plate.html?'+new URLSearchParams({q:item.mark,lang});
+  add(actions,'a',en?'Auction history':'拍賣紀錄').href = '/plate.html?'+new URLSearchParams({
+    q:item.mark,lang,back:filters,
+    ...(item.member ? {member:item.member} : {listing_id:item.listing || 'unavailable'})
+  });
 }
 async function load(focus=false) {
+  syncBudgetLinks(false,lang);
+  byId('main-content').querySelector('[aria-current="page"][href^="/listings"]').href=location.pathname+location.search;
   controller?.abort();
   controller = new AbortController();
   const {signal} = controller;
@@ -74,7 +83,10 @@ async function load(focus=false) {
     next.hidden=data.page>=pages;
     if (items.length) cancelExpiry=watchMarketExpiry(Math.min(...items.map(o=>o.expires)),()=>load());
   } catch {
-    if (active===controller) notice.textContent=en?'Could not load listings. Try again.':'未能載入放售，請重試。';
+    if (active===controller) {
+      notice.textContent=en?'Could not load listings. ':'未能載入放售。';
+      add(notice,'button',en?'Retry':'重試').onclick=()=>load(true);
+    }
   } finally {clearTimeout(timer);}
 }
 function go(page,params=new URLSearchParams(location.search)) {

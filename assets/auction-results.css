@@ -29,7 +29,7 @@
   color: var(--ink) !important;
 }
 .auction-page td:nth-child(3) { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.auction-page tr:target { background: var(--warning-bg); scroll-margin-top: 20px; }
+.auction-page tr:target { background: var(--warning-bg); scroll-margin-top: 5.5rem; }
 .auction-page [data-status="unsold"] td:nth-child(2) { color: var(--muted); }
 .auction-related { display: flex; flex-wrap: wrap; gap: 12px 24px; }
 .auction-rounds article { padding: 22px 0; border-bottom: 1px solid var(--line); }

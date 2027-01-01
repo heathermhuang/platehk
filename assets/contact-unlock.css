@@ -60,3 +60,4 @@ body { margin:0; line-height:1.55; }
 #reasons { display: flex; flex-wrap: wrap; gap: 8px; }
 #reasons button { padding: 8px 12px; min-height: 44px; font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line-strong); border-radius: 4px; cursor: pointer; }
 #reasons button:hover { background: var(--surface-muted); }
+#markWarning { display:block; color:#794108; font-weight:600; margin-block:12px; }

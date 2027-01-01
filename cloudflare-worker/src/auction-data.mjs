@@ -43,6 +43,7 @@ export function mapStaticRow(row, datasetKey, auctionMeta = null) {
     source_format: row?.source_format || auctionMeta?.source_format || null,
     source_type: row?.source_type || auctionMeta?.source_type || null,
     source_sheet: row?.source_sheet || auctionMeta?.source_sheet || null,
+    ...(typeof row?.special_mark === "boolean" ? {special_mark: row?.special_mark} : {}),
     result_status: row?.result_status || "unknown",
     result_text: row?.result_text || null,
   };

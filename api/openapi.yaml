@@ -542,6 +542,13 @@ paths:
             maxLength: 16
           example: "HK8888"
         - in: query
+          name: listing_id
+          required: false
+          description: Select a single advertised listing for the exact plate. An expired or mismatched listing returns no offer.
+          schema:
+            type: string
+            pattern: '^n[0-9]{1,32}$'
+        - in: query
           name: plates
           required: false
           schema:
@@ -692,6 +699,9 @@ components:
       required: [result_status, result_text]
       description: Historical published amounts with explicit outcomes. A positive amount alone does not establish an auction sale. Unknown outcomes are excluded from comparable-sale statistics. Unsold amounts are null, never zero.
       properties:
+        special_mark:
+          type: boolean
+          description: Present for verified physical handouts. True identifies the handout's non-transferable mark flag for this event. False or missing does not establish current eligibility.
         result_status:
           type: string
           enum: [sold, assigned_special_fee, unsold, unknown]

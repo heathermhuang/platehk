@@ -20,6 +20,8 @@
       ['availability', '/availability.html', '官方可用號碼', 'Official availability'],
     ]) {
       const anchor = link(text(zh, en), href(path));
+      if (page === 'discover' && key === 'discover') anchor.textContent = text('拍賣紀錄','Auction history');
+      if (page === 'discover' && key === 'listings') anchor.textContent = text('現時放售','For sale now');
       if (page === key || (key === 'prices' && page === 'plate')) {
         anchor.setAttribute('aria-current', page === 'plate' ? 'location' : 'page');
       }
@@ -36,7 +38,25 @@
   if(rootQuery){
     const shelf=document.querySelector('#homeShelf');const intro=document.querySelector('#intro');const first=shelf||intro;
     if(first){const details=make('details',null,'ux-secondary');details.append(make('summary',text('日程與資料集說明','Calendar and dataset guide')));first.before(details);for(const el of [shelf,intro])if(el)details.append(el);}
-    const signals=document.querySelector('#marketSignal');const pane=document.querySelector('.record-pane');if(signals&&pane)pane.prepend(signals);
+    const assist=document.querySelector('#searchAssist');
+    const updated=document.querySelector('#updatedAt');
+    const compact=matchMedia('(max-width: 760px)');
+    const extras=make('details',null,'lookup-extras');
+    extras.append(make('summary'));
+    const locations=[assist,updated].filter(Boolean).map(node=>[node,node.parentNode,node.nextSibling]);
+    if(assist) assist.before(extras);
+    const arrange=()=>{
+      extras.hidden=!compact.matches;
+      for(const [node,parent,next] of locations) {
+        if(compact.matches) extras.append(node);
+        else parent.insertBefore(node,next);
+      }
+    };
+    arrange();
+    compact.addEventListener('change',arrange);
+    const translateExtras=()=>{extras.firstChild.textContent=text('最近搜尋與更新日期','Recent searches and updates');};
+    translateExtras();
+    new MutationObserver(translateExtras).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
     const history=document.querySelector('#searchHistory');if(history)history.addEventListener('click',event=>{if(event.target.closest('[data-history-more]'))history.classList.toggle('ux-history-expanded');});
     const copyMatch=()=>{const summary=document.querySelector('.ux-secondary > summary');if(summary)summary.textContent=text('日程與資料集說明','Calendar and dataset guide');const label=document.querySelector('.ux-match-mode');if(!label)return;label.firstChild.textContent=text('比對 ','Match ');label.querySelector('[value=exact]').textContent=text('完全相同','Exact match');label.querySelector('[value=contains]').textContent=text('部分符合','Partial match');};copyMatch();for(const button of document.querySelectorAll('#langZh,#langEn'))button.addEventListener('click',()=>setTimeout(copyMatch,0));
   }
@@ -51,7 +71,19 @@
     const normalized=value=>String(value||'').normalize('NFKC').toUpperCase().replace(/\s/g,'');
     const outcome=row=>/未售出|unsold|U\/S/i.test(row.cells[1]?.textContent)?'unsold':/特別費用|special/i.test(row.cells[1]?.textContent)?'fee':'sold';
     function render(){const term=normalized(query.value);const matches=rows.filter(row=>normalized(row.cells[0]?.textContent).includes(term)&&(!status.value||outcome(row)===status.value));const pages=Math.max(1,Math.ceil(matches.length/25));page=Math.min(page,pages);const visible=new Set(matches.slice((page-1)*25,page*25));for(const row of rows)row.hidden=!visible.has(row);count.textContent=text(`${matches.length} / ${rows.length} 個號碼 · 第 ${page}/${pages} 頁`,`${matches.length} of ${rows.length} marks · page ${page}/${pages}`);previous.disabled=page===1;next.disabled=page===pages;}
-    for(const control of [query,status])control.addEventListener('input',()=>{page=1;render();const term=normalized(query.value);const matches=rows.filter(row=>normalized(row.cells[0]?.textContent).includes(term)&&(!status.value||outcome(row)===status.value));window.PlateAnalytics?.lookup?.({plate:term,result_count:matches.length,exact_match:matches.some(row=>normalized(row.cells[0]?.textContent).replace(/\*$/,'')===term),dataset:document.body.dataset.auctionDataset,issue:document.body.dataset.auctionStart,action:'round_lookup',page_number:1,match_mode:'contains',outcome_filter:status.value||'all'});});previous.onclick=()=>{page--;render();};next.onclick=()=>{page++;render();};render();const revealHash=()=>{let id;try{id=decodeURIComponent(location.hash.slice(1));}catch{return;}const target=rows.find(row=>row.id===id);if(!target)return;query.value='';status.value='';page=Math.floor(rows.indexOf(target)/25)+1;render();target.scrollIntoView({block:'center'});};addEventListener('hashchange',revealHash);revealHash();
+    for(const control of [query,status])control.addEventListener('input',()=>{page=1;render();const term=normalized(query.value);const matches=rows.filter(row=>normalized(row.cells[0]?.textContent).includes(term)&&(!status.value||outcome(row)===status.value));window.PlateAnalytics?.lookup?.({plate:term,result_count:matches.length,exact_match:matches.some(row=>normalized(row.cells[0]?.textContent).replace(/\*$/,'')===term),dataset:document.body.dataset.auctionDataset,issue:document.body.dataset.auctionStart,action:'round_lookup',page_number:1,match_mode:'contains',outcome_filter:status.value||'all'});});previous.onclick=()=>{page--;render();};next.onclick=()=>{page++;render();};render();const revealHash=()=>{let id;try{id=decodeURIComponent(location.hash.slice(1));}catch{return;}const target=rows.find(row=>row.id===id);if(!target)return;query.value='';status.value='';page=Math.floor(rows.indexOf(target)/25)+1;render();const position=()=>{
+      if (target.hidden || !target.matches(':target')) return;
+      const header=table.tHead.getBoundingClientRect().height;
+      const available=wrap.clientHeight-header;
+      const row=target.getBoundingClientRect();
+      wrap.scrollTop+=row.top-wrap.getBoundingClientRect().top-header-Math.max(0,(available-row.height)/2);
+      target.scrollIntoView({block:'nearest',inline:'nearest'});
+    };
+    requestAnimationFrame(position);
+    };
+    addEventListener('hashchange',revealHash);
+    if(document.readyState==='complete') revealHash();
+    else addEventListener('load',()=>requestAnimationFrame(revealHash),{once:true});
     if (!document.querySelector('.round-navigation')) {
       const jump = link(text('跳至完整結果', 'Jump to complete results'), '#complete-results');
       jump.className = 'ux-jump';

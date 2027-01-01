@@ -23,6 +23,22 @@ from verified_auction_rounds import load_verified_rounds
 
 
 class AuctionResultPageTests(unittest.TestCase):
+    def test_physical_flags_follow_the_verified_round_only(self):
+        checked = 0
+        for auction in load_verified_rounds():
+            if auction['dataset'] != 'tvrm_physical':
+                continue
+            day = auction['start_date']
+            actual = json.loads((ROOT/'data/tvrm_physical/issues'/f'{day}.json').read_text())
+            rows = {''.join(r['single_line'].split()): r for r in actual}
+            for record in auction['rows']:
+                row = rows[''.join(record['mark'].split())]
+                self.assertIs(row.get('special_mark'), record['special_mark'])
+                self.assertEqual(row['amount_hkd'],record['amount_hkd'])
+                self.assertEqual(row['result_status'], 'assigned_special_fee' if record['status']=='special_fee' else record['status'])
+                checked += 1
+        self.assertGreaterEqual(checked,220)
+
     def setUp(self):
         self.sorted_rounds = load_verified_rounds()
         self.rounds = {r['id']: r for r in self.sorted_rounds}

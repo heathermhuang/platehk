@@ -305,7 +305,7 @@ test('a failed issue can be retried in place', async ({page}) => {
   expect(issueRequests).toBe(2);
 });
 
-test('a fresh sale signal is visible above the search heading and auction table',async({page},info)=>{
+test('a fresh exact offer follows the search heading and expires on schedule',async({page},info)=>{
   const now=new Date();
   await page.clock.install({time:now});
   const expiry=new Date(now.getTime()+60_000).toISOString();
@@ -318,9 +318,8 @@ test('a fresh sale signal is visible above the search heading and auction table'
   const signal=page.locator('#marketSignal');
   await expect(signal).toBeVisible();
   await expect(signal).toContainText('Current asking price');
-  const position=await page.evaluate(()=>{const signal=document.querySelector('#marketSignal'),heading=document.querySelector('.results-meta-wrap'),table=document.querySelector('#resultsTableWrap');return {first:signal.parentElement.firstElementChild===signal,headingAfter:!!(signal.compareDocumentPosition(heading)&Node.DOCUMENT_POSITION_FOLLOWING),tableAfter:!!(signal.compareDocumentPosition(table)&Node.DOCUMENT_POSITION_FOLLOWING),bottom:signal.getBoundingClientRect().bottom,headingTop:heading.getBoundingClientRect().top};});
-  expect(position.first&&position.headingAfter&&position.tableAfter).toBe(true);
-  expect(position.bottom).toBeLessThanOrEqual(position.headingTop);
+  const heading=await page.locator('.results-meta-wrap').boundingBox();
+  expect((await signal.boundingBox()).y).toBeGreaterThanOrEqual(heading.y+heading.height-1);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await page.screenshot({path:info.outputPath('sale-signal-first.png')});
   const hiddenOnEdit = await page.locator('#q').evaluate(input => {

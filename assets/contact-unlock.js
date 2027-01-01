@@ -124,6 +124,24 @@
       plate = data.plate;
       el("plate").textContent = plate;
       el("plate").hidden = false;
+      const mark = plate;
+      import('./buyer.mjs').then(({flaggedSource,browseReturn}) => {
+        if (mark !== plate) return;
+        const back = browseReturn(params,lang);
+        if (back) {
+          el('back').href = back;
+          el('back').textContent = english ? 'Back to listings' : '返回放售';
+        }
+        const info = flaggedSource(mark,lang);
+        document.getElementById('markWarning')?.remove();
+        if (!info) return;
+        const warning = document.createElement('a');
+        warning.id = 'markWarning';
+        warning.textContent = info.label;
+        warning.href = info.url;
+        el('plate').after(warning);
+      }).catch(()=>{});
+
       el("back").href = `/?q=${encodeURIComponent(plate)}&lang=${lang}`;
     }
     if (/^n\d+$/.test(data.listing_id || "")) listing = data.listing_id;

@@ -43,6 +43,7 @@ const SHELL_ASSETS = [
   "./assets/auction-source.mjs",
   "./assets/auction-tools.js?v=20261128-06",
   "./assets/audit.js?v=20261128-06",
+  "./assets/buyer.mjs",
   "./assets/camera.js?v=20261114-01",
   "./assets/changelog-releases.mjs",
   "./assets/changelog.js?v=20261204-01",
@@ -85,7 +86,8 @@ const SHELL_ASSETS = [
   "./assets/ux.css?v=20261010-02",
   "./assets/ux.js?v=20260928-01",
   "./assets/ux.js?v=20261128-02",
-  "./assets/vendor/qrcode-generator.js?v=20260503-01"
+  "./assets/vendor/qrcode-generator.js?v=20260503-01",
+  "./assets/verified-marks.mjs"
 ];
 // Keep runtime entry points, data requests, and older cached page URLs.
 const RUNTIME_ASSETS = [
